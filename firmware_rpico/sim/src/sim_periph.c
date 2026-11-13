@@ -1,0 +1,281 @@
+/**
+ * Simulated peripherals: they replace smol_servo_adc.c, smol_servo_mag.c, smol_servo_drv.c, smol_config.c, smol_fs.c and pico_debug.c in the host simulator.
+ * See notes/simulator-design.md, section 2.
+ */
+#include "sim_engine.h"
+#include "sim_plant.h"
+
+#include "sim_sdk.h"
+#include "smol_servo.h"
+#include "smol_servo_parameters.h"
+#include "smol_config.h"
+#include "smol_fs.h"
+#include "pico_debug.h"
+
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define ADC_COUNT_TO_VOLTAGE (ADC_REF_VOLTAGE / 4095.0f)
+
+/**
+ * Log (pico_debug.h)
+ */
+int sim_log_level = DEBUG_LEVEL_INF;
+int64_t sim_last_log_clocks = 0;
+const uint32_t dbg_one_million = 1000000u;
+
+dbg_time_t dbg_time(void) {
+	uint64_t us = (uint64_t)(sim_now / 150);
+	dbg_time_t t = {.seconds = (uint32_t)(us / 1000000u), .microseconds = (uint32_t)(us % 1000000u)};
+	return t;
+}
+
+int picobug_printf(dbg_id_t id, dbg_level_t level, const char* fmt, ...) {
+	(void)id;
+	if ((int)level < sim_log_level)
+		return 0;
+	sim_last_log_clocks = sim_now;
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vprintf(fmt, ap);
+	va_end(ap);
+	return n;
+}
+
+void picobug_set_level(int id, dbg_level_t level) {
+	(void)id;
+	(void)level;
+}
+
+void picobug_process_core1_queue(void) {}
+
+bool smol_core1_is_ram_only(void) {
+	return true;
+}
+
+/**
+ * ADC (smol_servo_adc.c)
+ */
+void smol_adc_init(void) {}
+
+void smol_adc_start(void) {
+	sim_adc_started = true;
+}
+
+void smol_adc_get_isense_values(float values[3][2], uint32_t times[3][2]) {
+	for (size_t i = 0; i < 3; ++i) {
+		for (size_t j = 0; j < 2; ++j) {
+			values[i][j] = sim_adc_read_buf[i][j] * ADC_COUNT_TO_VOLTAGE;
+			times[i][j] = sim_adc_time_buf[i][j];
+		}
+	}
+}
+
+float smol_adc_last_voltage(size_t channel) {
+	return (channel < 3) ? sim_adc_read_buf[channel][0] * ADC_COUNT_TO_VOLTAGE : 0.0f;
+}
+
+float smol_adc_last_voltage2(size_t channel) {
+	return (channel < 3) ? sim_adc_read_buf[channel][1] * ADC_COUNT_TO_VOLTAGE : 0.0f;
+}
+
+float smol_adc_vbus(void) {
+	uint16_t code = sim_adc_code(sim_cfg.vbus * ADC_VBUS_DIV);
+	return code * ADC_COUNT_TO_VOLTAGE / ADC_VBUS_DIV;
+}
+
+float smol_adc_vdd(void) {
+	uint16_t code = sim_adc_code(10.2 * ADC_VDD_DIV);
+	return code * ADC_COUNT_TO_VOLTAGE / ADC_VDD_DIV;
+}
+
+float smol_chip_temperature_celsius(void) {
+	return 30.0f;
+}
+
+uint32_t smol_adc_block_index(void) {
+	return (uint32_t)sim_n_wrap;
+}
+
+void smol_adc_irq_time_reset(void) {}
+
+void smol_adc_print_irq_timing(void) {
+	info_println("adc irq timing: not simulated");
+}
+
+int smol_adc_set_irq_tail_delay(uint32_t clocks) {
+	(void)clocks;
+	return 0;
+}
+
+uint32_t smol_adc_irq_tail_delay(void) {
+	return 0;
+}
+
+/**
+ * Encoder (smol_servo_mag.c): AS5047D angle without delay, 14 bits with the even parity bit 15
+ */
+void smol_mag_init(void) {}
+
+void smol_mag_start(void) {}
+
+void smol_mag_get_reading_values(uint32_t values[2]) {
+	sim_plant_state_t s;
+	sim_plant_state(&s);
+	double turns = s.theta_m / (2.0 * M_PI);
+	turns -= floor(turns);
+	uint32_t a = (uint32_t)(turns * 16384.0) & 0x3fff;
+	uint32_t par = (uint32_t)__builtin_popcount(a) & 1u;
+	values[0] = values[1] = a | (par << 15);
+}
+
+void smol_mag_get_reading_ages_ns(int32_t ages[2]) {
+	ages[0] = ages[1] = 0;
+}
+
+/**
+ * Configuration (smol_config.c)
+ */
+static smol_config_t _config = {
+	.isense_gain = 20,
+	.bbmclks = TMC_BBMCLKS,
+	.drvstrength = TMC_DRVSTRENGTH,
+};
+
+const smol_config_t* smol_config(void) {
+	return &_config;
+}
+
+bool smol_config_is_loaded(void) {
+	return true;
+}
+
+/**
+ * TMC6200 (smol_servo_drv.c)
+ */
+static bool _drv_enabled = false;
+
+void smol_drv_init(void) {}
+void smol_drv_log_status(void) {}
+
+bool smol_drv_is_ready(void) {
+	return true;
+}
+
+int32_t smol_drv_bbm_ns(void) {
+	return _config.bbmclks * TMC_BBM_NS_PER_CLK;
+}
+
+float smol_drv_isense_gain(void) {
+	return (float)_config.isense_gain;
+}
+
+int smol_drv_enable(void) {
+	if (smol_servo_loop_isense_zero_is_busy()) {
+		err_println("TMC6200 enable: current sense zero calibration is busy");
+		return -1;
+	}
+	sim_cfg.t_bbm_ns = (double)smol_drv_bbm_ns();
+	sim_cfg.gain = (double)_config.isense_gain;
+	_drv_enabled = true;
+	sim_plant_set_driver(true);
+	info_println("TMC6200 enabled (sim), BBM %d ns, gain %d, VBUS %.2f V", (int)smol_drv_bbm_ns(), (int)_config.isense_gain, sim_cfg.vbus);
+	return 0;
+}
+
+int smol_drv_set_isense_gain(int32_t gain) {
+	if (_drv_enabled)
+		return -1;
+	_config.isense_gain = gain;
+	sim_cfg.gain = (double)gain;
+	smol_servo_loop_isense_gain_changed();
+	return 0;
+}
+
+int smol_drv_set_switching(int32_t bbmclks, int32_t drvstrength) {
+	if (_drv_enabled)
+		return -1;
+	_config.bbmclks = bbmclks;
+	_config.drvstrength = drvstrength;
+	return 0;
+}
+
+void smol_drv_disable(void) {
+	_drv_enabled = false;
+	sim_plant_set_driver(false);
+}
+
+bool smol_drv_is_enabled(void) {
+	return _drv_enabled;
+}
+
+void smol_drv_run(void) {}
+
+uint32_t smol_usb_pd_contract_mv(void) {
+	return (uint32_t)lround(sim_cfg.vbus * 1000.0);
+}
+
+/**
+ * littlefs on a RAM block device (smol_fs.c)
+ */
+#define FS_BLOCK_SIZE (4096)
+#define FS_BLOCK_COUNT (64)
+static uint8_t _flash[FS_BLOCK_COUNT][FS_BLOCK_SIZE];
+static lfs_t _lfs;
+static bool _mounted = false;
+
+static int _bd_read(const struct lfs_config* c, lfs_block_t block, lfs_off_t off, void* buffer, lfs_size_t size) {
+	(void)c;
+	memcpy(buffer, &_flash[block][off], size);
+	return LFS_ERR_OK;
+}
+
+static int _bd_prog(const struct lfs_config* c, lfs_block_t block, lfs_off_t off, const void* buffer, lfs_size_t size) {
+	(void)c;
+	memcpy(&_flash[block][off], buffer, size);
+	return LFS_ERR_OK;
+}
+
+static int _bd_erase(const struct lfs_config* c, lfs_block_t block) {
+	(void)c;
+	memset(_flash[block], 0xff, FS_BLOCK_SIZE);
+	return LFS_ERR_OK;
+}
+
+static int _bd_sync(const struct lfs_config* c) {
+	(void)c;
+	return LFS_ERR_OK;
+}
+
+static const struct lfs_config _cfg = {
+	.read = _bd_read,
+	.prog = _bd_prog,
+	.erase = _bd_erase,
+	.sync = _bd_sync,
+	.read_size = 16,
+	.prog_size = 256,
+	.block_size = FS_BLOCK_SIZE,
+	.block_count = FS_BLOCK_COUNT,
+	.cache_size = 256,
+	.lookahead_size = 16,
+	.block_cycles = 500,
+};
+
+lfs_t* smol_lfs(void) {
+	return &_lfs;
+}
+
+void smol_fs_init(void) {
+	memset(_flash, 0xff, sizeof(_flash));
+	if (lfs_format(&_lfs, &_cfg) == 0 && lfs_mount(&_lfs, &_cfg) == 0)
+		_mounted = true;
+}
+
+void smol_fs_run(void) {}
+
+bool smol_fs_is_mounted(void) {
+	return _mounted;
+}

@@ -1,0 +1,1077 @@
+/**
+ * Plant model of the host simulator. See sim_plant.h and notes/simulator-design.md, section 4.
+ *
+ * Network: node 0..2 are the terminals A, B, C, node 3 is the neutral node (wye3 and rl). Each winding is a branch from node a to node b.
+ * Each terminal is a piecewise linear source (FET ramp, swing of the terminal capacitance, diode clamp) or floats (_off_start).
+ * The integration is trapezoidal, and each step ends at a source corner or an event (_step).
+ */
+#include "sim_plant.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NODES (4)
+#define NEUTRAL (3)
+#define PWM_PERIOD_CLOCKS (2500.0)
+#define PWM_CC_FULL (1250u)
+#define ADC_LSB_V (3.3 / 4095.0)
+#define ADC_CODE_MAX (4095)
+
+sim_plant_cfg_t sim_cfg;
+uint64_t sim_plant_steps = 0;
+uint64_t sim_plant_splits = 0;
+
+static inline double _ns_to_clk(double ns) { return ns * 1e-9 * SIM_CLK_HZ; }
+
+/**
+ * Random numbers: xorshift64*, Box-Muller
+ */
+static uint64_t _rng = 0x9e3779b97f4a7c15ull;
+
+static uint64_t _rng_next(void) {
+	_rng ^= _rng >> 12;
+	_rng ^= _rng << 25;
+	_rng ^= _rng >> 27;
+	return _rng * 0x2545f4914f6cdd1dull;
+}
+
+static double _randu(void) {
+	return ((double)(_rng_next() >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+}
+
+double sim_randn(void) {
+	static bool have = false;
+	static double next = 0.0;
+	if (have) {
+		have = false;
+		return next;
+	}
+	double u1 = _randu();
+	double u2 = _randu();
+	double r = sqrt(-2.0 * log(u1));
+	next = r * sin(2.0 * M_PI * u2);
+	have = true;
+	return r * cos(2.0 * M_PI * u2);
+}
+
+/**
+ * Parameters
+ */
+#define P(n, h) {#n, &sim_cfg.n, h}
+#define P3(n, h) {#n ".0", &sim_cfg.n[0], h}, {#n ".1", &sim_cfg.n[1], h}, {#n ".2", &sim_cfg.n[2], h}
+
+static const sim_param_t _params[] = {
+	P(vbus, "supply voltage, V"),
+	P(r_on, "FET on resistance, Ohm"),
+	P(r_shunt, "phase shunt, Ohm"),
+	P(v_diode, "body diode forward voltage, V"),
+	P(r_diode, "body diode resistance, Ohm"),
+	P(t_bbm_ns, "break-before-make time (set from BBMCLKS at driver enable)"),
+	P(t_off_ns, "FET turn-off delay after an input change"),
+	P(t_on_ns, "FET turn-on delay after the BBM time"),
+	P(t_on_jitter_ns, "sigma of the turn-on time"),
+	P(t_slew_ns, "terminal ramp time for a full VBUS step"),
+	P(g_leak, "leak conductance of each node, S"),
+	P(c_node, "capacitance of each terminal (sets the swing in the dead time), F"),
+	P(motor_type, "0 none, 1 rl, 2 wye3, 3 delta3, 4 stepper2"),
+	P(shared_terminal, "stepper2: shared terminal 0..2"),
+	P(r_winding, "winding resistance, Ohm"),
+	P(l_ls, "leakage inductance of each winding, H"),
+	P(l_m, "magnetizing inductance, H: L_jk += l_m cos(phi_j - phi_k)"),
+	P(l_2, "saliency, H: L_jk += l_2 cos(2 theta_e - phi_j - phi_k)"),
+	P(psi_m, "flux linkage amplitude, Wb"),
+	P(pole_pairs, "pole pairs"),
+	P(cog_nm, "cogging torque amplitude, N m"),
+	P(cog_harmonic, "cogging periods per electrical revolution"),
+	P(inertia, "rotor and load inertia, kg m^2"),
+	P(b_visc, "viscous friction, N m s"),
+	P(tau_coulomb, "Coulomb friction, N m"),
+	P(tau_load, "load torque, N m"),
+	P(locked, "1: the rotor does not turn"),
+	P(theta0_deg, "initial mechanical angle, deg"),
+	P(omega0, "initial speed, rad/s"),
+	P(sense_mode, "0 ideal, 1 table (needs the amplifier table)"),
+	P(gain, "amplifier gain (set from the driver)"),
+	P(zero_v, "nominal amplifier zero, V"),
+	P3(zero_mv, "zero offset of the channel, mV"),
+	P(hold_early_ns, "ADC hold before counter 0 and TOP"),
+	P(hold_jitter_ns, "sigma of the ADC hold time"),
+	P(adc_noise_lsb, "ADC noise sigma, LSB"),
+	P(h_max_clocks, "max. integration step, clocks"),
+	P(seed, "random seed"),
+	{NULL, NULL, NULL},
+};
+
+void sim_plant_defaults(void) {
+	sim_plant_cfg_t* c = &sim_cfg;
+	memset(c, 0, sizeof(*c));
+	c->vbus = 20.0;
+	c->r_on = 6.0e-3;
+	c->r_shunt = 5.0e-3;
+	c->v_diode = 0.8;
+	c->r_diode = 20.0e-3;
+	c->t_bbm_ns = 168.0;
+	c->t_off_ns = 30.0;
+	c->t_on_ns = 100.0;
+	c->t_on_jitter_ns = 8.0;
+	c->t_slew_ns = 20.0;
+	c->g_leak = 1.0e-6;
+	// 2 x Coss of NVTFS5C658NL and the cable. 680 pF gives the sample-1 d of the board pulse tests (simulator-design.md 7.1)
+	c->c_node = 680e-12;
+	// 17HS16-2004S-C2, measured L at 15 kHz (motor-driver-model-analysis.md 1.3)
+	c->motor_type = SIM_MOTOR_STEPPER2;
+	c->shared_terminal = 1;
+	c->r_winding = 1.1;
+	c->l_ls = 0.0;
+	c->l_m = 1.5e-3;
+	c->l_2 = 0.05e-3;
+	// 0.45 N m at 2 A (2 phases, I sqrt(2) peak sum): k_t = N psi_m, psi_m = 0.45 / (2 * 50) approx.
+	c->psi_m = 4.5e-3;
+	c->pole_pairs = 50;
+	c->cog_nm = 0.01;
+	c->cog_harmonic = 4;
+	c->inertia = 54e-7;
+	c->b_visc = 1e-4;
+	c->tau_coulomb = 2e-3;
+	c->tau_load = 0.0;
+	c->locked = 1;
+	c->theta0_deg = 0.0;
+	c->omega0 = 0.0;
+
+	c->sense_mode = SIM_SENSE_IDEAL;
+	c->gain = 20.0;
+	c->zero_v = 5.0 / 3.0;
+	c->zero_mv[0] = 6.0;
+	c->zero_mv[1] = -9.0;
+	c->zero_mv[2] = 3.0;
+	c->hold_early_ns = 50.0;
+	c->hold_jitter_ns = 1.0;
+	c->adc_noise_lsb = 1.0;
+
+	c->h_max_clocks = 1250.0;
+	c->seed = 1.0;
+}
+
+int sim_plant_set(const char* name, const char* value) {
+	for (const sim_param_t* p = _params; p->name; ++p) {
+		if (0 == strcmp(p->name, name)) {
+			char* end = NULL;
+			double v = strtod(value, &end);
+			if ((end == value) || (*end != '\0'))
+				return -1;
+			*p->value = v;
+			return 0;
+		}
+	}
+	return -1;
+}
+
+void sim_plant_print_params(FILE* f) {
+	for (const sim_param_t* p = _params; p->name; ++p)
+		fprintf(f, "%-18s %-12g %s\n", p->name, *p->value, p->help);
+}
+
+/**
+ * Measured amplifier error table: columns cc, E (A0 A1 B0 B1 C0 C1, mA), sd (the same, mA)
+ */
+static bool _amp_table_ok = false;
+static float _amp_e[SIM_AMP_TABLE_N][6];
+static float _amp_sd[SIM_AMP_TABLE_N][6];
+
+int sim_plant_load_amp_table(const char* path) {
+	FILE* f = fopen(path, "r");
+	if (!f)
+		return -1;
+	char line[512];
+	int n = 0;
+	while (fgets(line, sizeof(line), f)) {
+		if ((line[0] == '#') || (line[0] == 'c'))
+			continue;
+		double v[13];
+		int k = sscanf(line, "%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf",
+			&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12]);
+		if (k != 13)
+			continue;
+		int i = (int)v[0] - SIM_AMP_TABLE_LO;
+		if ((i < 0) || (i >= SIM_AMP_TABLE_N))
+			continue;
+		for (int c = 0; c < 6; ++c) {
+			_amp_e[i][c] = (float)v[1 + c];
+			_amp_sd[i][c] = (float)v[7 + c];
+		}
+		n += 1;
+	}
+	fclose(f);
+	_amp_table_ok = (n == SIM_AMP_TABLE_N);
+	return _amp_table_ok ? 0 : -2;
+}
+
+bool sim_plant_amp_table_loaded(void) {
+	return _amp_table_ok;
+}
+
+// E and sd at cc, linear interpolation, clamped to cc 25..1225
+static void _amp_table(double cc, int col, double* e_a, double* sd_a) {
+	double x = cc - SIM_AMP_TABLE_LO;
+	if (x < 0.0)
+		x = 0.0;
+	if (x > SIM_AMP_TABLE_N - 1)
+		x = SIM_AMP_TABLE_N - 1;
+	int i = (int)x;
+	if (i >= SIM_AMP_TABLE_N - 1)
+		i = SIM_AMP_TABLE_N - 2;
+	double f = x - i;
+	*e_a = 1e-3 * ((1.0 - f) * _amp_e[i][col] + f * _amp_e[i + 1][col]);
+	*sd_a = 1e-3 * ((1.0 - f) * _amp_sd[i][col] + f * _amp_sd[i + 1][col]);
+}
+
+/**
+ * Half bridge state
+ */
+typedef enum {
+	DIODE_FLOAT = 0,
+	DIODE_LO,
+	DIODE_HI,
+} diode_t;
+
+typedef enum {
+	EDGE_NONE = 0,
+	EDGE_RISE,
+	EDGE_FALL,
+} edge_t;
+
+#define MAX_INPUT_EVENTS (8)
+
+typedef struct {
+	double t;
+	bool h;		// true: H input, false: L input
+	bool level;
+} input_event_t;
+
+typedef struct {
+	bool in_h;
+	bool in_l;
+	bool hs;
+	bool ls;
+	double t_hs_on;		// pending turn-on, < 0: none
+	double t_ls_on;
+	double t_hs_off;
+	double t_ls_off;
+	diode_t diode;			// both FETs off: the clamp of the current direction, or float
+	// swing of the terminal capacitance after the FETs turn off
+	bool swing;
+	double sw_v0;
+	double sw_t0;
+	double sw_slope;		// V per clock
+	double sw_t1;			// clamp time
+	// source ramp of the FET that is on
+	double ramp_v0;
+	double ramp_v1;
+	double ramp_t0;
+	double ramp_t1;
+	// input events of this PWM period
+	input_event_t ev[MAX_INPUT_EVENTS];
+	int n_ev;
+	int i_ev;
+	// sense
+	// sense: the last commanded edge (H change while enabled), at its nominal VBUS / 2 time (_edge_delay0_clk),
+	// and the next one until its nominal time. The amplifier error uses these times, not the simulated crossing:
+	// the table is E against the commanded cc, and the simulated crossing moves with the current direction (simulator-design.md 7.5).
+	edge_t edge;
+	double t_edge;
+	edge_t edge_next;
+	double t_edge_next;
+} hb_t;
+
+typedef struct {
+	int a;
+	int b;
+	double phi;
+} winding_t;
+
+static struct {
+	double t;
+	bool driver;
+	hb_t hb[SIM_TERMINALS];
+	double u[NODES];
+	double i_term[SIM_TERMINALS];
+	winding_t w[SIM_MAX_WINDINGS];
+	int nw;
+	double i[SIM_MAX_WINDINGS];
+	double theta;
+	double omega;
+	double torque;
+} _s;
+
+static void _build_network(void) {
+	_s.nw = 0;
+	switch ((int)sim_cfg.motor_type) {
+		case SIM_MOTOR_RL:
+		case SIM_MOTOR_WYE3:
+			for (int j = 0; j < 3; ++j)
+				_s.w[_s.nw++] = (winding_t){j, NEUTRAL, 2.0 * M_PI * j / 3.0};
+			break;
+		case SIM_MOTOR_DELTA3:
+			for (int j = 0; j < 3; ++j)
+				_s.w[_s.nw++] = (winding_t){j, (j + 1) % 3, 2.0 * M_PI * j / 3.0};
+			break;
+		case SIM_MOTOR_STEPPER2: {
+			int s = (int)sim_cfg.shared_terminal;
+			int x = (s + 1) % 3;
+			int y = (s + 2) % 3;
+			if (x > y) {
+				int t = x;
+				x = y;
+				y = t;
+			}
+			_s.w[_s.nw++] = (winding_t){x, s, 0.0};
+			_s.w[_s.nw++] = (winding_t){y, s, 0.5 * M_PI};
+			break;
+		}
+		case SIM_MOTOR_NONE:
+		default:
+			break;
+	}
+}
+
+static bool _debug = false;
+
+void sim_plant_init(double t) {
+	_debug = (getenv("SIM_DEBUG") != NULL);
+	_rng = 0x9e3779b97f4a7c15ull ^ ((uint64_t)sim_cfg.seed * 0x632be59bd9b4e019ull);
+	if (_rng == 0)
+		_rng = 1;
+	memset(&_s, 0, sizeof(_s));
+	_s.t = t;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		hb->t_hs_on = hb->t_ls_on = hb->t_hs_off = hb->t_ls_off = -1.0;
+		hb->edge = EDGE_NONE;
+	}
+	_s.theta = sim_cfg.theta0_deg * M_PI / 180.0;
+	_s.omega = sim_cfg.locked ? 0.0 : sim_cfg.omega0;
+	_build_network();
+}
+
+/**
+ * Gate logic: TMC6200 single-line mode. H selects the FET, L enables the half bridge.
+ */
+static double _t_bbm_on(void) {
+	double jitter = sim_cfg.t_on_jitter_ns * sim_randn();
+	double d = sim_cfg.t_bbm_ns + sim_cfg.t_on_ns + jitter;
+	if (d < sim_cfg.t_off_ns + 1.0)
+		d = sim_cfg.t_off_ns + 1.0;
+	return _ns_to_clk(d);
+}
+
+static void _gate_update(hb_t* hb, double t) {
+	bool en = _s.driver && hb->in_l;
+	bool want_hs = en && hb->in_h;
+	bool want_ls = en && !hb->in_h;
+	double t_off = _ns_to_clk(sim_cfg.t_off_ns);
+	if (!want_hs) {
+		hb->t_hs_on = -1.0;
+		if (hb->hs && (hb->t_hs_off < 0.0))
+			hb->t_hs_off = t + t_off;
+	}
+	if (!want_ls) {
+		hb->t_ls_on = -1.0;
+		if (hb->ls && (hb->t_ls_off < 0.0))
+			hb->t_ls_off = t + t_off;
+	}
+	if (want_hs) {
+		hb->t_hs_off = -1.0;
+		if (!hb->hs && (hb->t_hs_on < 0.0))
+			hb->t_hs_on = t + _t_bbm_on();
+	}
+	if (want_ls) {
+		hb->t_ls_off = -1.0;
+		if (!hb->ls && (hb->t_ls_on < 0.0))
+			hb->t_ls_on = t + _t_bbm_on();
+	}
+}
+
+/**
+ * Terminal sources. Each terminal voltage is piecewise linear in time:
+ *  - FET on: the source ramps linearly from the terminal voltage to the rail (t_slew_ns for a full VBUS step), through r_on + r_shunt.
+ *  - swing: both FETs off with current. The current charges c_node: the voltage changes at -i / c_node until the diode clamp.
+ *    The current at the start of the swing sets the slope (the dead time is short compared with L / R).
+ *  - clamp: a body diode conducts (the rail -/+ v_diode, through r_diode + r_shunt) until the current is zero.
+ *  - float: no current. KCL gives the voltage.
+ * Each step ends at a corner of these sources, thus the mean source voltage of the step is exact.
+ */
+#define I_ZERO_A (1e-6)
+
+static void _ramp_start(hb_t* hb, int p, double t, double v1) {
+	double v0 = _s.u[p];
+	double dur = _ns_to_clk(sim_cfg.t_slew_ns) * fabs(v1 - v0) / fmax(sim_cfg.vbus, 1.0);
+	hb->ramp_v0 = v0;
+	hb->ramp_v1 = v1;
+	hb->ramp_t0 = t;
+	hb->ramp_t1 = t + dur;
+	hb->swing = false;
+	hb->diode = DIODE_FLOAT;
+}
+
+static double _ramp_v(const hb_t* hb, double t) {
+	if (t >= hb->ramp_t1)
+		return hb->ramp_v1;
+	if (t <= hb->ramp_t0)
+		return hb->ramp_v0;
+	return hb->ramp_v0 + (hb->ramp_v1 - hb->ramp_v0) * (t - hb->ramp_t0) / (hb->ramp_t1 - hb->ramp_t0);
+}
+
+static double _swing_v(const hb_t* hb, double t) {
+	return hb->sw_v0 + hb->sw_slope * (fmin(t, hb->sw_t1) - hb->sw_t0);
+}
+
+// both FETs are off at the time t: swing to the clamp of the current direction, or float
+static void _off_start(hb_t* hb, int p, double t) {
+	double i = _s.i_term[p];
+	hb->swing = false;
+	if (fabs(i) <= I_ZERO_A) {
+		hb->diode = DIODE_FLOAT;
+		return;
+	}
+	// current into the motor: the low-side diode conducts
+	hb->diode = (i > 0.0) ? DIODE_LO : DIODE_HI;
+	double v_clamp = (i > 0.0) ? -sim_cfg.v_diode : sim_cfg.vbus + sim_cfg.v_diode;
+	if (sim_cfg.c_node <= 0.0)
+		return;
+	double slope = -i / sim_cfg.c_node / SIM_CLK_HZ;	// V per clock
+	double dur = (v_clamp - _s.u[p]) / slope;
+	if (dur <= 0.0)
+		return;
+	hb->swing = true;
+	hb->sw_v0 = _s.u[p];
+	hb->sw_t0 = t;
+	hb->sw_slope = slope;
+	hb->sw_t1 = t + dur;
+}
+
+// gate events and swing ends at time t (that are due)
+static void _gate_events(double t) {
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		if ((hb->t_hs_off >= 0.0) && (hb->t_hs_off <= t)) {
+			hb->hs = false;
+			hb->t_hs_off = -1.0;
+			if (!hb->ls)
+				_off_start(hb, p, t);
+		}
+		if ((hb->t_ls_off >= 0.0) && (hb->t_ls_off <= t)) {
+			hb->ls = false;
+			hb->t_ls_off = -1.0;
+			if (!hb->hs)
+				_off_start(hb, p, t);
+		}
+		if ((hb->t_hs_on >= 0.0) && (hb->t_hs_on <= t)) {
+			hb->hs = true;
+			hb->t_hs_on = -1.0;
+			_ramp_start(hb, p, t, sim_cfg.vbus);
+		}
+		if ((hb->t_ls_on >= 0.0) && (hb->t_ls_on <= t)) {
+			hb->ls = true;
+			hb->t_ls_on = -1.0;
+			_ramp_start(hb, p, t, 0.0);
+		}
+		if (hb->swing && (hb->sw_t1 <= t))
+			hb->swing = false;
+	}
+}
+
+static double _edge_delay0_clk(void);
+
+// a commanded edge at the time t: H changes while the half bridge is enabled, or L enables it
+static void _command_edge(hb_t* hb, double t, bool rise) {
+	edge_t e = rise ? EDGE_RISE : EDGE_FALL;
+	if ((hb->edge_next != EDGE_NONE) && (hb->t_edge_next <= t)) {
+		hb->edge = hb->edge_next;
+		hb->t_edge = hb->t_edge_next;
+	}
+	if ((hb->edge_next != EDGE_NONE) && (hb->t_edge_next > t) && (e == hb->edge)) {
+		// the input reverts before the nominal edge time: no edge (minimum pulse)
+		hb->edge_next = EDGE_NONE;
+		return;
+	}
+	hb->edge_next = e;
+	hb->t_edge_next = t + _edge_delay0_clk();
+}
+
+static void _input_events(double t) {
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		while ((hb->i_ev < hb->n_ev) && (hb->ev[hb->i_ev].t <= t)) {
+			const input_event_t* e = &hb->ev[hb->i_ev++];
+			bool en0 = _s.driver && hb->in_l;
+			bool h0 = hb->in_h;
+			if (e->h)
+				hb->in_h = e->level;
+			else
+				hb->in_l = e->level;
+			bool en1 = _s.driver && hb->in_l;
+			if (en1 && (!en0 || (h0 != hb->in_h)))
+				_command_edge(hb, e->t, hb->in_h);
+			_gate_update(hb, e->t);
+		}
+	}
+}
+
+// the next input event, gate event or source corner after the time t
+static double _next_event(double t) {
+	double tn = INFINITY;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		const hb_t* hb = &_s.hb[p];
+		if (hb->i_ev < hb->n_ev)
+			tn = fmin(tn, hb->ev[hb->i_ev].t);
+		if (hb->t_hs_on >= 0.0) tn = fmin(tn, hb->t_hs_on);
+		if (hb->t_ls_on >= 0.0) tn = fmin(tn, hb->t_ls_on);
+		if (hb->t_hs_off >= 0.0) tn = fmin(tn, hb->t_hs_off);
+		if (hb->t_ls_off >= 0.0) tn = fmin(tn, hb->t_ls_off);
+		if ((hb->hs || hb->ls) && (hb->ramp_t1 > t)) tn = fmin(tn, hb->ramp_t1);
+		if (hb->swing) tn = fmin(tn, hb->sw_t1);
+	}
+	return tn;
+}
+
+/**
+ * Motor: inductance matrix, its derivative, flux EMF, torque
+ */
+static void _motor_l(double L[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS], double dL[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS]) {
+	double n = sim_cfg.pole_pairs;
+	double te = n * _s.theta;
+	bool rl = ((int)sim_cfg.motor_type == SIM_MOTOR_RL);
+	for (int j = 0; j < _s.nw; ++j) {
+		for (int k = 0; k < _s.nw; ++k) {
+			double pj = _s.w[j].phi;
+			double pk = _s.w[k].phi;
+			if (rl) {
+				L[j][k] = (j == k) ? sim_cfg.l_ls + sim_cfg.l_m : 0.0;
+				dL[j][k] = 0.0;
+				continue;
+			}
+			L[j][k] = ((j == k) ? sim_cfg.l_ls : 0.0) + sim_cfg.l_m * cos(pj - pk) + sim_cfg.l_2 * cos(2.0 * te - pj - pk);
+			// dL / d theta_m
+			dL[j][k] = -2.0 * n * sim_cfg.l_2 * sin(2.0 * te - pj - pk);
+		}
+	}
+}
+
+// torque at the rotor angle of the matrix cache (_mat_update)
+static double _motor_torque(const double* i, const double dL[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS], const double* sin_e, double sin_cog) {
+	if (((int)sim_cfg.motor_type == SIM_MOTOR_RL) || ((int)sim_cfg.motor_type == SIM_MOTOR_NONE))
+		return 0.0;
+	double n = sim_cfg.pole_pairs;
+	double tq = 0.0;
+	for (int j = 0; j < _s.nw; ++j) {
+		tq += -n * sim_cfg.psi_m * i[j] * sin_e[j];
+		for (int k = 0; k < _s.nw; ++k)
+			tq += 0.5 * i[j] * dL[j][k] * i[k];
+	}
+	tq -= sim_cfg.cog_nm * sin_cog;
+	return tq;
+}
+
+static bool _invert3(int n, double a[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS], double inv[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS]) {
+	double m[SIM_MAX_WINDINGS][2 * SIM_MAX_WINDINGS];
+	for (int r = 0; r < n; ++r) {
+		for (int c = 0; c < n; ++c) {
+			m[r][c] = a[r][c];
+			m[r][n + c] = (r == c) ? 1.0 : 0.0;
+		}
+	}
+	for (int c = 0; c < n; ++c) {
+		int piv = c;
+		for (int r = c + 1; r < n; ++r)
+			if (fabs(m[r][c]) > fabs(m[piv][c]))
+				piv = r;
+		if (fabs(m[piv][c]) < 1e-300)
+			return false;
+		if (piv != c)
+			for (int k = 0; k < 2 * n; ++k) {
+				double t = m[c][k];
+				m[c][k] = m[piv][k];
+				m[piv][k] = t;
+			}
+		double d = m[c][c];
+		for (int k = 0; k < 2 * n; ++k)
+			m[c][k] /= d;
+		for (int r = 0; r < n; ++r) {
+			if (r == c)
+				continue;
+			double f = m[r][c];
+			for (int k = 0; k < 2 * n; ++k)
+				m[r][k] -= f * m[c][k];
+		}
+	}
+	for (int r = 0; r < n; ++r)
+		for (int c = 0; c < n; ++c)
+			inv[r][c] = m[r][n + c];
+	return true;
+}
+
+static void _solve4(double a[NODES][NODES], double b[NODES], double x[NODES]) {
+	double m[NODES][NODES + 1];
+	for (int r = 0; r < NODES; ++r) {
+		for (int c = 0; c < NODES; ++c)
+			m[r][c] = a[r][c];
+		m[r][NODES] = b[r];
+	}
+	for (int c = 0; c < NODES; ++c) {
+		int piv = c;
+		for (int r = c + 1; r < NODES; ++r)
+			if (fabs(m[r][c]) > fabs(m[piv][c]))
+				piv = r;
+		if (piv != c)
+			for (int k = 0; k <= NODES; ++k) {
+				double t = m[c][k];
+				m[c][k] = m[piv][k];
+				m[piv][k] = t;
+			}
+		double d = m[c][c];
+		for (int r = c + 1; r < NODES; ++r) {
+			double f = m[r][c] / d;
+			for (int k = c; k <= NODES; ++k)
+				m[r][k] -= f * m[c][k];
+		}
+	}
+	for (int r = NODES - 1; r >= 0; --r) {
+		double s = m[r][NODES];
+		for (int c = r + 1; c < NODES; ++c)
+			s -= m[r][c] * x[c];
+		x[r] = s / m[r][r];
+	}
+}
+
+/**
+ * Cache of the winding matrices. The rotor part (L, dL, sin) changes only with the rotor angle and the motor parameters,
+ * the step part (G, K) also with h and the speed. A locked rotor thus calculates the trig values one time.
+ */
+typedef struct {
+	double theta;
+	double l_ls, l_m, l_2, pole_pairs, motor_type, cog_harmonic, shared_terminal;
+	double nw;
+} rotor_key_t;
+
+typedef struct {
+	double h_clk;
+	double omega;
+	double r_winding;
+} step_key_t;
+
+static struct {
+	bool rotor_valid;
+	bool step_valid;
+	rotor_key_t rotor_key;
+	step_key_t step_key;
+	double L[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS];
+	double dL[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS];
+	double sin_e[SIM_MAX_WINDINGS];		// sin(theta_e - phi_j)
+	double sin_cog;
+	double G[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS];	// (L / h + Rm / 2)^-1
+	double K[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS];	// L / h - Rm / 2
+	double Y0[NODES][NODES];						// A G A^T
+} _mat;
+
+static void _mat_update(double h_clk) {
+	const rotor_key_t rk = {
+		.theta = _s.theta,
+		.l_ls = sim_cfg.l_ls, .l_m = sim_cfg.l_m, .l_2 = sim_cfg.l_2, .pole_pairs = sim_cfg.pole_pairs,
+		.motor_type = sim_cfg.motor_type, .cog_harmonic = sim_cfg.cog_harmonic, .shared_terminal = sim_cfg.shared_terminal,
+		.nw = _s.nw,
+	};
+	const int nw = _s.nw;
+	if (!_mat.rotor_valid || (0 != memcmp(&rk, &_mat.rotor_key, sizeof(rk)))) {
+		_mat.rotor_key = rk;
+		_mat.rotor_valid = true;
+		_mat.step_valid = false;
+		const double te = sim_cfg.pole_pairs * _s.theta;
+		memset(_mat.L, 0, sizeof(_mat.L));
+		memset(_mat.dL, 0, sizeof(_mat.dL));
+		for (int j = 0; j < nw; ++j)
+			_mat.sin_e[j] = sin(te - _s.w[j].phi);
+		_mat.sin_cog = sin(sim_cfg.cog_harmonic * te);
+		_motor_l(_mat.L, _mat.dL);
+	}
+
+	const step_key_t sk = {.h_clk = h_clk, .omega = _s.omega, .r_winding = sim_cfg.r_winding};
+	if (_mat.step_valid && (0 == memcmp(&sk, &_mat.step_key, sizeof(sk))))
+		return;
+	_mat.step_key = sk;
+	_mat.step_valid = true;
+	const double h = h_clk / SIM_CLK_HZ;
+	memset(_mat.G, 0, sizeof(_mat.G));
+	memset(_mat.K, 0, sizeof(_mat.K));
+	memset(_mat.Y0, 0, sizeof(_mat.Y0));
+	if (nw > 0) {
+		double M[SIM_MAX_WINDINGS][SIM_MAX_WINDINGS];
+		for (int j = 0; j < nw; ++j) {
+			for (int c = 0; c < nw; ++c) {
+				double rm = _mat.dL[j][c] * _s.omega + ((j == c) ? sim_cfg.r_winding : 0.0);
+				M[j][c] = _mat.L[j][c] / h + 0.5 * rm;
+				_mat.K[j][c] = _mat.L[j][c] / h - 0.5 * rm;
+			}
+		}
+		_invert3(nw, M, _mat.G);
+	}
+	// A[node][branch]: +1 at a, -1 at b
+	for (int j = 0; j < nw; ++j) {
+		for (int c = 0; c < nw; ++c) {
+			double g = _mat.G[j][c];
+			_mat.Y0[_s.w[j].a][_s.w[c].a] += g;
+			_mat.Y0[_s.w[j].a][_s.w[c].b] -= g;
+			_mat.Y0[_s.w[j].b][_s.w[c].a] -= g;
+			_mat.Y0[_s.w[j].b][_s.w[c].b] += g;
+		}
+	}
+}
+
+/**
+ * One trapezoidal step of h clocks, from _s.t to _s.t + h. The sources are linear inside the step (_next_event).
+ * Branch: L (i' - i) / h + Rm (i + i') / 2 + e = v_mean, Rm = R + omega dL/dtheta
+ *   ->  i' = G (A^T u + s),  G = (L / h + Rm / 2)^-1,  s = (L / h - Rm / 2) i - e
+ * KCL for the end currents i', with u the mean node voltages of the step:
+ *   (A G A^T + diag(g_src + g_leak)) u = g_src V_mean - A G s
+ * Returns 1 after the step. If a diode current goes through zero inside the step, the function does not do the step
+ * and returns the part of h_clk up to the zero: the caller then does the shorter step first.
+ */
+#define SPLIT_MIN_CLOCKS (0.02)
+#define DIODE_ITERATIONS (4)
+static double _step(double h_clk, bool allow_split) {
+	const double t0 = _s.t;
+	const double t1 = _s.t + h_clk;
+	const int nw = _s.nw;
+	const double n = sim_cfg.pole_pairs;
+	const bool rl = ((int)sim_cfg.motor_type == SIM_MOTOR_RL);
+
+	_mat_update(h_clk);
+	double (*const G)[SIM_MAX_WINDINGS] = _mat.G;
+	double s[SIM_MAX_WINDINGS] = {0};
+	for (int j = 0; j < nw; ++j) {
+		double ki = 0.0;
+		for (int c = 0; c < nw; ++c)
+			ki += _mat.K[j][c] * _s.i[c];
+		double e = rl ? 0.0 : -n * _s.omega * sim_cfg.psi_m * _mat.sin_e[j];
+		s[j] = ki - e;
+	}
+	double ags[NODES] = {0};
+	for (int j = 0; j < nw; ++j) {
+		for (int c = 0; c < nw; ++c) {
+			ags[_s.w[j].a] += G[j][c] * s[c];
+			ags[_s.w[j].b] -= G[j][c] * s[c];
+		}
+	}
+
+	// sources: mean and end values
+	const double g_fet = 1.0 / (sim_cfg.r_on + sim_cfg.r_shunt);
+	const double g_dio = 1.0 / (sim_cfg.r_diode + sim_cfg.r_shunt);
+	double u[NODES];
+	double gs[SIM_TERMINALS];
+	double vs[SIM_TERMINALS];
+	double vs1[SIM_TERMINALS];
+	diode_t diode0[SIM_TERMINALS];
+	for (int p = 0; p < SIM_TERMINALS; ++p)
+		diode0[p] = _s.hb[p].diode;
+	for (int it = 0; it < DIODE_ITERATIONS; ++it) {
+		double Y[NODES][NODES];
+		double rhs[NODES];
+		memcpy(Y, _mat.Y0, sizeof(Y));
+		for (int p = 0; p < NODES; ++p) {
+			Y[p][p] += sim_cfg.g_leak;
+			rhs[p] = -ags[p];
+		}
+		for (int p = 0; p < SIM_TERMINALS; ++p) {
+			const hb_t* hb = &_s.hb[p];
+			gs[p] = 0.0;
+			vs[p] = vs1[p] = 0.0;
+			if (hb->hs || hb->ls) {
+				gs[p] = g_fet;
+				vs1[p] = _ramp_v(hb, t1);
+				vs[p] = 0.5 * (_ramp_v(hb, t0) + vs1[p]);
+			}
+			else if (hb->swing) {
+				gs[p] = g_fet;
+				vs1[p] = _swing_v(hb, t1);
+				vs[p] = 0.5 * (_swing_v(hb, t0) + vs1[p]);
+			}
+			else if (hb->diode == DIODE_LO) {
+				gs[p] = g_dio;
+				vs[p] = vs1[p] = -sim_cfg.v_diode;
+			}
+			else if (hb->diode == DIODE_HI) {
+				gs[p] = g_dio;
+				vs[p] = vs1[p] = sim_cfg.vbus + sim_cfg.v_diode;
+			}
+			Y[p][p] += gs[p];
+			rhs[p] += gs[p] * vs[p];
+		}
+		_solve4(Y, rhs, u);
+		// a floating terminal outside the rails: its diode conducts
+		bool changed = false;
+		for (int p = 0; p < SIM_TERMINALS; ++p) {
+			hb_t* hb = &_s.hb[p];
+			if (hb->hs || hb->ls || hb->swing || (hb->diode != DIODE_FLOAT))
+				continue;
+			if (u[p] > sim_cfg.vbus + sim_cfg.v_diode) {
+				hb->diode = DIODE_HI;
+				changed = true;
+			}
+			else if (u[p] < -sim_cfg.v_diode) {
+				hb->diode = DIODE_LO;
+				changed = true;
+			}
+		}
+		if (!changed)
+			break;
+	}
+
+	// winding currents, terminal currents (positive into the motor)
+	double i_new[SIM_MAX_WINDINGS] = {0};
+	for (int j = 0; j < nw; ++j) {
+		double acc = 0.0;
+		for (int c = 0; c < nw; ++c)
+			acc += G[j][c] * (u[_s.w[c].a] - u[_s.w[c].b] + s[c]);
+		i_new[j] = acc;
+	}
+	double i_term[SIM_TERMINALS] = {0};
+	for (int j = 0; j < nw; ++j) {
+		if (_s.w[j].a < SIM_TERMINALS) i_term[_s.w[j].a] += i_new[j];
+		if (_s.w[j].b < SIM_TERMINALS) i_term[_s.w[j].b] -= i_new[j];
+	}
+
+	// a diode current through zero: split the step at the zero, or the diode stops after this step
+	bool stop[SIM_TERMINALS] = {false};
+	double split = 1.0;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		const hb_t* hb = &_s.hb[p];
+		if (hb->hs || hb->ls || hb->swing || (hb->diode == DIODE_FLOAT))
+			continue;
+		double i0 = _s.i_term[p];
+		double i1 = i_term[p];
+		bool wrong = (hb->diode == DIODE_LO) ? (i1 < 0.0) : (i1 > 0.0);
+		if (!wrong)
+			continue;
+		stop[p] = true;
+		if (allow_split && (h_clk > SPLIT_MIN_CLOCKS) && (fabs(i0 - i1) > 0.0)) {
+			double f = i0 / (i0 - i1);
+			if ((f > 0.0) && (f < split))
+				split = f;
+		}
+	}
+	if (split < 1.0) {
+		for (int p = 0; p < SIM_TERMINALS; ++p)
+			_s.hb[p].diode = diode0[p];
+		return split;
+	}
+
+	// terminal voltages at the step end: the source minus the drop, or the node voltage of a floating terminal
+	double u1[NODES];
+	for (int p = 0; p < NODES; ++p)
+		u1[p] = u[p];
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		if (gs[p] > 0.0)
+			u1[p] = vs1[p] - i_term[p] / gs[p];
+		if (stop[p]) {
+			hb->diode = DIODE_FLOAT;
+			i_term[p] = 0.0;
+		}
+	}
+
+	for (int p = 0; p < NODES; ++p)
+		_s.u[p] = u1[p];
+	for (int j = 0; j < nw; ++j)
+		_s.i[j] = i_new[j];
+	for (int p = 0; p < SIM_TERMINALS; ++p)
+		_s.i_term[p] = i_term[p];
+
+	// mechanics: semi-implicit Euler
+	const double h = h_clk / SIM_CLK_HZ;
+	_s.torque = _motor_torque(_s.i, _mat.dL, _mat.sin_e, _mat.sin_cog);
+	if (!sim_cfg.locked && (sim_cfg.inertia > 0.0)) {
+		double tq = _s.torque - sim_cfg.tau_load - sim_cfg.b_visc * _s.omega;
+		if (fabs(_s.omega) < 1e-9) {
+			// static friction
+			if (fabs(tq) <= sim_cfg.tau_coulomb)
+				tq = 0.0;
+			else
+				tq -= copysign(sim_cfg.tau_coulomb, tq);
+		}
+		else {
+			tq -= copysign(sim_cfg.tau_coulomb, _s.omega);
+		}
+		double w_new = _s.omega + h * tq / sim_cfg.inertia;
+		// Coulomb friction stops the rotor, it does not reverse it
+		if ((_s.omega != 0.0) && (w_new * _s.omega < 0.0) && (fabs(_s.torque - sim_cfg.tau_load) <= sim_cfg.tau_coulomb))
+			w_new = 0.0;
+		_s.omega = w_new;
+		_s.theta += h * _s.omega;
+	}
+	else {
+		_s.omega = 0.0;
+	}
+	_s.t = t1;
+	return 1.0;
+}
+
+// max. change of the electrical angle in one step
+#define MAX_STEP_RAD (0.02)
+
+void sim_plant_advance(double t_end) {
+	while (_s.t < t_end) {
+		_input_events(_s.t);
+		_gate_events(_s.t);
+		double t_ev = fmin(_next_event(_s.t), t_end);
+		double h = sim_cfg.h_max_clocks;
+		double we = fabs(_s.omega) * sim_cfg.pole_pairs;
+		if (we > 0.0)
+			h = fmin(h, MAX_STEP_RAD / we * SIM_CLK_HZ);
+		if (_s.t + h > t_ev)
+			h = t_ev - _s.t;
+		if (h <= 1e-9) {
+			// an event at this time: the loop handles it
+			if (_debug && (t_ev < _s.t - 1e-6))
+				fprintf(stderr, "sim: event in the past: t %.3f, event %.3f\n", _s.t, t_ev);
+			_s.t = fmax(_s.t, t_ev);
+			continue;
+		}
+		double f = _step(h, true);
+		sim_plant_steps += 1;
+		if (_debug && ((sim_plant_steps % 5000000) == 0)) {
+			fprintf(stderr, "sim: step %llu t %.4f h %.6f f %.6f t_ev %.4f\n", (unsigned long long)sim_plant_steps, _s.t, h, f, t_ev);
+			for (int p = 0; p < SIM_TERMINALS; ++p) {
+				const hb_t* b = &_s.hb[p];
+				fprintf(stderr, "  %d in %d%d gates %d%d swing %d diode %d u %.4f i %.6f\n", p, b->in_h, b->in_l, b->hs, b->ls, b->swing, b->diode, _s.u[p], _s.i_term[p]);
+			}
+		}
+		if (f < 1.0) {
+			// the shorter step always runs (no second split)
+			_step(fmax(h * f, SPLIT_MIN_CLOCKS), false);
+			sim_plant_splits += 1;
+		}
+	}
+	_input_events(_s.t);
+	_gate_events(_s.t);
+}
+
+/**
+ * PWM period: the input events of the 3 half bridges. Phase-correct PWM, period 2500 clocks: an output with compare value cc is high in [0, cc) and [2500 - cc, 2500).
+ */
+static void _add_channel(hb_t* hb, double t0, uint32_t cc, bool h) {
+	bool level0 = (cc > 0);
+	hb->ev[hb->n_ev++] = (input_event_t){t0, h, level0};
+	if ((cc > 0) && (cc < PWM_CC_FULL)) {
+		hb->ev[hb->n_ev++] = (input_event_t){t0 + cc, h, false};
+		hb->ev[hb->n_ev++] = (input_event_t){t0 + PWM_PERIOD_CLOCKS - cc, h, true};
+	}
+}
+
+static int _cmp_ev(const void* a, const void* b) {
+	double d = ((const input_event_t*)a)->t - ((const input_event_t*)b)->t;
+	return (d < 0) ? -1 : ((d > 0) ? 1 : 0);
+}
+
+void sim_plant_period(double t0, const uint32_t cc_a[SIM_TERMINALS], const uint32_t cc_b[SIM_TERMINALS]) {
+	sim_plant_advance(t0);
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		// input events
+		hb->n_ev = 0;
+		hb->i_ev = 0;
+		_add_channel(hb, t0, cc_a[p] & 0xffff, true);
+		_add_channel(hb, t0, cc_b[p] & 0xffff, false);
+		qsort(hb->ev, (size_t)hb->n_ev, sizeof(hb->ev[0]), _cmp_ev);
+	}
+	_input_events(t0);
+	_gate_events(t0);
+}
+
+void sim_plant_set_driver(bool enabled) {
+	_s.driver = enabled;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		if (!enabled) {
+			// DRV_EN low: all gates off at once
+			hb->hs = hb->ls = false;
+			hb->t_hs_on = hb->t_ls_on = hb->t_hs_off = hb->t_ls_off = -1.0;
+			_off_start(hb, p, _s.t);
+			hb->edge = EDGE_NONE;
+			hb->edge_next = EDGE_NONE;
+		}
+		else {
+			_gate_update(hb, _s.t);
+		}
+	}
+}
+
+/**
+ * Current sense
+ */
+static double _edge_delay0_clk(void) {
+	return _ns_to_clk(sim_cfg.t_bbm_ns + sim_cfg.t_on_ns + 0.5 * sim_cfg.t_slew_ns);
+}
+
+// amplifier error (A) and noise sigma (A) of channel p at the time t (simulator-design.md 4.3).
+// Ideal: none. Table: E and sd of the measured table at the cc of the last commanded edge.
+static void _amp_error(int p, double t, double* e_a, double* sigma_a) {
+	*e_a = 0.0;
+	*sigma_a = 0.0;
+	if ((int)sim_cfg.sense_mode != SIM_SENSE_TABLE)
+		return;
+	const hb_t* hb = &_s.hb[p];
+	edge_t edge = hb->edge;
+	double t_edge = hb->t_edge;
+	if ((hb->edge_next != EDGE_NONE) && (t >= hb->t_edge_next)) {
+		edge = hb->edge_next;
+		t_edge = hb->t_edge_next;
+	}
+	// no commanded edge since the driver enable: the table has no cc
+	if (edge == EDGE_NONE)
+		return;
+	// the table cc: a rise (H change at the counter cc, counting down) is cc - hold_early before the hold of sample 0;
+	// a fall (counting up) is 1250 - cc - hold_early before the hold of sample 1. t_edge is the H change + the edge delay.
+	double cc = (t - t_edge) + _ns_to_clk(sim_cfg.hold_early_ns) + _edge_delay0_clk();
+	if (edge == EDGE_RISE)
+		_amp_table(cc, 2 * p, e_a, sigma_a);
+	else
+		_amp_table(PWM_CC_FULL - cc, 2 * p + 1, e_a, sigma_a);
+}
+
+double sim_plant_sense_v(int p) {
+	const sim_plant_cfg_t* c = &sim_cfg;
+	double t = _s.t + _ns_to_clk(c->hold_jitter_ns) * sim_randn();
+	double e, sigma;
+	_amp_error(p, t, &e, &sigma);
+	double i = _s.i_term[p] + e + sigma * sim_randn();
+	double zero = c->zero_v + 1e-3 * c->zero_mv[p];
+	return zero - c->gain * c->r_shunt * i;
+}
+
+uint16_t sim_adc_code(double v) {
+	double code = v / ADC_LSB_V + sim_cfg.adc_noise_lsb * sim_randn();
+	long k = lround(code);
+	if (k < 0)
+		k = 0;
+	if (k > ADC_CODE_MAX)
+		k = ADC_CODE_MAX;
+	return (uint16_t)k;
+}
+
+void sim_plant_state(sim_plant_state_t* st) {
+	memset(st, 0, sizeof(*st));
+	st->t = _s.t;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		st->u[p] = _s.u[p];
+		st->i[p] = _s.i_term[p];
+		double sigma;
+		_amp_error(p, _s.t, &st->e_a[p], &sigma);
+		st->hs[p] = _s.hb[p].hs;
+		st->ls[p] = _s.hb[p].ls;
+	}
+	for (int j = 0; j < _s.nw; ++j)
+		st->i_winding[j] = _s.i[j];
+	st->theta_m = _s.theta;
+	st->omega_m = _s.omega;
+	st->torque = _s.torque;
+}
