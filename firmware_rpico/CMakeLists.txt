@@ -7,9 +7,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CMAKE_BUILD_TYPE "Debug")
-# set(CMAKE_C_FLAGS_DEBUG " -g -Os")
-# string(APPEND CMAKE_C_FLAGS_DEBUG " -Os -g")
-string(REGEX REPLACE "-Og" "-Os" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}" ) 
+# -Os for all builds. A normal variable before project() hides the cache value, also at the first configure.
+# (A REGEX REPLACE of the cache value gave an empty value at the first configure, thus -O0, and core 1 code in flash.)
+set(CMAKE_C_FLAGS_DEBUG "-Os -g")
+set(CMAKE_CXX_FLAGS_DEBUG "-Os -g")
 
 set(CMAKE_VERBOSE_MAKEFILE 1)
 
