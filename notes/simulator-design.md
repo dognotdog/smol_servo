@@ -70,8 +70,80 @@ v_adc = Z_p − G·R_s·(i_p + e_p(t)) + n
 - n: the amplifier noise σ_p · N(0, 1), the ADC noise (1 LSB), the 12-bit quantization and the ADC hold jitter.
 - 2 sense modes (`sense_mode`):
   - 0 ideal: e = 0 and σ = 0.
-  - 1 table: e and σ are E and sd of the measured table (`cal16.npz`, exported to `data/amp_cal16.csv`) at the equivalent cc of τ. A rise uses the sample-0 column at cc = τ + hold_early + edge delay. A fall uses the sample-1 column at cc = 1250 − (τ + hold_early + edge delay). The lookup clamps cc to the table range 25 to 1225. There are no other terms and no other conditions. Without a commanded edge since the driver enable, there is no cc, thus e = 0 and σ = 0. The mode needs the table (`-a` or `amp_table`), else the simulator stops.
-- The zero offsets (constant), the ADC noise and the quantization are the same in the 2 modes.
+  - 1 table: e and σ are E and sd of the measured table (`cal16.npz`, exported to `data/amp_cal16.csv`) at the equivalent cc of τ. A rise uses the sample-0 column at cc = τ + hold_early + edge delay. A fall uses the sample-1 column at cc = 1250 − (τ + hold_early + edge delay). The lookup clamps cc to the table range 25 to 1225. Without a commanded edge since the driver enable, there is no cc, thus e = 0 and σ = 0. The mode needs the table (`-a` or `amp_table`), else the simulator stops.
+- 2 response: the response model of section 4.3.2. It needs the table (for σ) and `data/amp_resp.csv` (`amp_resp` line in `board.cfg`, or `-r`).
+- Mode 1 uses only the last commanded edge of the terminal. Thus a floating terminal keeps the error of its last commanded edge (0 after the driver enable).
+
+#### 4.3.2 Response model (sense mode 2)
+
+The shunt is in series with the terminal, thus the common mode voltage of the amplifier is the terminal voltage. The model is a DC level of the terminal voltage plus the responses of all edges:
+
+```
+e_p(t) = d_p(state) + Σ_k g_k · h_p,dir(t − t_k)
+```
+
+- Records of each channel: the commanded edges (t_k: H change + edge delay, as in mode 1, g = 1), driver off (ends the sum), and the records of a floating terminal.
+- Floating terminal: the half bridge is off (L low) and the driver is on. A tracker looks at the terminal voltage at each step end. A step is part of a move if the voltage changes by at least 0.2 % of VBUS at a rate of at least 10 % of VBUS per µs. Steps in one direction make one move. A move with an amplitude a ≥ 5 % of VBUS gives a record at its mid time, with g = float_tr_gain · a. A slow change of 2 % of VBUS gives a level record (no edge response).
+- d: the state is the newest record at or before t. Commanded rise: d1 of the channel. Commanded fall: 0 (ZERO_CAL). Floating: d1f · x + float_lo_ma + (float_hi_ma − float_lo_ma) · x, with x = the terminal voltage / VBUS after the record. d1f is the measured high level of a floating terminal (section 4.3.3). float_lo_ma and float_hi_ma are offsets, default 0.
+- h_rise, h_fall: per channel, from 48 clocks before to 7500 clocks (50 µs) after the edge mid. A move of a floating terminal uses the floating kernels hrf and hff (section 4.3.3). A file without them uses h and d1 also for a floating terminal. They start before the mid because the response starts at the H change. h can jump at the mid, where d jumps.
+- σ: the table sd of the newest edge (as mode 1), times g for a move. 0 for a level.
+- The plant keeps the records of the last 50 µs. The API gets the final records (`sim_plant_rec_hook`) and asks the plant for the newest ones. Thus the ADC samples and the error line use the same function (`sim_plant_amp_resp_error`).
+
+Fit (`tools/fit_amp_response.py`, output `data/amp_resp.csv`):
+
+- Data: the `id_cal` table. All 3 half bridges switch at the same cc (steady state). Each table value is d of the state at the hold plus the sum of h over all edges before the hold (also from earlier periods).
+- Least squares on piecewise-linear knots of h (2 clocks near the edge, 100 clocks at the end). A roughness penalty with the weight (τ / 300 clocks)² (fast changes only near the edge), and a decay to 0 after 2 PWM periods. Weights: 1 / sqrt((sd / sqrt(194))² + (10 mA)² + (0.05 sd)²), thus the ringing areas (sd up to 3.9 A) have a low weight.
+- The table alone cannot separate d1 and long tails of h. With a smooth h, d1 is approx. E0 − E1 in the settled range: d1 = 1.74 / 3.45 / 2.90 A (A / B / C). The static high level at D = 1 (0.76 / 1.35 / 1.40 A, `amplifier-recovery.md` 3.2) does not agree with the table: a d1 at that level needs a step of approx. 1.7 A in h_rise at half a period. That measurement was at 17 V without the bootstrap refresh (`amplifier-recovery.md` 3.4), thus the fit does not use it.
+- Residual: cc 150..1050, B and C 1.4–3.6 mA rms, A sample 0 3.6 mA, A sample 1 28 mA (the A low-state ripple). 95 % of all residuals are below 0.3 · sd.
+- Shapes (B): h_rise approx. −2.5 A just after the edge (the output lags at the low level), a dip of −4.3 A at 1 µs, settled at 3 µs. h_fall approx. +3 A just after the edge (lag at the high level), a dip of −7 A at 1.5 µs, then a tail of +0.1 to +0.4 A that decays in approx. 20 µs (the low tail of `amplifier-recovery.md` 3.2).
+
+Checks:
+
+- The CLI sequence of section 8 with `-s sense_mode=2`: L 2.648 / 3.016 / 4.405 mH, s 0.778 (mode 1: 2.642 / 3.020 / 4.392 mH, s 0.776). Mode 1 output does not change with this model in the code.
+- `id_cal` in the sim, mode 2 against mode 1, cc 150..1050: 1–3 mA rms (A1 27 mA).
+- The error line of the app agrees with e_true of the ADC records.
+- Scenario 07 (A->B, 3 µs, mode 2): the C baseline is −0.371 / −0.168 A (mode 1: 0 / 0). Before the floating kernels: −0.900 / −0.317 A. The board pulse test (2026-11-16, table subtracted, thus not the same reference) gave −0.452 / −0.213 A.
+
+
+#### 4.3.3 Board measurement of a floating terminal (2026-11-16)
+
+`id_cal 25 1225 100 10 625 <off>` at 15.16 V, 17HS16: one terminal floating, the other 2 at the same duty (no current). Data: `data/amp_float_cal.csv` (both samples relative to ZERO_CAL, no table). The sim (mode 2) does the same sweep with `id_cal … <off>`. Results (all 3 terminals show the same pattern):
+
+- The driven terminals agree with the table (`amp_cal16.csv`) within approx. 0.1 A. Thus one floating terminal does not change the error of the other 2.
+- At the start of the sweep (cc 25–500, sample 0), the floating terminal stays at the low baseline level (0 to +0.15 A from the baseline). It shows no dip after the rise of the other terminals. The sim gives dips to −4.8 A (A) and −5.4 A (B, C). Thus the edge response h of a driven terminal is wrong for a floating terminal.
+- The floating terminal has later swings. Minimum of sample 0: −0.95 A (A, cc 641), −0.39 A (C, cc 618), none for B. Minimum of sample 1: −11.5 A (A, cc 903), −9.0 A (B, cc 941), −10.1 A (C, cc 904), thus approx. 350 clocks (2.3 µs) after the fall. The dip after the fall comes approx. 100 clocks (0.7 µs) later than on a driven terminal and is deeper.
+- At cc ≥ 1100, sample 1 of the floating terminal is at the high level of the driven terminal (A 1.9 A, B 3.5–3.6 A, C 3.0–3.1 A), although the other terminals are low for 2 × (1250 − cc) clocks before the hold. The floating terminal does not follow short low pulses.
+- Static levels: near duty 0 the floating terminal is at the low baseline, near duty 1 at d1 of the driven terminal (A0 1.84, B0 3.56, C0 3.05 A at cc 1225). The earlier defaults (float_lo_ma −665, float_hi_ma −879, from one board value) did not agree with this.
+
+Test of a physical model (rejected): the floating node voltage as an LC filter (2nd order, f0 60–160 kHz, ζ 0.1, diode clamps) of the driven terminals, with the driven h applied to its moves. The rms error against the board was approx. 2.3 A for each terminal. Thus the amplifier response to a floating terminal is not the driven response of a slower voltage. The script is not in the repository.
+
+Model (sense mode 2): the sim floating node follows the driven terminals with fast edges (zero-current solution, `_float_out`). Thus each move of a floating terminal comes at the time of the driven edge, and an empirical kernel can describe the response:
+
+- `fit_amp_response.py` fits the same model to `amp_float_cal.csv`, per channel with the rows where that terminal is off. The frame is the same as the table: sample 0 relative to ZERO_CAL, sample 1 relative to the baseline of that run. Output in `amp_resp.csv`: the row `d1f` and the columns hrfA, hffA, hrfB, hffB, hrfC, hffC. The driven columns do not change.
+- Fit: d1f = 1.84 / 3.58 / 3.07 A (A / B / C, driven d1: 1.74 / 3.45 / 2.90 A). Residual at cc 150..1050: 3–14 mA rms.
+- Kernels: the deepest dip after a fall is −11.9 / −9.5 / −10.5 A at 260–300 clocks (driven: −8.9 / −7.3 / −7.7 A at approx. 200 clocks). After a rise: −2.8 / −3.6 / −3.5 A at 400–600 clocks (driven: −4.1 / −4.8 / −4.4 A at approx. 130 clocks).
+- σ of a floating move is still the driven table sd.
+
+Check: the sim does the same sweeps (`id_cal 25 1225 100 10 625 <off>`, 15.16 V, mode 2). Floating terminal, board minus sim, cc ≥ 100: sample 0 mean 1 mA, rms 6–7 mA. Sample 1 (board minus its baseline): mean −10 to −13 mA, rms 60–83 mA, max 0.36–0.62 A in the ringing range. Before the change, the rms was 2.5–3.8 A. The driven channels are not changed.
+
+Limits: the kernels describe a floating terminal that follows driven terminals with the same edge times (here: the other 2 switch together). With other edge patterns, each move of the floating node adds its kernel times its amplitude (linear assumption, not measured). The sim has no bridge-on baseline (all channels, approx. +0.3 to +0.55 A on the board at duty 0). The table frame (sample 1 relative to the baseline) hides it.
+
+#### 4.3.4 Scope check of terminals A and B (2026-11-16)
+
+PicoScope 3405D, 10:1 probes: channel A SOA, B SOB, C SOC, D a terminal. `id_cal <cc> <cc> 100 10 <cc> <off>`, captured in the warmup (A floating: off 0, A driven: off 3), cc 100, 300, 625, 900, 1100, 15.16 V, 4 ns per sample. Data: `notes/scope/float-a-2026-11-16.npz`.
+
+- Set `a_*`: channel D on terminal A, trigger on the SOB rise. Set `b_*`: channel D on terminal B, trigger on the B fall at 7.5 V (time 0).
+- Alignment of set `a` to the B fall: with A driven, the A edge (A and B switch together). With A floating, the cross-correlation of the smoothed SOB of both sets (rms mismatch 9–11 mV). The trigger of set `a` was approx. 1.0 µs after the B fall with A floating (the slow SOB rise), and at the edge with A driven (the B probe adds edge spikes to SOB in set `b`). The shifts are in `a_shift_us`. At cc 100 the alignment is not sure.
+- After this alignment, SOA of both sets agrees: peak times within 0.06 µs and peak levels within 0.03 V (cc 300–900). Thus the probe on A does not change SOA. At cc 1100, SOA of set `b` clips at 4.0 V (set `a`: 3.46 V).
+
+Results (times after the B fall):
+
+- Floating A follows B, but slowly. 90 % / 50 % / 10 % of the fall: 0.6 / 1.75 / 2.8 µs (cc 625), 0.47 / 1.42 / 2.25 µs (cc 900), 0.36 / 1.10 / 1.69 µs (cc 1100). The shape is an S-curve without overshoot past the rails. Thus the sim copy with fast edges (`_float_out`) is wrong for the voltage. The undamped LC of 4.3.3 does not give this shape.
+- The floating A does not reach the rails in short pulses: high level 8.3 V (cc 100), 13.1 V (cc 300). Plateaus: low 0.6 V / high 14.5 V at cc 625, low 1.75 V / high 15.45 V at cc 900, low 4.9 V / high 15.6 V at cc 1100. Above VBUS (15.16 V) the high-side body diode probably conducts (not measured).
+- SOA with A floating: peak 3.08 V (approx. −14 A) at 2.0 µs (cc 900), at least 4.0 V (clipped, approx. −23 A or more) at 2.0 µs (cc 1100), only 1.86 V (approx. −1.8 A) at 2.8 µs (cc 625). The peak comes approx. 1.5 µs after A starts to fall. The driven SOA and SOB peak approx. 1.3–1.4 µs after their own edge (cc 300–900). Thus the floating channel probably responds to the fall of its own terminal with a similar lag, but the size depends on the level before the fall: large when A was at or above VBUS (cc 900, 1100), small when A was below VBUS (cc 625). The cause (diode current in the shunt, or the amplifier common mode above its supply) is not known.
+- This agrees with the ADC data of 4.3.3: the sample-1 minimum of floating A (−11.5 A at cc 903) is approx. 2.3 µs after the B fall.
+
+Consequence for the model: the empirical floating kernels (4.3.3) fit the ADC data, but the sim floating voltage (and thus the dead-time swing and the floating tracker) has the wrong shape. A better plant model needs the cause of the slow swing and of the level dependence.
 
 ### 4.4 Supply
 
@@ -94,7 +166,7 @@ VBUS is a constant (default 20 V). A bus capacitor model is a later item.
 - Nonlinear Coss, gate charge and the Miller plateau. The switching is a linear ramp. The swing in the dead time uses a constant capacitance.
 - Reverse recovery, bus and PCB parasitics, and the shunt inductance.
 - The amplifier as a circuit (bandwidth, common mode, saturation). Its effects come only from the measured table.
-- The low-state drift (`amplifier-recovery.md` 3.7), the error while a half bridge is off, and the noise while the driver is off.
+- The low-state drift (`amplifier-recovery.md` 3.7) and the noise while the driver is off. The error of a floating terminal: board data in section 4.3.3, not yet in the model.
 
 ## 7. Findings
 
@@ -193,7 +265,7 @@ open build/SmolSim.app
 - Toolbar: Continue / Pause (⌘R), Event (⌘→), Period (⇧⌘→), Step (10 or 100 events, 10 µs to 100 ms), the gate edge (⌘[ and ⌘]), the ADC sample (⌥⌘[ and ⌥⌘]), the time now, Follow, Span, Lanes.
 - The gate edge buttons move the cursor to the previous or next change of a gate signal (any half bridge, API function `find_change`, API version 3). If the view is wider than 100 µs, the view changes to 20 µs around the edge.
 - The ADC lane shows the samples (○ sample 0, □ sample 1) and, for each phase, the actual value as a thin line: the terminal current for `i_true` and `i_est`, the terminal voltage for `u`, the amplifier error for `i_err` and `e_true`. For `code` and `v` the line is the held sample value (sample 1 dashed). By default the y range includes the samples, the lines and the band. The Lanes menu option "ADC lane: y range only from the samples" ignores the lines and the band: then they can go out of the lane.
-- The amplifier error line is not limited to the integration knots. The plant tells the API each commanded edge (`sim_plant_edge_hook`, NULL in the CLI). The API keeps approx. 8 s of edges per phase and computes the error with the same table as the current sense (`amp_curve`, API version 5). The lane "amplifier error now" uses the same curve.
+- The amplifier error line is not limited to the integration knots. The plant tells the API each commanded edge (`sim_plant_edge_hook`, mode 1) and each final record of the response model (`sim_plant_rec_hook`, mode 2, section 4.3.2). Both hooks are NULL in the CLI. The API keeps approx. 8 s of edges and 4 s of records per phase and computes the error with the same table as the current sense (`amp_curve`, API version 5). The lane "amplifier error now" uses the same curve.
 - Field `i_est − i_true`: a light band around each error line shows ±1 sd of one sample (`amp_band`). The sd is the table sigma at this time and the ADC noise and quantization, sqrt(adc_noise_lsb² + 1/12) LSB (approx. 8.4 mA). The hold jitter is not in the band. On scenario 01, 65 % to 69 % of the samples are in the band. The Lanes menu has a toggle for the band.
 - The default lanes are u terminal, i terminal (with the ADC holds), gates and ADC samples. The Lanes menu has the other lanes (winding current, amplifier error now, PWM cc, current at the wrap) and the field of the ADC lane. The cursor panel shows the rows of a lane only when the lane is on.
 - The log filter shows only the lines that contain its text (no case). Double-click on a log line to move the cursor to the time of the line.
@@ -215,7 +287,7 @@ The toolbar has two views: Plots (⌘1) and Model (⌘2). The Model view shows t
 | Windings | motor_type, shared_terminal, r_winding, l_ls, l_m, l_2, psi_m, pole_pairs |
 | Rotor and load | locked, inertia, b_visc, tau_coulomb, tau_load, cog_nm, cog_harmonic, theta0_deg, omega0 |
 | Shunts | r_shunt |
-| Sense amp | sense mode, gain, zero_v, zero_mv.0..2 |
+| Sense amp | sense mode (0, 1, 2), gain, zero_v, zero_mv.0..2, float_lo_ma.0..2, float_hi_ma.0..2, float_tr_gain |
 | ADC | hold_early_ns, hold_jitter_ns, adc_noise_lsb |
 | Solver | h_max_clocks, seed, and each new parameter that no block has |
 
@@ -241,13 +313,13 @@ App lines:
 | `#@name TEXT`, `#@about TEXT` | The text in the list |
 | `#@config FILE ...` | The parameter files in `configs/` |
 | `#@set name=value` | A parameter. More than one line is possible. |
-| `#@sense 0` or `#@sense 1` | The sense mode. Without the line: from the files. |
+| `#@sense 0`, `1` or `2` | The sense mode. Without the line: from the files. |
 | `#@lanes u i iw e gates adc cc iwrap` | The plot lanes |
 | `#@adc i_err` | The field of the ADC lane: `i_err`, `i_est`, `i_true`, `e_true`, `code`, `v`, `u` |
 | `#@view_ms CENTER SPAN` | The view after the run, in ms. A negative CENTER is a time before the end of the run. |
 
 - Double-click a scenario, or push "Run scenario" (⌘↩). The app resets the simulator with the setup of the scenario and runs its commands as they are (no added `wait_idle`). When the last command ends, the app sets the view and puts the cursor on the first gate edge in the view.
-- The scenarios now: pulse A→B with W 3 µs, W 1 µs, W 3 µs with ideal sense, `id_cal` then pulse, DC test with duty 2 %, the full motor id of section 8.
+- The scenarios now: pulse A→B with W 3 µs, W 1 µs, W 3 µs with ideal sense, `id_cal` then pulse, DC test with duty 2 %, the full motor id of section 8, pulse A→B with W 3 µs and the response model (sense mode 2).
 - To add a scenario, copy a file, change it and push the reload button of the list.
 
 ### 9.5 Commands and stepping
@@ -273,7 +345,7 @@ App lines:
 
 ### 9.7 Test script
 
-`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `view model|plots`, `block ID`, `param NAME VALUE` (or `param NAME`: revert), `sense -1|0|1`, `print_param NAME`, `gates_overlay 0|1`, `collapse ID` (u, i, iw, e, gates, adc, cc, iwrap; without ID: expand all), `quit`. `snapshot` uses screencapture if the app has the screen recording permission, else it draws the view into a bitmap (then some controls are black).
+`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `view model|plots`, `block ID`, `param NAME VALUE` (or `param NAME`: revert), `sense -1|0|1|2`, `print_param NAME`, `gates_overlay 0|1`, `collapse ID` (u, i, iw, e, gates, adc, cc, iwrap; without ID: expand all), `quit`. `snapshot` uses screencapture if the app has the screen recording permission, else it draws the view into a bitmap (then some controls are black).
 
 ### 9.8 Not done
 

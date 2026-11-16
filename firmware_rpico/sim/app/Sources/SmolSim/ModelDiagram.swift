@@ -107,12 +107,12 @@ extension SimModel {
             refreshParams()
         } else {
             pendingReset.insert(name)
-            paramMessage = r == -2 ? "sense_mode 1 needs the amplifier table: reset with sense 1" : "\(name): the simulator did not accept \(s)"
+            paramMessage = r == -2 ? "this sense mode needs its data files: reset with this sense mode" : "\(name): the simulator did not accept \(s)"
         }
         requestRedraw()
     }
 
-    /// The sense mode of the setup (-1 from the files, 0 ideal, 1 table) and now
+    /// The sense mode of the setup (-1 from the files, 0 ideal, 1 table, 2 response model) and now
     func setSenseMode(_ m: Int) {
         senseMode = m
         paramMessage = nil
@@ -218,12 +218,16 @@ struct DiagramLink: Identifiable {
             return ["free", "J \(f(m, "inertia"))", "load \(f(m, "tau_load")) Nm"]
         },
         DiagramBlock(id: "shunt", title: "Shunts", col: 3, row: 2, params: ["r_shunt"],
-                     about: "The phase shunts in the low side of each half bridge.") { m in
+                     about: "The phase shunts in series with each terminal (load side). Thus the common mode voltage of each amplifier is the terminal voltage.") { m in
             ["\(f(m, "r_shunt", 1e3)) mΩ"]
         },
-        DiagramBlock(id: "amp", title: "Sense amp", col: 2, row: 2, params: ["gain", "zero_v", "zero_mv.0", "zero_mv.1", "zero_mv.2"],
-                     about: "The TMC6200 current sense amplifiers. Sense mode 1 adds the measured error and noise of the table (data/amp_cal16.csv) after each edge. The firmware sets the gain at drv_en.") { m in
-            let mode = (m.paramValues["sense_mode"] ?? 0) != 0 ? "table" : "ideal"
+        DiagramBlock(id: "amp", title: "Sense amp", col: 2, row: 2, params: ["gain", "zero_v", "zero_mv.0", "zero_mv.1", "zero_mv.2",
+                                                                               "float_lo_ma.0", "float_lo_ma.1", "float_lo_ma.2",
+                                                                               "float_hi_ma.0", "float_hi_ma.1", "float_hi_ma.2", "float_tr_gain"],
+                     about: "The TMC6200 current sense amplifiers. Sense mode 1 adds the measured error and noise of the table (data/amp_cal16.csv) after the last commanded edge. Sense mode 2 is the response model (data/amp_resp.csv, fit to the table): a DC level of the terminal voltage plus the edge responses of all edges. A terminal with its half bridge off (floating) follows the motor node: its DC level goes from 0 (0 V) to d1f (VBUS), plus the offsets float_lo_ma and float_hi_ma. Each move of its voltage adds the floating edge responses (measured with one terminal floating) times float_tr_gain and the move amplitude. The firmware sets the gain at drv_en.") { m in
+            let modes = ["ideal", "table", "response"]
+            let i = Int(m.paramValues["sense_mode"] ?? 0)
+            let mode = i >= 0 && i < modes.count ? modes[i] : "?"
             return ["sense \(mode)", "gain \(f(m, "gain"))", "zero \(f(m, "zero_v", 1, "%.3f")) V"]
         },
         DiagramBlock(id: "adc", title: "ADC", col: 1, row: 2, params: ["hold_early_ns", "hold_jitter_ns", "adc_noise_lsb"],
@@ -486,10 +490,11 @@ private struct SenseModeRow: View {
                 Text("files").tag(-1)
                 Text("0 ideal").tag(0)
                 Text("1 table").tag(1)
+                Text("2 response").tag(2)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            Text("0: no amplifier error. 1: the error and noise of the measured table after each edge. Files: the value of the parameter files.")
+            Text("0: no amplifier error. 1: the error and noise of the measured table after the last commanded edge. 2: the response model: a DC level of the terminal voltage plus the edge responses of all edges in the last 50 µs, also for a floating terminal. Files: the value of the parameter files.")
                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

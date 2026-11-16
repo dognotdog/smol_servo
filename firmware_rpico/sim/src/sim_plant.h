@@ -31,6 +31,9 @@ typedef enum {
 	SIM_SENSE_IDEAL = 0,
 	// the measured amplifier error table (sim_plant_load_amp_table)
 	SIM_SENSE_TABLE,
+	// response model: DC level of the terminal plus the edge responses of all edges (sim_plant_load_amp_resp, simulator-design.md 4.3.2).
+	// Also needs the table (noise sigma).
+	SIM_SENSE_RESPONSE,
 } sim_sense_mode_t;
 
 /**
@@ -79,6 +82,10 @@ typedef struct {
 	double hold_early_ns;	// the ADC hold is this much before counter 0 and TOP
 	double hold_jitter_ns;
 	double adc_noise_lsb;
+	// response model (sense mode 2): floating terminal (half bridge off, driver on)
+	double float_lo_ma[SIM_TERMINALS];	// offset to the DC error at 0 V (0 there), mA
+	double float_hi_ma[SIM_TERMINALS];	// offset to the DC error at VBUS (d1f of the response file there), mA
+	double float_tr_gain;	// scale of the edge responses of a floating terminal (1: as a driven terminal)
 
 	// integration
 	double h_max_clocks;
@@ -103,6 +110,11 @@ void sim_plant_print_params(FILE* f);
 // read the measured amplifier error (CSV from sim/tools/export_amp_table.py). Returns 0 on success.
 int sim_plant_load_amp_table(const char* path);
 bool sim_plant_amp_table_loaded(void);
+// read the response model (CSV from sim/tools/fit_amp_response.py). Returns 0 on success.
+int sim_plant_load_amp_resp(const char* path);
+bool sim_plant_amp_resp_loaded(void);
+// the data of the sense mode is loaded (mode 1: table, mode 2: table and response model)
+bool sim_plant_sense_ready(void);
 
 void sim_plant_init(double t);
 // advance the plant to the time t (clocks)
@@ -144,6 +156,38 @@ extern void (*sim_plant_edge_hook)(int p, int type, double t, double t_edge);
 // the amplifier error (A) at the time t for an edge of type 1 (rise) or 2 (fall) at t_edge (as the current sense uses it).
 // sigma_a (if not NULL): the noise sigma of the table at this time (A).
 double sim_plant_amp_error_at(int p, int type, double t_edge, double t, double* sigma_a);
+/**
+ * Response model (sense mode 2): the records of each channel. Commanded edges (a 1), driver off, and the moves and levels
+ * of a floating terminal (amplitude a and level lvl as fractions of VBUS, t: the mid time of the move).
+ */
+typedef enum {
+	SIM_REC_OFF = -1,		// driver off: no error from t
+	SIM_REC_RISE = 1,		// commanded edges: t is the nominal VBUS / 2 time
+	SIM_REC_FALL = 2,
+	SIM_REC_FLOAT_RISE = 3,	// floating terminal: a move of the voltage
+	SIM_REC_FLOAT_FALL = 4,
+	SIM_REC_FLOAT_LEVEL = 5,	// floating terminal: the level only (start of the float, slow change)
+} sim_rec_type_t;
+
+typedef struct {
+	double t;
+	float a;
+	float lvl;
+	int type;
+} sim_amp_rec_t;
+
+// a record is final (no change, no record before it) when it is this much older than the plant time
+#define SIM_REC_FINAL_CLOCKS (3000.0)
+// App API: each final record of the channel p, in time order. NULL in the CLI.
+extern void (*sim_plant_rec_hook)(int p, const sim_amp_rec_t* r);
+// the records of the channel p that are not final yet, oldest first. Returns the count.
+int sim_plant_recent_recs(int p, sim_amp_rec_t* out, int max);
+// the time range of the response model, clocks after the record time (h is 0 outside)
+void sim_plant_amp_resp_range(double* tau_min, double* tau_max);
+// the error (A) of the response model at the time t from the records (newest first), as the current sense uses it.
+// 0 if the sense mode is not 2. sigma_a (if not NULL): the noise sigma (A).
+double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double t, double* sigma_a);
+
 // the sigma of the ADC noise and the quantization, as a current (A)
 double sim_plant_adc_sigma_a(void);
 

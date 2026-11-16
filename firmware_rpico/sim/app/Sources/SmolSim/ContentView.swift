@@ -318,6 +318,7 @@ struct SetupPanel: View {
                     Text("from the files").tag(-1)
                     Text("0 ideal").tag(0)
                     Text("1 table (amp_cal16.csv)").tag(1)
+                    Text("2 response model (amp_resp.csv)").tag(2)
                 }
                 Toggle("Debug log (DBG lines)", isOn: $model.debugLog).toggleStyle(.checkbox)
                 Divider()

@@ -23,6 +23,7 @@ uint64_t sim_plant_steps = 0;
 uint64_t sim_plant_splits = 0;
 void (*sim_plant_step_hook)(void) = NULL;
 void (*sim_plant_edge_hook)(int p, int type, double t, double t_edge) = NULL;
+void (*sim_plant_rec_hook)(int p, const sim_amp_rec_t* r) = NULL;
 
 static inline double _ns_to_clk(double ns) { return ns * 1e-9 * SIM_CLK_HZ; }
 
@@ -93,13 +94,16 @@ static const sim_param_t _params[] = {
 	P(locked, "1: the rotor does not turn"),
 	P(theta0_deg, "initial mechanical angle, deg"),
 	P(omega0, "initial speed, rad/s"),
-	P(sense_mode, "0 ideal, 1 table (needs the amplifier table)"),
+	P(sense_mode, "0 ideal, 1 table (needs the amplifier table), 2 response model (needs the table and amp_resp)"),
 	P(gain, "amplifier gain (set from the driver)"),
 	P(zero_v, "nominal amplifier zero, V"),
 	P3(zero_mv, "zero offset of the channel, mV"),
 	P(hold_early_ns, "ADC hold before counter 0 and TOP"),
 	P(hold_jitter_ns, "sigma of the ADC hold time"),
 	P(adc_noise_lsb, "ADC noise sigma, LSB"),
+	P3(float_lo_ma, "sense mode 2, floating terminal: offset to the DC error at 0 V (0 there), mA"),
+	P3(float_hi_ma, "sense mode 2, floating terminal: offset to the DC error at VBUS (d1f there), mA"),
+	P(float_tr_gain, "sense mode 2, floating terminal: scale of the edge responses"),
 	P(h_max_clocks, "max. integration step, clocks"),
 	P(seed, "random seed"),
 	{NULL, NULL, NULL},
@@ -150,6 +154,13 @@ void sim_plant_defaults(void) {
 	c->hold_early_ns = 50.0;
 	c->hold_jitter_ns = 1.0;
 	c->adc_noise_lsb = 1.0;
+	// from the board: A off and floating in the B->C baseline at 625 cc, 15.2 V (amplifier-recovery.md 4): sample 0 -949 mA,
+	// sample 1 +130 mA. Minus the edge responses of the A fit at cc 625 (simulator-design.md 4.3.2). B and C: not measured.
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		c->float_lo_ma[p] = 0.0;
+		c->float_hi_ma[p] = 0.0;
+	}
+	c->float_tr_gain = 1.0;
 
 	c->h_max_clocks = 1250.0;
 	c->seed = 1.0;
@@ -229,6 +240,102 @@ static void _amp_table(double cc, int col, double* e_a, double* sd_a) {
 }
 
 /**
+ * Response model: d1 per channel, h_rise and h_fall per channel on knots (piecewise linear), tau in clocks after the record time
+ */
+#define RESP_KNOTS_MAX (2048)
+static bool _resp_ok = false;
+static int _resp_n = 0;
+static double _resp_tau[RESP_KNOTS_MAX];
+static float _resp_h[12][RESP_KNOTS_MAX];		// A: hr A, hf A, hr B, hf B, hr C, hf C, then the same for a floating terminal (hrf, hff)
+static double _resp_d1[3];						// A
+static double _resp_d1f[3];						// A, high level of a floating terminal
+static bool _resp_float = false;				// the file has d1f and the floating columns (section 4.3.3)
+
+int sim_plant_load_amp_resp(const char* path) {
+	FILE* f = fopen(path, "r");
+	if (!f)
+		return -1;
+	char line[512];
+	int n = 0;
+	int ncol = 0;
+	bool d1 = false;
+	bool d1f = false;
+	_resp_ok = false;
+	_resp_float = false;
+	while (fgets(line, sizeof(line), f)) {
+		double v[13];
+		if (0 == strncmp(line, "d1f,", 4)) {
+			d1f = (3 == sscanf(line + 4, "%lf,%lf,%lf", &v[0], &v[1], &v[2]));
+			for (int c = 0; d1f && (c < 3); ++c)
+				_resp_d1f[c] = 1e-3 * v[c];
+			continue;
+		}
+		if (0 == strncmp(line, "d1,", 3)) {
+			d1 = (3 == sscanf(line + 3, "%lf,%lf,%lf", &v[0], &v[1], &v[2]));
+			for (int c = 0; d1 && (c < 3); ++c)
+				_resp_d1[c] = 1e-3 * v[c];
+			continue;
+		}
+		if ((line[0] == '#') || (line[0] == 't'))
+			continue;
+		int k = sscanf(line, "%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6],
+			&v[7], &v[8], &v[9], &v[10], &v[11], &v[12]);
+		if ((k != 7) && (k != 13))
+			continue;
+		// all rows have the same number of columns
+		if ((n >= RESP_KNOTS_MAX) || ((n > 0) && ((v[0] <= _resp_tau[n - 1]) || (k != ncol)))) {
+			fclose(f);
+			return -2;
+		}
+		ncol = k;
+		_resp_tau[n] = v[0];
+		for (int c = 0; c < k - 1; ++c)
+			_resp_h[c][n] = (float)(1e-3 * v[1 + c]);
+		n += 1;
+	}
+	fclose(f);
+	_resp_n = n;
+	_resp_ok = d1 && (n >= 2);
+	_resp_float = _resp_ok && d1f && (ncol == 13);
+	return _resp_ok ? 0 : -3;
+}
+
+bool sim_plant_amp_resp_loaded(void) {
+	return _resp_ok;
+}
+
+bool sim_plant_sense_ready(void) {
+	int m = (int)sim_cfg.sense_mode;
+	if (m == SIM_SENSE_TABLE)
+		return _amp_table_ok;
+	if (m == SIM_SENSE_RESPONSE)
+		return _amp_table_ok && _resp_ok;
+	return true;
+}
+
+void sim_plant_amp_resp_range(double* tau_min, double* tau_max) {
+	*tau_min = _resp_ok ? _resp_tau[0] : 0.0;
+	*tau_max = _resp_ok ? _resp_tau[_resp_n - 1] : 0.0;
+}
+
+// h of the column c at tau (A), 0 outside the knots
+static double _resp_h_at(int c, double tau) {
+	if ((tau < _resp_tau[0]) || (tau > _resp_tau[_resp_n - 1]))
+		return 0.0;
+	int lo = 0;
+	int hi = _resp_n - 1;
+	while (hi - lo > 1) {
+		int m = (lo + hi) / 2;
+		if (_resp_tau[m] <= tau)
+			lo = m;
+		else
+			hi = m;
+	}
+	double f = (tau - _resp_tau[lo]) / (_resp_tau[hi] - _resp_tau[lo]);
+	return (1.0 - f) * _resp_h[c][lo] + f * _resp_h[c][hi];
+}
+
+/**
  * Half bridge state
  */
 typedef enum {
@@ -244,6 +351,9 @@ typedef enum {
 } edge_t;
 
 #define MAX_INPUT_EVENTS (8)
+// records of the response model in each half bridge (time order)
+#define REC_N (64)
+#define FL_KNOTS (8)
 
 typedef struct {
 	double t;
@@ -284,6 +394,20 @@ typedef struct {
 	double t_edge;
 	edge_t edge_next;
 	double t_edge_next;
+	// response model: the records in time order. The first rec_final records went to sim_plant_rec_hook.
+	sim_amp_rec_t rec[REC_N];
+	int rec_n;
+	int rec_final;
+	// floating terminal: the tracker of the terminal voltage
+	bool fl_on;
+	double fl_lvl;			// level of the last float record
+	// the move now (fast steps in one direction): its knots (t, fraction of VBUS)
+	bool mv;
+	int mv_dir;
+	bool mv_rec;
+	int mv_n;
+	double mv_t[FL_KNOTS];
+	double mv_x[FL_KNOTS];
 } hb_t;
 
 typedef struct {
@@ -487,6 +611,161 @@ static void _gate_events(double t) {
 
 static double _edge_delay0_clk(void);
 
+/**
+ * Records of the response model (sense mode 2). The plant always keeps them (the mode can change at any time).
+ */
+static void _rec_send(hb_t* hb, int k) {
+	if (sim_plant_rec_hook)
+		sim_plant_rec_hook((int)(hb - _s.hb), &hb->rec[k]);
+}
+
+static void _rec_drop_first(hb_t* hb) {
+	if (hb->rec_final == 0)
+		_rec_send(hb, 0);
+	else
+		hb->rec_final -= 1;
+	memmove(&hb->rec[0], &hb->rec[1], (size_t)(hb->rec_n - 1) * sizeof(sim_amp_rec_t));
+	hb->rec_n -= 1;
+}
+
+// insert in time order (after the records at the same time)
+static void _rec_add(hb_t* hb, int type, double t, double a, double lvl) {
+	if (hb->rec_n >= REC_N)
+		_rec_drop_first(hb);
+	int k = hb->rec_n;
+	while ((k > hb->rec_final) && (hb->rec[k - 1].t > t))
+		k -= 1;
+	memmove(&hb->rec[k + 1], &hb->rec[k], (size_t)(hb->rec_n - k) * sizeof(sim_amp_rec_t));
+	hb->rec[k] = (sim_amp_rec_t){t, (float)a, (float)lvl, type};
+	hb->rec_n += 1;
+}
+
+// remove the newest record of the type after the time t (cancelled commanded edge, or a float move that changes). Returns true if found.
+static bool _rec_remove_newest(hb_t* hb, int type, double t) {
+	for (int k = hb->rec_n - 1; k >= hb->rec_final; --k) {
+		if ((hb->rec[k].type == type) && (hb->rec[k].t > t)) {
+			memmove(&hb->rec[k], &hb->rec[k + 1], (size_t)(hb->rec_n - 1 - k) * sizeof(sim_amp_rec_t));
+			hb->rec_n -= 1;
+			return true;
+		}
+	}
+	return false;
+}
+
+// send the records that are final. Drop the old records: keep the newest record that is older than the response range.
+static void _rec_flush(hb_t* hb, double t) {
+	while ((hb->rec_final < hb->rec_n) && (hb->rec[hb->rec_final].t < t - SIM_REC_FINAL_CLOCKS)) {
+		_rec_send(hb, hb->rec_final);
+		hb->rec_final += 1;
+	}
+	double tau_max = _resp_ok ? _resp_tau[_resp_n - 1] : 7500.0;
+	while ((hb->rec_n >= 2) && (hb->rec_final >= 1) && (hb->rec[1].t < t - tau_max - 100.0))
+		_rec_drop_first(hb);
+}
+
+int sim_plant_recent_recs(int p, sim_amp_rec_t* out, int max) {
+	if ((p < 0) || (p >= SIM_TERMINALS))
+		return 0;
+	const hb_t* hb = &_s.hb[p];
+	int n = 0;
+	for (int k = hb->rec_final; (k < hb->rec_n) && (n < max); ++k)
+		out[n++] = hb->rec[k];
+	return n;
+}
+
+/**
+ * Floating terminal (simulator-design.md 4.3.2): the half bridge is off and the driver is on. The tracker makes the records of
+ * the terminal voltage: a level record at the start, a move record for each fast move, a level record for a slow change.
+ */
+// a step of a move: the voltage changes by at least FL_STEP_MIN, at a rate of at least FL_RATE (fraction of VBUS per clock: 0.1 per us)
+#define FL_RATE (0.1 / 150.0)
+#define FL_STEP_MIN (0.002)
+// a move with a smaller amplitude gives no record
+#define FL_A_MIN (0.05)
+// a short step with a smaller change does not end a move
+#define FL_GAP_CLOCKS (30.0)
+// a level change of this size without a move gives a level record
+#define FL_DRIFT (0.02)
+
+static inline double _fl_x(double u) {
+	return (sim_cfg.vbus > 0.0) ? u / sim_cfg.vbus : 0.0;
+}
+
+// the time at the mid voltage of the move
+static double _fl_mid_t(const hb_t* hb) {
+	int n = hb->mv_n;
+	double xm = 0.5 * (hb->mv_x[0] + hb->mv_x[n - 1]);
+	for (int k = 0; k + 1 < n; ++k) {
+		double x0 = hb->mv_x[k];
+		double x1 = hb->mv_x[k + 1];
+		if (((xm - x0) * (xm - x1) <= 0.0) && (x1 != x0))
+			return hb->mv_t[k] + (hb->mv_t[k + 1] - hb->mv_t[k]) * (xm - x0) / (x1 - x0);
+	}
+	return 0.5 * (hb->mv_t[0] + hb->mv_t[n - 1]);
+}
+
+// at the end of each step t0..t1: u0 has the output voltages at t0, _s.u_out the output voltages at t1
+static void _fl_track(double t0, double t1, const double u0[SIM_TERMINALS]) {
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		hb_t* hb = &_s.hb[p];
+		if (!_s.driver || hb->in_l) {
+			hb->fl_on = false;
+			hb->mv = false;
+			_rec_flush(hb, t1);
+			continue;
+		}
+		double x0 = _fl_x(u0[p]);
+		double x1 = _fl_x(_s.u_out[p]);
+		if (!hb->fl_on) {
+			hb->fl_on = true;
+			hb->mv = false;
+			hb->fl_lvl = x0;
+			_rec_add(hb, SIM_REC_FLOAT_LEVEL, t0, 0.0, x0);
+		}
+		double dx = x1 - x0;
+		double dt = t1 - t0;
+		bool fast = (fabs(dx) >= FL_STEP_MIN) && (fabs(dx) >= FL_RATE * dt);
+		if (!fast) {
+			if (!(hb->mv && (dt <= FL_GAP_CLOCKS) && (fabs(dx) < FL_STEP_MIN))) {
+				hb->mv = false;
+				if (fabs(x1 - hb->fl_lvl) >= FL_DRIFT) {
+					hb->fl_lvl = x1;
+					_rec_add(hb, SIM_REC_FLOAT_LEVEL, t1, 0.0, x1);
+				}
+			}
+			_rec_flush(hb, t1);
+			continue;
+		}
+		int dir = (dx > 0.0) ? SIM_REC_FLOAT_RISE : SIM_REC_FLOAT_FALL;
+		if (hb->mv && (hb->mv_dir == dir)) {
+			if (hb->mv_n < FL_KNOTS)
+				hb->mv_n += 1;
+			hb->mv_t[hb->mv_n - 1] = t1;
+			hb->mv_x[hb->mv_n - 1] = x1;
+		}
+		else {
+			hb->mv = true;
+			hb->mv_dir = dir;
+			hb->mv_rec = false;
+			hb->mv_n = 2;
+			hb->mv_t[0] = t0;
+			hb->mv_x[0] = x0;
+			hb->mv_t[1] = t1;
+			hb->mv_x[1] = x1;
+		}
+		double a = fabs(hb->mv_x[hb->mv_n - 1] - hb->mv_x[0]);
+		if (a >= FL_A_MIN) {
+			// the move continues: its record changes (the mid time is after the start of the move)
+			if (hb->mv_rec)
+				_rec_remove_newest(hb, dir, hb->mv_t[0] - 1.0);
+			_rec_add(hb, dir, _fl_mid_t(hb), a, x1);
+			hb->mv_rec = true;
+			hb->fl_lvl = x1;
+		}
+		_rec_flush(hb, t1);
+	}
+}
+
 // a commanded edge at the time t: H changes while the half bridge is enabled, or L enables it
 static void _command_edge(hb_t* hb, double t, bool rise) {
 	edge_t e = rise ? EDGE_RISE : EDGE_FALL;
@@ -497,12 +776,14 @@ static void _command_edge(hb_t* hb, double t, bool rise) {
 	if ((hb->edge_next != EDGE_NONE) && (hb->t_edge_next > t) && (e == hb->edge)) {
 		// the input reverts before the nominal edge time: no edge (minimum pulse)
 		hb->edge_next = EDGE_NONE;
+		_rec_remove_newest(hb, rise ? SIM_REC_FALL : SIM_REC_RISE, t);
 		if (sim_plant_edge_hook)
 			sim_plant_edge_hook((int)(hb - _s.hb), 0, t, t);
 		return;
 	}
 	hb->edge_next = e;
 	hb->t_edge_next = t + _edge_delay0_clk();
+	_rec_add(hb, rise ? SIM_REC_RISE : SIM_REC_FALL, hb->t_edge_next, 1.0, rise ? 1.0 : 0.0);
 	if (sim_plant_edge_hook)
 		sim_plant_edge_hook((int)(hb - _s.hb), rise ? 1 : 2, t, hb->t_edge_next);
 }
@@ -982,7 +1263,10 @@ static double _step(double h_clk, bool allow_split) {
 
 	for (int p = 0; p < NODES; ++p)
 		_s.u[p] = u1[p];
+	double u_out0[SIM_TERMINALS];
+	memcpy(u_out0, _s.u_out, sizeof(u_out0));
 	_float_out(gs, u1, i_new);
+	_fl_track(t0, t1, u_out0);
 	for (int j = 0; j < nw; ++j)
 		_s.i[j] = i_new[j];
 	for (int p = 0; p < SIM_TERMINALS; ++p)
@@ -1106,6 +1390,9 @@ void sim_plant_set_driver(bool enabled) {
 			_off_start(hb, p, _s.t);
 			hb->edge = EDGE_NONE;
 			hb->edge_next = EDGE_NONE;
+			hb->fl_on = false;
+			hb->mv = false;
+			_rec_add(hb, SIM_REC_OFF, _s.t, 0.0, 0.0);
 			if (sim_plant_edge_hook)
 				sim_plant_edge_hook(p, -1, _s.t, _s.t);
 		}
@@ -1129,6 +1416,15 @@ static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double*
 static void _amp_error(int p, double t, double* e_a, double* sigma_a) {
 	*e_a = 0.0;
 	*sigma_a = 0.0;
+	if ((int)sim_cfg.sense_mode == SIM_SENSE_RESPONSE) {
+		const hb_t* hb = &_s.hb[p];
+		sim_amp_rec_t r[REC_N];
+		int n = 0;
+		for (int k = hb->rec_n - 1; k >= 0; --k)
+			r[n++] = hb->rec[k];
+		*e_a = sim_plant_amp_resp_error(p, r, n, t, sigma_a);
+		return;
+	}
 	if ((int)sim_cfg.sense_mode != SIM_SENSE_TABLE)
 		return;
 	const hb_t* hb = &_s.hb[p];
@@ -1168,6 +1464,63 @@ static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double*
 		_amp_table(cc, 2 * p, e_a, sigma_a);
 	else
 		_amp_table(PWM_CC_FULL - cc, 2 * p + 1, e_a, sigma_a);
+}
+
+// response model (simulator-design.md 4.3.2, 4.3.3): e = d(state) + sum of g a h_dir(t - t_k) over the records (newest first).
+// The state is the newest record at or before t: commanded rise d1, commanded fall 0, floating terminal d_float(lvl).
+// d_float(x) = d1f x + float_lo + (float_hi - float_lo) x. The moves of a floating terminal use the floating columns (hrf, hff).
+// Without the floating columns: d1 instead of d1f, and the driven columns.
+// g is 1 for a commanded edge and float_tr_gain for a move of a floating terminal. A driver-off record ends the sum.
+// sigma: the table sd of the newest edge (commanded: at its cc, move: times g a), 0 for a level.
+double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double t, double* sigma_a) {
+	double e = 0.0;
+	double sigma = 0.0;
+	if (((int)sim_cfg.sense_mode == SIM_SENSE_RESPONSE) && _resp_ok && _amp_table_ok && (p >= 0) && (p < SIM_TERMINALS)) {
+		double tau_min = _resp_tau[0];
+		double tau_max = _resp_tau[_resp_n - 1];
+		bool state = false;
+		for (int k = 0; k < n; ++k) {
+			const sim_amp_rec_t* r = &recs[k];
+			double tau = t - r->t;
+			if (tau < tau_min)
+				continue;
+			if (r->type == SIM_REC_OFF) {
+				if (tau >= 0.0)
+					break;
+				continue;
+			}
+			bool cmd = (r->type == SIM_REC_RISE) || (r->type == SIM_REC_FALL);
+			bool move = (r->type == SIM_REC_FLOAT_RISE) || (r->type == SIM_REC_FLOAT_FALL);
+			bool rise = (r->type == SIM_REC_RISE) || (r->type == SIM_REC_FLOAT_RISE);
+			double g = cmd ? 1.0 : sim_cfg.float_tr_gain * r->a;
+			if (!state && (tau >= 0.0)) {
+				state = true;
+				if (cmd) {
+					e += rise ? _resp_d1[p] : 0.0;
+				}
+				else {
+					double x = fmin(fmax(r->lvl, 0.0), 1.0);
+					double d1f = _resp_float ? _resp_d1f[p] : _resp_d1[p];
+					e += d1f * x + 1e-3 * (sim_cfg.float_lo_ma[p] + (sim_cfg.float_hi_ma[p] - sim_cfg.float_lo_ma[p]) * x);
+				}
+				if (cmd || move) {
+					double et, sd;
+					_amp_error_edge(p, rise ? EDGE_RISE : EDGE_FALL, r->t, t, &et, &sd);
+					sigma = fabs(g) * sd;
+				}
+			}
+			if (tau > tau_max) {
+				if (state)
+					break;
+				continue;
+			}
+			if (cmd || move)
+				e += g * _resp_h_at(((move && _resp_float) ? 6 : 0) + 2 * p + (rise ? 0 : 1), tau);
+		}
+	}
+	if (sigma_a)
+		*sigma_a = sigma;
+	return e;
 }
 
 double sim_plant_sense_v(int p) {

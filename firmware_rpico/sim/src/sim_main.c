@@ -5,6 +5,7 @@
  *   -c file       parameter file (lines "name value", # comments)
  *   -s name=value parameter (after the files)
  *   -a file       measured amplifier error table (CSV, sim/tools/export_amp_table.py), sets sense_mode 1
+ *   -r file       response model of the amplifier (CSV, sim/tools/fit_amp_response.py), for sense_mode 2
  *   -e "cmds"     commands, separated by ";"
  *   -v            debug log
  *   -p            print the parameters and stop
@@ -45,6 +46,13 @@ int main(int argc, char** argv) {
 			}
 			sim_cfg.sense_mode = SIM_SENSE_TABLE;
 		}
+		else if ((0 == strcmp(a, "-r")) && (i + 1 < argc)) {
+			int r = sim_plant_load_amp_resp(argv[++i]);
+			if (r != 0) {
+				fprintf(stderr, "sim: -r %s: error %d\n", argv[i], r);
+				return 2;
+			}
+		}
 		else if ((0 == strcmp(a, "-e")) && (i + 1 < argc)) {
 			char* text = strdup(argv[++i]);
 			int r = sim_run_commands(text);
@@ -60,7 +68,7 @@ int main(int argc, char** argv) {
 			return 0;
 		}
 		else if (a[0] == '-') {
-			fprintf(stderr, "usage: smol_sim [-c params] [-s name=value] [-a amp_table.csv] [-e \"cmd; cmd\"] [-v] [-p] [script ...]\n");
+			fprintf(stderr, "usage: smol_sim [-c params] [-s name=value] [-a amp_table.csv] [-r amp_resp.csv] [-e \"cmd; cmd\"] [-v] [-p] [script ...]\n");
 			return 2;
 		}
 		else if (sim_run_script(a) != 0) {

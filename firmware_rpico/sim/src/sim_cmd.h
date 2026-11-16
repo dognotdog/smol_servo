@@ -9,7 +9,7 @@
 // boot the simulated firmware (once). The first command that is not "set" does this.
 void sim_boot(void);
 bool sim_booted(void);
-// parameter file: lines "name value" and "amp_table path". Returns 0 on success.
+// parameter file: lines "name value", "amp_table path" and "amp_resp path". Returns 0 on success.
 int sim_load_params(const char* path);
 // one command line (see sim_cmd.c). Returns 0 on success.
 int sim_command(char* line);

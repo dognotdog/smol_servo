@@ -28,8 +28,8 @@ void sim_boot(void) {
 	if (_booted)
 		return;
 	_booted = true;
-	if (((int)sim_cfg.sense_mode == SIM_SENSE_TABLE) && !sim_plant_amp_table_loaded()) {
-		fprintf(SIM_ERR, "sim: sense_mode 1 needs the amplifier table (-a or amp_table)\n");
+	if (!sim_plant_sense_ready()) {
+		fprintf(SIM_ERR, "sim: sense_mode %d needs the amplifier table (-a or amp_table) and for mode 2 the response model (-r or amp_resp)\n", (int)sim_cfg.sense_mode);
 		sim_exit(2);
 	}
 	sim_engine_init();
@@ -60,7 +60,7 @@ int sim_load_params(const char* path) {
 		int k = sscanf(line, " %63[^= \t]%*[= \t]%63s", name, value);
 		if (k <= 0)
 			continue;
-		if ((k == 2) && (0 == strcmp(name, "amp_table"))) {
+		if ((k == 2) && ((0 == strcmp(name, "amp_table")) || (0 == strcmp(name, "amp_resp")))) {
 			// path relative to the directory of the parameter file
 			char full[512];
 			const char* slash = strrchr(path, '/');
@@ -68,12 +68,15 @@ int sim_load_params(const char* path) {
 				snprintf(full, sizeof(full), "%.*s/%s", (int)(slash - path), path, value);
 			else
 				snprintf(full, sizeof(full), "%s", value);
-			if (sim_plant_load_amp_table(full) != 0) {
-				fprintf(SIM_ERR, "sim: %s:%d: cannot read the amplifier table %s\n", path, n, full);
+			bool table = (0 == strcmp(name, "amp_table"));
+			if ((table ? sim_plant_load_amp_table(full) : sim_plant_load_amp_resp(full)) != 0) {
+				fprintf(SIM_ERR, "sim: %s:%d: cannot read the amplifier %s %s\n", path, n, table ? "table" : "response model", full);
 				fclose(f);
 				return -1;
 			}
-			sim_cfg.sense_mode = SIM_SENSE_TABLE;
+			// the table sets sense mode 1. The response model does not change the mode (sense_mode 2 selects it).
+			if (table)
+				sim_cfg.sense_mode = SIM_SENSE_TABLE;
 			continue;
 		}
 		if ((k != 2) || (sim_plant_set(name, value) != 0)) {
@@ -238,10 +241,10 @@ int sim_command(char* line) {
 		smol_motor_id_rec_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3]);
 	}
 	else if (0 == strcmp(cmd, "id_cal")) {
-		unsigned long v[5] = {25, 1225, 100, 10, 625};
-		if (_args(args, v, 5) < 0)
+		unsigned long v[6] = {25, 1225, 100, 10, 625, 3};
+		if (_args(args, v, 6) < 0)
 			return -1;
-		smol_motor_id_cal_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4]);
+		smol_motor_id_cal_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5]);
 	}
 	else if (0 == strcmp(cmd, "loop_end_delay")) {
 		smol_servo_loop_set_end_delay((uint32_t)strtoul(args, NULL, 10));

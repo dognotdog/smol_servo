@@ -559,6 +559,62 @@ static double _edge_error(int p, double t, double* sigma_a) {
 	return sim_plant_amp_error_at(p, type, t_edge, t, sigma_a);
 }
 
+/**
+ * Records of the response model (sense mode 2, sim_plant_rec_hook): the final records of each channel.
+ * Fields: type, a, lvl (sim_amp_rec_t). The records that are not final yet come from the plant (sim_plant_recent_recs).
+ */
+#define REC_NF (3)
+#define RESP_RECS_MAX (96)
+static stream_t _rec_st[3];
+
+static void _rec_hook(int p, const sim_amp_rec_t* r) {
+	if ((p < 0) || (p >= 3))
+		return;
+	stream_t* s = &_rec_st[p];
+	double t = r->t;
+	// _append replaces a record at the same time
+	if ((s->n > 0) && (t <= _rt(s, s->n - 1)))
+		t = nextafter(_rt(s, s->n - 1), INFINITY);
+	float v[REC_NF] = {(float)r->type, r->a, r->lvl};
+	_append(s, t, v);
+}
+
+// the response model error of phase p at the time t, and its sigma. NaN: before the history.
+static double _resp_error(int p, double t, double* sigma_a) {
+	double tau_min, tau_max;
+	sim_plant_amp_resp_range(&tau_min, &tau_max);
+	sim_amp_rec_t r[RESP_RECS_MAX];
+	int n = 0;
+	sim_amp_rec_t recent[64];
+	int m = sim_plant_recent_recs(p, recent, 64);
+	for (int k = m - 1; k >= 0; --k) {
+		if ((recent[k].t <= t - tau_min) && (n < RESP_RECS_MAX))
+			r[n++] = recent[k];
+	}
+	const stream_t* s = &_rec_st[p];
+	uint64_t lo = _lo(s);
+	uint64_t k = _search(s, t - tau_min, true);
+	bool state = false;
+	for (int j = 0; j < n; ++j)
+		state = state || (r[j].t <= t);
+	while ((k > lo) && (n < RESP_RECS_MAX)) {
+		k -= 1;
+		const float* f = _rf(s, k);
+		double tr = _rt(s, k);
+		r[n++] = (sim_amp_rec_t){tr, f[1], f[2], (int)f[0]};
+		if (tr <= t) {
+			if (((int)f[0] == SIM_REC_OFF) || (state && (t - tr > tau_max)))
+				break;
+			state = true;
+		}
+	}
+	if ((n == 0) && (lo > 0)) {
+		*sigma_a = NAN;
+		return NAN;
+	}
+	return sim_plant_amp_resp_error(p, r, n, t, sigma_a);
+}
+
 // the columns of the error curve (band false: min., max. of the error) or of the +-1 sigma band (lo, hi)
 static int _amp_cols(int phase, double t0, double t1, int ncol, bool band, float* col_lo, float* col_hi) {
 	if ((phase < 0) || (phase >= 3) || (ncol <= 0) || (t1 <= t0) || !_edge_st[phase].t)
@@ -569,6 +625,7 @@ static int _amp_cols(int phase, double t0, double t1, int ncol, bool band, float
 	if (sub > 16) sub = 16;
 	double now = (double)sim_now;
 	double adc_sigma = band ? sim_plant_adc_sigma_a() : 0.0;
+	bool resp = ((int)sim_cfg.sense_mode == SIM_SENSE_RESPONSE);
 	for (int c = 0; c < ncol; ++c) {
 		float mn = INFINITY;
 		float mx = -INFINITY;
@@ -577,7 +634,7 @@ static int _amp_cols(int phase, double t0, double t1, int ncol, bool band, float
 			if (t > now)
 				break;
 			double sigma;
-			double e = _edge_error(phase, t, &sigma);
+			double e = resp ? _resp_error(phase, t, &sigma) : _edge_error(phase, t, &sigma);
 			if (isnan(e))
 				continue;
 			double d = band ? sqrt(sigma * sigma + adc_sigma * adc_sigma) : 0.0;
@@ -613,6 +670,7 @@ static int _create(const sim_api_config_t* cfg) {
 		r |= _stream_alloc(&_st[i], SIM_ADC_NF, c.adc_log2);
 	for (int p = 0; p < 3; ++p) {
 		r |= _stream_alloc(&_edge_st[p], 1, 20);
+		r |= _stream_alloc(&_rec_st[p], REC_NF, 19);
 		_edge_pend[p].valid = false;
 	}
 	_log = calloc(LOG_N, sizeof(sim_api_log_line_t));
@@ -629,6 +687,7 @@ static int _create(const sim_api_config_t* cfg) {
 	sim_wrap_hook = _wrap_record;
 	sim_plant_step_hook = _fine_record;
 	sim_plant_edge_hook = _edge_hook;
+	sim_plant_rec_hook = _rec_hook;
 	sim_exit_hook = _exit_hook;
 	_created = true;
 	return 0;
@@ -650,14 +709,17 @@ static void _destroy(void) {
 	sim_wrap_hook = NULL;
 	sim_plant_step_hook = NULL;
 	sim_plant_edge_hook = NULL;
+	sim_plant_rec_hook = NULL;
 	sim_exit_hook = NULL;
 	if (sim_out) fclose(sim_out);
 	if (sim_err) fclose(sim_err);
 	sim_out = sim_err = NULL;
 	for (int i = 0; i < SIM_STREAM_COUNT; ++i)
 		_stream_free(&_st[i]);
-	for (int p = 0; p < 3; ++p)
+	for (int p = 0; p < 3; ++p) {
 		_stream_free(&_edge_st[p]);
+		_stream_free(&_rec_st[p]);
+	}
 	free(_log);
 	free(_ev);
 	_log = NULL;
@@ -675,9 +737,11 @@ static int _load_params(const char* path) {
 
 static int _set_param(const char* name, const char* value) {
 	_lock();
-	// after the start, sense mode 1 needs the amplifier table now (start() checks it before)
-	if (_thread_on && (0 == strcmp(name, "sense_mode")) && (atof(value) != 0.0) && !sim_plant_amp_table_loaded()) {
-		fprintf(SIM_ERR, "sim: sense_mode 1 needs the amplifier table (reset with sense mode 1)\n");
+	// after the start, sense mode 1 needs the amplifier table now, mode 2 also the response model (start() checks it before)
+	int mode = (int)atof(value);
+	if (_thread_on && (0 == strcmp(name, "sense_mode")) && (mode != 0) &&
+		(!sim_plant_amp_table_loaded() || ((mode == SIM_SENSE_RESPONSE) && !sim_plant_amp_resp_loaded()))) {
+		fprintf(SIM_ERR, "sim: sense_mode %d needs the amplifier table%s (reset with this sense mode)\n", mode, (mode == SIM_SENSE_RESPONSE) ? " and the response model" : "");
 		fflush(SIM_ERR);
 		_unlock();
 		return -2;
@@ -726,9 +790,9 @@ static int _params_text(char* buf, int size) {
 static int _start(void) {
 	if (!_created || _thread_on)
 		return -1;
-	if (((int)sim_cfg.sense_mode == SIM_SENSE_TABLE) && !sim_plant_amp_table_loaded()) {
+	if (!sim_plant_sense_ready()) {
 		_lock();
-		fprintf(SIM_ERR, "sim: sense_mode 1 needs the amplifier table\n");
+		fprintf(SIM_ERR, "sim: sense_mode %d needs the amplifier table (mode 2: and the response model)\n", (int)sim_cfg.sense_mode);
 		fflush(SIM_ERR);
 		_unlock();
 		return -2;

@@ -4,7 +4,7 @@ import Foundation
 ///   #@name, #@about: the text in the list
 ///   #@config FILE ...: the parameter files in configs/
 ///   #@set name=value: a parameter (more than one line is possible)
-///   #@sense 0|1: the sense mode (else from the files)
+///   #@sense 0|1|2: the sense mode (else from the files)
 ///   #@lanes u i iw e gates adc cc iwrap: the plot lanes
 ///   #@adc i_err|i_est|i_true|e_true|code|v|u: the field of the ADC lane
 ///   #@view_ms CENTER SPAN: the view after the run, ms. A negative CENTER is from the end of the run.

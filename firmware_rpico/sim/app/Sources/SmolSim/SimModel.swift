@@ -53,7 +53,7 @@ final class SimModel {
     var simDir: String
     var cfgFiles: [CfgFile] = []
     var overrides: String = "vbus=15.2"
-    var senseMode: Int = -1            // -1: from the files, 0 ideal, 1 table
+    var senseMode: Int = -1            // -1: from the files, 0 ideal, 1 table, 2 response model
     var debugLog = false
     var fineMode: Int = Int(SIM_FINE_RING.rawValue)
     var fineWindowMs0: Double = 0
@@ -285,8 +285,12 @@ final class SimModel {
                     loadError = "Bad parameter: \(s)"
                 }
             }
-            if senseMode == 1 {
+            if senseMode == 1 || senseMode == 2 {
                 l.loadAmpTable((simDir as NSString).appendingPathComponent("data/amp_cal16.csv"))
+                if senseMode == 2 {
+                    // the response model is in board.cfg (amp_resp line). loadAmpTable sets mode 1.
+                    l.setParam("sense_mode", "2")
+                }
             }
             else if senseMode == 0 {
                 l.setParam("sense_mode", "0")
