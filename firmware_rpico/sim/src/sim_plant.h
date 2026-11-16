@@ -86,6 +86,10 @@ typedef struct {
 	double float_lo_ma[SIM_TERMINALS];	// offset to the DC error at 0 V (0 there), mA
 	double float_hi_ma[SIM_TERMINALS];	// offset to the DC error at VBUS (d1f of the response file there), mA
 	double float_tr_gain;	// scale of the edge responses of a floating terminal (1: as a driven terminal)
+	// output voltage of a floating terminal (trace, app): 2nd-order filter of the zero-current node voltage, diode clamps
+	double float_node_f0;	// Hz, 0: no filter (the zero-current node voltage)
+	double float_node_zeta;
+	double float_node_vd;	// clamp: this much below 0 V and above VBUS, V
 
 	// integration
 	double h_max_clocks;
@@ -174,6 +178,7 @@ typedef struct {
 	float a;
 	float lvl;
 	int type;
+	float th;		// floating fall: the time since the last floating rise (or the start of the float), clocks. Else 0.
 } sim_amp_rec_t;
 
 // a record is final (no change, no record before it) when it is this much older than the plant time

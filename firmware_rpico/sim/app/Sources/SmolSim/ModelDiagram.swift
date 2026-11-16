@@ -200,8 +200,8 @@ struct DiagramLink: Identifiable {
                      about: "TMC6200 in single-line mode: H selects the FET, L enables the half bridge. The firmware sets the BBM time at drv_en.") { m in
             ["BBM \(f(m, "t_bbm_ns")) ns", "on \(f(m, "t_on_ns"))/off \(f(m, "t_off_ns"))", "slew \(f(m, "t_slew_ns")) ns"]
         },
-        DiagramBlock(id: "bridge", title: "Half bridges", col: 2, row: 1, params: ["r_on", "v_diode", "r_diode", "c_node", "g_leak"],
-                     about: "Three half bridges with the FET on resistance, the body diodes and the terminal capacitance (the swing in the dead time).") { m in
+        DiagramBlock(id: "bridge", title: "Half bridges", col: 2, row: 1, params: ["r_on", "v_diode", "r_diode", "c_node", "g_leak", "float_node_f0", "float_node_zeta", "float_node_vd"],
+                     about: "Three half bridges with the FET on resistance, the body diodes and the terminal capacitance (the swing in the dead time). The output voltage of a floating terminal (half bridge off) is a 2nd-order filter (float_node_f0, float_node_zeta, clamps float_node_vd below 0 V and above VBUS) of the zero-current node voltage, fit to the scope. Only the trace and the plots use it.") { m in
             ["R_on \(f(m, "r_on", 1e3)) mΩ", "C \(f(m, "c_node", 1e12)) pF", "diode \(f(m, "v_diode")) V"]
         },
         DiagramBlock(id: "windings", title: "Windings", col: 3, row: 1,
@@ -224,7 +224,7 @@ struct DiagramLink: Identifiable {
         DiagramBlock(id: "amp", title: "Sense amp", col: 2, row: 2, params: ["gain", "zero_v", "zero_mv.0", "zero_mv.1", "zero_mv.2",
                                                                                "float_lo_ma.0", "float_lo_ma.1", "float_lo_ma.2",
                                                                                "float_hi_ma.0", "float_hi_ma.1", "float_hi_ma.2", "float_tr_gain"],
-                     about: "The TMC6200 current sense amplifiers. Sense mode 1 adds the measured error and noise of the table (data/amp_cal16.csv) after the last commanded edge. Sense mode 2 is the response model (data/amp_resp.csv, fit to the table): a DC level of the terminal voltage plus the edge responses of all edges. A terminal with its half bridge off (floating) follows the motor node: its DC level goes from 0 (0 V) to d1f (VBUS), plus the offsets float_lo_ma and float_hi_ma. Each move of its voltage adds the floating edge responses (measured with one terminal floating) times float_tr_gain and the move amplitude. The firmware sets the gain at drv_en.") { m in
+                     about: "The TMC6200 current sense amplifiers. Sense mode 1 adds the measured error and noise of the table (data/amp_cal16.csv) after the last commanded edge. Sense mode 2 is the response model (data/amp_resp.csv, fit to the table): a DC level of the terminal voltage plus the edge responses of all edges. A terminal with its half bridge off (floating) follows the motor node: its DC level goes from 0 (0 V) to d1f (VBUS), plus the offsets float_lo_ma and float_hi_ma. Each move of its voltage adds the floating edge responses (measured with one terminal floating) times float_tr_gain and the move amplitude. On channel A, the dip after a floating fall is large only after a long high time (gate fgate in amp_resp.csv). The firmware sets the gain at drv_en.") { m in
             let modes = ["ideal", "table", "response"]
             let i = Int(m.paramValues["sense_mode"] ?? 0)
             let mode = i >= 0 && i < modes.count ? modes[i] : "?"

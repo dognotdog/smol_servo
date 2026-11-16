@@ -104,6 +104,9 @@ static const sim_param_t _params[] = {
 	P3(float_lo_ma, "sense mode 2, floating terminal: offset to the DC error at 0 V (0 there), mA"),
 	P3(float_hi_ma, "sense mode 2, floating terminal: offset to the DC error at VBUS (d1f there), mA"),
 	P(float_tr_gain, "sense mode 2, floating terminal: scale of the edge responses"),
+	P(float_node_f0, "floating terminal output voltage: f0 of the node filter, Hz (0: no filter)"),
+	P(float_node_zeta, "floating terminal output voltage: damping of the node filter"),
+	P(float_node_vd, "floating terminal output voltage: clamp below 0 V and above VBUS, V"),
 	P(h_max_clocks, "max. integration step, clocks"),
 	P(seed, "random seed"),
 	{NULL, NULL, NULL},
@@ -161,6 +164,10 @@ void sim_plant_defaults(void) {
 		c->float_hi_ma[p] = 0.0;
 	}
 	c->float_tr_gain = 1.0;
+	// fit to the scope (floating A, 17HS16, 15.16 V, simulator-design.md 4.3.4): rms 0.7-1.0 V at cc 100-1100
+	c->float_node_f0 = 135e3;
+	c->float_node_zeta = 0.77;
+	c->float_node_vd = 0.4;
 
 	c->h_max_clocks = 1250.0;
 	c->seed = 1.0;
@@ -250,6 +257,10 @@ static float _resp_h[12][RESP_KNOTS_MAX];		// A: hr A, hf A, hr B, hf B, hr C, h
 static double _resp_d1[3];						// A
 static double _resp_d1f[3];						// A, high level of a floating terminal
 static bool _resp_float = false;				// the file has d1f and the floating columns (section 4.3.3)
+// gate of the floating fall response (section 4.3.4): per channel t0, ts, tref, w0, w1, w2, w3 (us). See _fgate.
+#define FGATE_N (7)
+static double _fgate_p[3][FGATE_N];
+static bool _fgate_on[3];
 
 int sim_plant_load_amp_resp(const char* path) {
 	FILE* f = fopen(path, "r");
@@ -262,8 +273,20 @@ int sim_plant_load_amp_resp(const char* path) {
 	bool d1f = false;
 	_resp_ok = false;
 	_resp_float = false;
+	for (int c = 0; c < 3; ++c)
+		_fgate_on[c] = false;
 	while (fgets(line, sizeof(line), f)) {
 		double v[13];
+		if (0 == strncmp(line, "fgate,", 6)) {
+			int ch = -1;
+			if ((1 + FGATE_N == sscanf(line + 6, "%d,%lf,%lf,%lf,%lf,%lf,%lf,%lf", &ch, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]))
+				&& (ch >= 0) && (ch < 3) && (v[1] > 0.0) && (v[2] > v[0]) && (v[3] <= v[4]) && (v[4] <= v[5]) && (v[5] <= v[6])) {
+				for (int k = 0; k < FGATE_N; ++k)
+					_fgate_p[ch][k] = v[k];
+				_fgate_on[ch] = true;
+			}
+			continue;
+		}
 		if (0 == strncmp(line, "d1f,", 4)) {
 			d1f = (3 == sscanf(line + 4, "%lf,%lf,%lf", &v[0], &v[1], &v[2]));
 			for (int c = 0; d1f && (c < 3); ++c)
@@ -316,6 +339,28 @@ bool sim_plant_sense_ready(void) {
 void sim_plant_amp_resp_range(double* tau_min, double* tau_max) {
 	*tau_min = _resp_ok ? _resp_tau[0] : 0.0;
 	*tau_max = _resp_ok ? _resp_tau[_resp_n - 1] : 0.0;
+}
+
+/**
+ * Gate of the floating fall response of the channel p (simulator-design.md 4.3.4). On the board, the dip after a floating fall
+ * is large only after a long high time th, thus the response of a fall is h_ff(tau) (1 - w(tau) (1 - s(th))):
+ *   s(th) = (1 - exp(-(th - t0) / ts)) / (1 - exp(-(tref - t0) / ts)) for th > t0, else 0 (s(tref) = 1).
+ *   w(tau): 0 before w0, linear to 1 at w1, 1 to w2, linear to 0 at w3 (the time range of the dip).
+ * fit_amp_response.py uses the same gate for the fit, thus the ADC hold values do not change. tau, th: clocks.
+ */
+static double _fgate(int p, double tau, double th) {
+	if (!_fgate_on[p])
+		return 1.0;
+	const double* g = _fgate_p[p];
+	double t = tau / (SIM_CLK_HZ * 1e-6);
+	double w = 0.0;
+	if ((t > g[3]) && (t < g[6]))
+		w = (t < g[4]) ? (t - g[3]) / (g[4] - g[3]) : (t <= g[5]) ? 1.0 : (g[6] - t) / (g[6] - g[5]);
+	if (w <= 0.0)
+		return 1.0;
+	double th_us = th / (SIM_CLK_HZ * 1e-6);
+	double sg = (th_us > g[0]) ? (1.0 - exp(-(th_us - g[0]) / g[1])) / (1.0 - exp(-(g[2] - g[0]) / g[1])) : 0.0;
+	return 1.0 - w * (1.0 - sg);
 }
 
 // h of the column c at tau (A), 0 outside the knots
@@ -401,6 +446,7 @@ typedef struct {
 	// floating terminal: the tracker of the terminal voltage
 	bool fl_on;
 	double fl_lvl;			// level of the last float record
+	double fl_t_rise;		// mid time of the last rise move (or the start of the float)
 	// the move now (fast steps in one direction): its knots (t, fraction of VBUS)
 	bool mv;
 	int mv_dir;
@@ -423,6 +469,9 @@ static struct {
 	double u[NODES];
 	// output terminal voltages at the time t (_float_out): u has the step mean of a floating terminal
 	double u_out[SIM_TERMINALS];
+	// output voltage (trace, app): u_out, or for a floating terminal the node filter of u_out (V, V per clock)
+	double u_node[SIM_TERMINALS];
+	double v_node[SIM_TERMINALS];
 	double i_term[SIM_TERMINALS];
 	winding_t w[SIM_MAX_WINDINGS];
 	int nw;
@@ -629,15 +678,16 @@ static void _rec_drop_first(hb_t* hb) {
 }
 
 // insert in time order (after the records at the same time)
-static void _rec_add(hb_t* hb, int type, double t, double a, double lvl) {
+static sim_amp_rec_t* _rec_add(hb_t* hb, int type, double t, double a, double lvl) {
 	if (hb->rec_n >= REC_N)
 		_rec_drop_first(hb);
 	int k = hb->rec_n;
 	while ((k > hb->rec_final) && (hb->rec[k - 1].t > t))
 		k -= 1;
 	memmove(&hb->rec[k + 1], &hb->rec[k], (size_t)(hb->rec_n - k) * sizeof(sim_amp_rec_t));
-	hb->rec[k] = (sim_amp_rec_t){t, (float)a, (float)lvl, type};
+	hb->rec[k] = (sim_amp_rec_t){t, (float)a, (float)lvl, type, 0.0f};
 	hb->rec_n += 1;
+	return &hb->rec[k];
 }
 
 // remove the newest record of the type after the time t (cancelled commanded edge, or a float move that changes). Returns true if found.
@@ -720,6 +770,7 @@ static void _fl_track(double t0, double t1, const double u0[SIM_TERMINALS]) {
 			hb->fl_on = true;
 			hb->mv = false;
 			hb->fl_lvl = x0;
+			hb->fl_t_rise = t0;
 			_rec_add(hb, SIM_REC_FLOAT_LEVEL, t0, 0.0, x0);
 		}
 		double dx = x1 - x0;
@@ -758,7 +809,12 @@ static void _fl_track(double t0, double t1, const double u0[SIM_TERMINALS]) {
 			// the move continues: its record changes (the mid time is after the start of the move)
 			if (hb->mv_rec)
 				_rec_remove_newest(hb, dir, hb->mv_t[0] - 1.0);
-			_rec_add(hb, dir, _fl_mid_t(hb), a, x1);
+			double tm = _fl_mid_t(hb);
+			sim_amp_rec_t* r = _rec_add(hb, dir, tm, a, x1);
+			if (dir == SIM_REC_FLOAT_RISE)
+				hb->fl_t_rise = tm;
+			else
+				r->th = (float)(tm - hb->fl_t_rise);
 			hb->mv_rec = true;
 			hb->fl_lvl = x1;
 		}
@@ -1119,6 +1175,53 @@ static void _float_out(const double gs[SIM_TERMINALS], const double u1[NODES], c
 			_s.u_out[p] = x[idx[p]];
 }
 
+/**
+ * Output voltage of a floating terminal (simulator-design.md 4.3.4): the zero-current node voltage (_float_out) copies the
+ * driven terminals with fast edges, but on the board the floating node follows them slowly (winding L, node capacitance, losses).
+ * A 2nd-order filter of the zero-current voltage (float_node_f0, float_node_zeta) with diode clamps (float_node_vd) gives the
+ * output voltage. Only the outputs (trace, app) use it: the model state and the floating tracker (thus the response model) do not.
+ * u0: the zero-current voltages at t0, linear to _s.u_out at t1. Sub steps of at most 4 clocks.
+ */
+#define NODE_SUB_CLOCKS (4.0)
+
+static void _node_out(double t0, double t1, const double gs[SIM_TERMINALS], const double u0[SIM_TERMINALS]) {
+	const sim_plant_cfg_t* c = &sim_cfg;
+	const double w = 2.0 * M_PI * c->float_node_f0 / SIM_CLK_HZ;	// rad per clock
+	const double lo = -c->float_node_vd;
+	const double hi = c->vbus + c->float_node_vd;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		double u1 = _s.u_out[p];
+		if ((gs[p] > 0.0) || (c->float_node_f0 <= 0.0)) {
+			_s.u_node[p] = u1;
+			_s.v_node[p] = 0.0;
+			continue;
+		}
+		double x = _s.u_node[p];
+		double v = _s.v_node[p];
+		// settled: no change of the input, and the output is at the input
+		if ((u0[p] == u1) && (fabs(x - fmin(fmax(u1, lo), hi)) < 1e-6) && (fabs(v) < 1e-9))
+			continue;
+		const double h = t1 - t0;
+		const int n = (int)ceil(h / NODE_SUB_CLOCKS);
+		const double dt = h / n;
+		for (int k = 1; k <= n; ++k) {
+			double uk = u0[p] + (u1 - u0[p]) * k / n;
+			v += dt * (w * w * (uk - x) - 2.0 * c->float_node_zeta * w * v);
+			x += dt * v;
+			if (x < lo) {
+				x = lo;
+				v = fmax(v, 0.0);
+			}
+			else if (x > hi) {
+				x = hi;
+				v = fmin(v, 0.0);
+			}
+		}
+		_s.u_node[p] = x;
+		_s.v_node[p] = v;
+	}
+}
+
 #define DIODE_ITERATIONS (4)
 static double _step(double h_clk, bool allow_split) {
 	const double t0 = _s.t;
@@ -1267,6 +1370,7 @@ static double _step(double h_clk, bool allow_split) {
 	memcpy(u_out0, _s.u_out, sizeof(u_out0));
 	_float_out(gs, u1, i_new);
 	_fl_track(t0, t1, u_out0);
+	_node_out(t0, t1, gs, u_out0);
 	for (int j = 0; j < nw; ++j)
 		_s.i[j] = i_new[j];
 	for (int p = 0; p < SIM_TERMINALS; ++p)
@@ -1471,6 +1575,7 @@ static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double*
 // d_float(x) = d1f x + float_lo + (float_hi - float_lo) x. The moves of a floating terminal use the floating columns (hrf, hff).
 // Without the floating columns: d1 instead of d1f, and the driven columns.
 // g is 1 for a commanded edge and float_tr_gain for a move of a floating terminal. A driver-off record ends the sum.
+// A floating fall has the gate _fgate (a fgate row in the file).
 // sigma: the table sd of the newest edge (commanded: at its cc, move: times g a), 0 for a level.
 double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double t, double* sigma_a) {
 	double e = 0.0;
@@ -1514,8 +1619,12 @@ double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double 
 					break;
 				continue;
 			}
-			if (cmd || move)
-				e += g * _resp_h_at(((move && _resp_float) ? 6 : 0) + 2 * p + (rise ? 0 : 1), tau);
+			if (cmd || move) {
+				double h = _resp_h_at(((move && _resp_float) ? 6 : 0) + 2 * p + (rise ? 0 : 1), tau);
+				if (move && !rise && _resp_float)
+					h *= _fgate(p, tau, r->th);
+				e += g * h;
+			}
 		}
 	}
 	if (sigma_a)
@@ -1547,7 +1656,7 @@ void sim_plant_state(sim_plant_state_t* st) {
 	memset(st, 0, sizeof(*st));
 	st->t = _s.t;
 	for (int p = 0; p < SIM_TERMINALS; ++p) {
-		st->u[p] = _s.u_out[p];
+		st->u[p] = _s.u_node[p];
 		st->i[p] = _s.i_term[p];
 		double sigma;
 		_amp_error(p, _s.t, &st->e_a[p], &sigma);

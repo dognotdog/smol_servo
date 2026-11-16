@@ -44,6 +44,7 @@ The simulator calls the firmware as the hardware does:
   - Clamp: a body diode conducts (VBUS + `v_diode` or −`v_diode`, through `r_diode + r_shunt`) until the current is zero. The step stops at the zero of the current.
   - Float: no current. KCL gives the voltage. If the voltage goes outside the rails, the diode conducts.
 - The trapezoidal step solves the node voltages as means of the step. For a floating terminal, this mean is not the voltage at the step end, and a step can be 1250 clocks long. Before the fix, the output of a floating terminal (for example C in an A-B pulse of the 17HS16) went slowly to the voltage of the shared terminal after its edge. Now the outputs (`sim_plant_state`: trace, ADC log, app) use `_float_out`. It solves the instantaneous winding equations at the step end (L di/dt = v − R i − e, and the sum of di/dt at each floating node is 0). The model state keeps the step mean, thus the simulation results did not change. A test with the end value as the start of a FET ramp changed only some `id_cal` table values by 0.1 mA, and L and s stayed the same.
+- The output voltage of a floating terminal (half bridge off) is a 2nd-order filter of the `_float_out` voltage (`_node_out`, section 4.3.6). The zero-current voltage copies the driven terminals with fast edges, but the board node follows them slowly. The model state and the floating tracker (4.3.2) use the zero-current voltage, thus only the outputs change.
 - DRV_EN low or L low: both FETs off.
 - `c_node` (default 680 pF) sets the dead-time behavior at small currents (section 7.1).
 
@@ -83,10 +84,11 @@ e_p(t) = d_p(state) + Σ_k g_k · h_p,dir(t − t_k)
 ```
 
 - Records of each channel: the commanded edges (t_k: H change + edge delay, as in mode 1, g = 1), driver off (ends the sum), and the records of a floating terminal.
-- Floating terminal: the half bridge is off (L low) and the driver is on. A tracker looks at the terminal voltage at each step end. A step is part of a move if the voltage changes by at least 0.2 % of VBUS at a rate of at least 10 % of VBUS per µs. Steps in one direction make one move. A move with an amplitude a ≥ 5 % of VBUS gives a record at its mid time, with g = float_tr_gain · a. A slow change of 2 % of VBUS gives a level record (no edge response).
+- Floating terminal: the half bridge is off (L low) and the driver is on. A tracker looks at the zero-current terminal voltage (`_float_out`, not the filtered output of 4.3.6) at each step end. A step is part of a move if the voltage changes by at least 0.2 % of VBUS at a rate of at least 10 % of VBUS per µs. Steps in one direction make one move. A move with an amplitude a ≥ 5 % of VBUS gives a record at its mid time, with g = float_tr_gain · a. A slow change of 2 % of VBUS gives a level record (no edge response).
 - d: the state is the newest record at or before t. Commanded rise: d1 of the channel. Commanded fall: 0 (ZERO_CAL). Floating: d1f · x + float_lo_ma + (float_hi_ma − float_lo_ma) · x, with x = the terminal voltage / VBUS after the record. d1f is the measured high level of a floating terminal (section 4.3.3). float_lo_ma and float_hi_ma are offsets, default 0.
-- h_rise, h_fall: per channel, from 48 clocks before to 7500 clocks (50 µs) after the edge mid. A move of a floating terminal uses the floating kernels hrf and hff (section 4.3.3). A file without them uses h and d1 also for a floating terminal. They start before the mid because the response starts at the H change. h can jump at the mid, where d jumps.
+- h_rise, h_fall: per channel, from 48 clocks before to 7500 clocks (50 µs) after the edge mid. A move of a floating terminal uses the floating kernels hrf and hff (section 4.3.3). A file without them uses h and d1 also for a floating terminal. A floating fall can have a gate (row `fgate`, section 4.3.6). They start before the mid because the response starts at the H change. h can jump at the mid, where d jumps.
 - σ: the table sd of the newest edge (as mode 1), times g for a move. 0 for a level.
+- A floating fall record also has th: the time since the last floating rise record (or the start of the float).
 - The plant keeps the records of the last 50 µs. The API gets the final records (`sim_plant_rec_hook`) and asks the plant for the newest ones. Thus the ADC samples and the error line use the same function (`sim_plant_amp_resp_error`).
 
 Fit (`tools/fit_amp_response.py`, output `data/amp_resp.csv`):
@@ -143,7 +145,55 @@ Results (times after the B fall):
 - SOA with A floating: peak 3.08 V (approx. −14 A) at 2.0 µs (cc 900), at least 4.0 V (clipped, approx. −23 A or more) at 2.0 µs (cc 1100), only 1.86 V (approx. −1.8 A) at 2.8 µs (cc 625). The peak comes approx. 1.5 µs after A starts to fall. The driven SOA and SOB peak approx. 1.3–1.4 µs after their own edge (cc 300–900). Thus the floating channel probably responds to the fall of its own terminal with a similar lag, but the size depends on the level before the fall: large when A was at or above VBUS (cc 900, 1100), small when A was below VBUS (cc 625). The cause (diode current in the shunt, or the amplifier common mode above its supply) is not known.
 - This agrees with the ADC data of 4.3.3: the sample-1 minimum of floating A (−11.5 A at cc 903) is approx. 2.3 µs after the B fall.
 
-Consequence for the model: the empirical floating kernels (4.3.3) fit the ADC data, but the sim floating voltage (and thus the dead-time swing and the floating tracker) has the wrong shape. A better plant model needs the cause of the slow swing and of the level dependence.
+Consequence for the model: the empirical floating kernels (4.3.3) fit the ADC data, but the sim floating voltage has the wrong shape, and the floating SOA is correct only at the ADC hold times (4.3.5). Section 4.3.6 has the changes. The cause of the slow swing and of the dependence on the time before the fall is not known.
+
+Correction to the cc 1100 value above: with a 40 ns smoothing, the SOA dip of set `b` is −16.9 A at 2.03 µs (cc 900: −12.7 A at 1.99 µs). Only one sample is at the clip level of 4.0 V. With A floating, the SOA shows a positive peak without the dip at cc 300 (+3.6 A at 1.3 µs) and cc 625 (+4.3 A at 1.5 µs).
+
+#### 4.3.5 Sim against the scope (2026-11-16)
+
+The sim runs the cases of 4.3.4 (`id_cal <cc> <cc> 100 1 <cc> <off>`, 15.16 V, sense mode 2), with a trace at 1 clock, 0.5 s into the warmup. Time 0 is the B fall at 7.5 V in both. Sim SO = Z − 0.1 V/A · (i + e), Z per channel = the scope SO in the settled low state (cc 100, all driven): 1.794 / 1.968 / 1.905 V. Scope minus sim, rms over 0.2–16 µs after the B fall:
+
+| Signal | A driven | A floating, before 4.3.6 | A floating, with 4.3.6 |
+|---|---|---|---|
+| Terminal A | 0.3–0.7 V | 4.3–5.9 V | 0.7–0.9 V |
+| SOA | 0.5–0.8 A (cc 300–1100), 1.4 A (cc 100) | 0.9 A (cc 900), 1.5 A (cc 1100, scope clips), 2.5–3.0 A (cc 100–625) | 0.8–1.1 A |
+| SOB | 0.7–0.9 A (cc 300–1100), 1.4 A (cc 100) | 0.7–1.4 A | 0.7–1.4 A |
+
+- Driven terminals and driven SO: the differences come mostly from the 30 MHz edge ringing, which the sim does not have.
+The text below is the state before 4.3.6.
+
+- Floating terminal voltage: the sim switches A with B. The board A ramps for 1.5–3 µs and starts 0.4–0.6 µs late (4.3.4).
+- Floating SOA: correct at the ADC hold times (board minus sim 0.1–0.9 A at sample 0 and 1, cc 300–1100), but not between them at cc 100–625. Example cc 625: the sim has a dip to approx. −13 A at 2 µs after the B fall, the board only approx. +3 A at 1.5 µs. Cause: the floating kernels are linear and time-invariant, fit to 2 hold times per cc. At cc 625 the holds are 3.8 and 12.2 µs after the fall, thus the time of 2 µs comes from the cc ≥ 850 data. On the board the response depends on the level of A before the fall (large only at or above VBUS, 4.3.4). Thus the sim floating SOA is valid for the `id_cal` hold times and not for other sample times.
+
+#### 4.3.6 Floating terminal from the scope: node filter and fall gate (2026-11-16)
+
+Node voltage (output only):
+
+- `_node_out`: for a terminal with its half bridge off, the output voltage x follows the zero-current voltage u (`_float_out`) through a 2nd-order filter: x'' = ω0² (u − x) − 2 ζ ω0 x', with clamps at −`float_node_vd` and VBUS + `float_node_vd`. The input is linear in each step, with sub steps of at most 4 clocks. A driven terminal (or a conducting diode) sets x = u.
+- Fit to the 5 floating TA captures of 4.3.4 (input: the measured TB, numpy Nelder-Mead): f0 = 135 kHz, ζ = 0.77, no delay. The clamp level has almost no effect on the fit (0.82 V rms with 0.3 V, 0.83 V with 0.8 V). Defaults: `float_node_f0` 135e3, `float_node_zeta` 0.77, `float_node_vd` 0.4. `float_node_f0` 0 gives the zero-current voltage.
+- With L ≈ 2.6 mH this f0 gives approx. 0.5 nF at the node. `c_node` is 680 pF. The damping is much larger than the winding R gives, thus the loss is probably the eddy current loss of the winding (section 6).
+- A slow 1st-order mode in parallel (for the plateaus below the rails at cc 625) did not decrease the error (0.81 V rms).
+- The trace, the app and `sim_plant_state` use x. The model state, the winding currents, the tracker and thus the ADC values do not change.
+
+Gate of the floating fall response (channel A):
+
+- The ADC data give each fall response at only one hold time per cc (sample 1). Thus the ADC data cannot separate a gain that depends on cc from the shape h(τ). The scope gives the gain: the dip after the fall of floating A has the same time at all cc (2.0 µs), but its size depends on the high time th before the fall (th = 2 cc in `id_cal`): no dip at th 4.0 and 8.3 µs, −12.7 A at 12.0 µs, −16.9 A at 14.7 µs.
+- Model: h_ff(τ) · G(τ, th), G = 1 − w(τ) (1 − s(th)). s(th) = (1 − exp(−(th − t0) / ts)) / (1 − exp(−(tref − t0) / ts)) for th > t0, else 0. w(τ) is a trapezoid: 0 at w0, 1 from w1 to w2, 0 at w3. Values for A: t0 8.5 µs, ts 3.7 µs, tref 12 µs (s = 1), w 0.9 / 1.3 / 3.0 / 3.6 µs. Thus s(14.7 µs) = 1.33.
+- `fit_amp_response.py` (FGATE) uses G in the design matrix, thus h_ff is the response at s = 1. It writes the gate in `amp_resp.csv` (row `fgate,<channel>,t0,ts,tref,w0,w1,w2,w3`). The residual of floating A does not change much: sample 1 13.0 mA rms (12.4 mA without the gate).
+- B and C have no gate (not measured with the scope).
+
+Checks:
+
+- Sim against the scope: see the table in 4.3.5. The floating SOA at cc 100–625 is now 0.9–1.1 A rms (before 2.5–3.0 A).
+- Floating sweeps (`id_cal 25 1225 100 10 625 <off>`) against the board, cc 150..1050: the same as before within 4 mA (A sample 0: 7 mA rms). At cc 25 and 1225 some sim values change by approx. 0.15 A. There the sim already had differences of this size.
+- Mode 1: the CLI output of section 8 does not change. Mode 2: L 2.648 / 3.016 / 4.405 mH, s 0.778. Scenario 07: C baseline −0.371 / −0.168 A. All the same as before.
+
+Limits:
+
+- The positive peak of the floating SOA without the dip (+3.6 to +4.3 A at 1.3–1.5 µs, cc 300 and 625) is not in the model. In the gate window, G is 0 for s = 0.
+- The gate has 3 scope points (th 8.3, 12.0 and 14.7 µs) and one channel. The shape of s(th) between them is an assumption.
+- The node filter is linear. The board plateaus at cc 625 (0.6 V and 14.5 V, thus approx. 0.5–1 V from the rails) are not in it. The probe offset and gain errors are approx. 0.3–0.5 V (TA 15.45 V against TB 14.97 V at the same rail).
+- The physical cause of the gate (time at the high level, thus diode conduction or the amplifier common mode above VBUS) is not known.
 
 ### 4.4 Supply
 
@@ -166,7 +216,7 @@ VBUS is a constant (default 20 V). A bus capacitor model is a later item.
 - Nonlinear Coss, gate charge and the Miller plateau. The switching is a linear ramp. The swing in the dead time uses a constant capacitance.
 - Reverse recovery, bus and PCB parasitics, and the shunt inductance.
 - The amplifier as a circuit (bandwidth, common mode, saturation). Its effects come only from the measured table.
-- The low-state drift (`amplifier-recovery.md` 3.7) and the noise while the driver is off. The error of a floating terminal: board data in section 4.3.3, not yet in the model.
+- The low-state drift (`amplifier-recovery.md` 3.7) and the noise while the driver is off. The error of a floating terminal in sense mode 1 (sense mode 2: sections 4.3.3 to 4.3.6).
 
 ## 7. Findings
 
@@ -283,7 +333,7 @@ The toolbar has two views: Plots (⌘1) and Model (⌘2). The Model view shows t
 | Firmware | none (the commands of the command line) |
 | Gate driver | t_bbm_ns, t_off_ns, t_on_ns, t_on_jitter_ns, t_slew_ns |
 | Supply | vbus |
-| Half bridges | r_on, v_diode, r_diode, c_node, g_leak |
+| Half bridges | r_on, v_diode, r_diode, c_node, g_leak, float_node_f0, float_node_zeta, float_node_vd |
 | Windings | motor_type, shared_terminal, r_winding, l_ls, l_m, l_2, psi_m, pole_pairs |
 | Rotor and load | locked, inertia, b_visc, tau_coulomb, tau_load, cog_nm, cog_harmonic, theta0_deg, omega0 |
 | Shunts | r_shunt |

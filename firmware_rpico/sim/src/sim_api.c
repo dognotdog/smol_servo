@@ -561,9 +561,9 @@ static double _edge_error(int p, double t, double* sigma_a) {
 
 /**
  * Records of the response model (sense mode 2, sim_plant_rec_hook): the final records of each channel.
- * Fields: type, a, lvl (sim_amp_rec_t). The records that are not final yet come from the plant (sim_plant_recent_recs).
+ * Fields: type, a, lvl, th (sim_amp_rec_t). The records that are not final yet come from the plant (sim_plant_recent_recs).
  */
-#define REC_NF (3)
+#define REC_NF (4)
 #define RESP_RECS_MAX (96)
 static stream_t _rec_st[3];
 
@@ -575,7 +575,7 @@ static void _rec_hook(int p, const sim_amp_rec_t* r) {
 	// _append replaces a record at the same time
 	if ((s->n > 0) && (t <= _rt(s, s->n - 1)))
 		t = nextafter(_rt(s, s->n - 1), INFINITY);
-	float v[REC_NF] = {(float)r->type, r->a, r->lvl};
+	float v[REC_NF] = {(float)r->type, r->a, r->lvl, r->th};
 	_append(s, t, v);
 }
 
@@ -601,7 +601,7 @@ static double _resp_error(int p, double t, double* sigma_a) {
 		k -= 1;
 		const float* f = _rf(s, k);
 		double tr = _rt(s, k);
-		r[n++] = (sim_amp_rec_t){tr, f[1], f[2], (int)f[0]};
+		r[n++] = (sim_amp_rec_t){tr, f[1], f[2], (int)f[0], f[3]};
 		if (tr <= t) {
 			if (((int)f[0] == SIM_REC_OFF) || (state && (t - tr > tau_max)))
 				break;

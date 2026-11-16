@@ -16,6 +16,9 @@ and a soft prior for d1 (the static high level at D = 1, amplifier-recovery.md 3
 
 Floating terminal (4.3.3): the same fit on data/amp_float_cal.csv (one terminal floating, the others switch), per channel the
 rows with that terminal off. Output: d1f and the columns hrfX, hffX.
+Gate of the floating fall (4.3.4, FGATE): the scope shows the dip after a floating fall only after a long high time th.
+The fall response is h_ff(tau) G(tau, th), G = 1 - w(tau) (1 - s(th)) (see _fgate in sim_plant.c). The fit uses G in the design,
+thus h_ff is the response at s = 1 (th = tref). In id_cal, th = 2 cc (the time from the rise mid to the fall mid).
 
 Output: data/amp_resp.csv. Usage: fit_amp_response.py [table.csv] [out.csv] [--float float.csv] [--plot file.png]
 """
@@ -34,6 +37,21 @@ D1_PRIOR_SD = float(os.environ.get("D1_PRIOR_SD", "1e6"))	# mA: d1 is the static
 LAM_ROUGH = float(os.environ.get("LAM_ROUGH", "0.01"))				# roughness weight (see _rough)
 ROUGH_TAU = float(os.environ.get("ROUGH_TAU", "300.0"))	# clocks: the roughness weight is (tau / ROUGH_TAU)^2
 LAM_DECAY = float(os.environ.get("LAM_DECAY", "0.05"))				# weight of h -> 0 after 2 periods
+# gate of the floating fall, per channel: t0, ts, tref, w0, w1, w2, w3 (us). Channel A from the scope (simulator-design.md 4.3.4):
+# no dip at th 4.0 and 8.3 us, -12.7 A at 12.0 us, -16.9 A at 14.7 us (s = 1.33), the dip at 1.2-3.4 us after the fall.
+# B and C: not measured, no gate.
+FGATE = {0: (8.5, 3.7, 12.0, 0.9, 1.3, 3.0, 3.6)}
+
+
+def fgate(g, tau, th):
+	"""G(tau, th) of the gate g (tau, th: clocks), as _fgate in sim_plant.c"""
+	t = tau * CLK_NS / 1000.0
+	if g is None or not (g[3] < t < g[6]):
+		return 1.0
+	w = (t - g[3]) / (g[4] - g[3]) if t < g[4] else 1.0 if t <= g[5] else (g[6] - t) / (g[6] - g[5])
+	thu = th * CLK_NS / 1000.0
+	s = (1 - np.exp(-(thu - g[0]) / g[1])) / (1 - np.exp(-(g[2] - g[0]) / g[1])) if thu > g[0] else 0.0
+	return 1.0 - w * (1.0 - s)
 
 
 def knots():
@@ -75,8 +93,8 @@ def state_high(th, cc):
 	return bool(e) and min(e)[1] == 0
 
 
-def design(cc_list, kn):
-	"""rows for sample 0 and sample 1 of each cc. Columns: d1, h_rise knots, h_fall knots."""
+def design(cc_list, kn, gate=None):
+	"""rows for sample 0 and sample 1 of each cc. Columns: d1, h_rise knots, h_fall knots. gate: FGATE of a floating fit."""
 	nk = len(kn)
 	rows = []
 	for s in (0, 1):
@@ -87,7 +105,8 @@ def design(cc_list, kn):
 			if state_high(th, cc):
 				row[0] = 1.0			# the newest edge is a rise: the terminal is high
 			for d, tau in e:
-				row[1 + d * nk:1 + (d + 1) * nk] += interp_row(kn, tau)
+				wt = fgate(gate, tau, 2.0 * cc) if d == 1 else 1.0
+				row[1 + d * nk:1 + (d + 1) * nk] += wt * interp_row(kn, tau)
 			rows.append(row)
 	return np.array(rows)
 
@@ -108,9 +127,9 @@ def _rough(kn):
 	return np.array(R)
 
 
-def fit_channel(cc, E0, E1, S0, S1, ch, kn):
+def fit_channel(cc, E0, E1, S0, S1, ch, kn, gate=None):
 	nk = len(kn)
-	A = design(cc, kn)
+	A = design(cc, kn, gate)
 	y = np.concatenate([E0, E1])
 	sd = np.concatenate([S0, S1])
 	w = 1.0 / np.sqrt((sd / np.sqrt(194.0)) ** 2 + 10.0 ** 2 + (0.05 * sd) ** 2)
@@ -198,7 +217,7 @@ def main():
 	fout = []
 	if fl_path and os.path.exists(fl_path):
 		for ch, (fcc, e0, e1, s0, s1) in enumerate(_float_data(fl_path)):
-			d1, hr, hf, res = fit_channel(fcc, e0, e1, s0, s1, ch, kn)
+			d1, hr, hf, res = fit_channel(fcc, e0, e1, s0, s1, ch, kn, FGATE.get(ch))
 			_report(names[ch] + " floating", fcc, d1, res)
 			fout.append((d1, hr, hf, res))
 	with open(dst, "w") as f:
@@ -210,6 +229,9 @@ def main():
 		f.write("d1,%s\n" % ",".join("%.1f" % o[0] for o in out))
 		if fout:
 			f.write("d1f,%s\n" % ",".join("%.1f" % o[0] for o in fout))
+			f.write("# fgate: channel, t0, ts, tref, w0, w1, w2, w3 (us): gate of the floating fall response (simulator-design.md 4.3.4)\n")
+			for ch, g in sorted(FGATE.items()):
+				f.write("fgate,%d,%s\n" % (ch, ",".join("%g" % v for v in g)))
 		f.write("tau,hrA,hfA,hrB,hfB,hrC,hfC%s\n" % (",hrfA,hffA,hrfB,hffB,hrfC,hffC" if fout else ""))
 		for j, t in enumerate(kn):
 			row = ",".join("%.1f,%.1f" % (o[1][j], o[2][j]) for o in out + fout)
