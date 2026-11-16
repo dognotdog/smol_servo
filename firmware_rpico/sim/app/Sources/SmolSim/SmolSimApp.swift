@@ -23,6 +23,13 @@ struct SmolSimApp: App {
         }
         .defaultSize(width: 1500, height: 950)
         .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Plots") { model.mainView = 0 }
+                    .keyboardShortcut("1", modifiers: .command)
+                Button("Model diagram") { model.mainView = 1 }
+                    .keyboardShortcut("2", modifiers: .command)
+                Divider()
+            }
             CommandMenu("Simulation") {
                 Button("Run scenario") { model.runScenario() }
                     .disabled(model.selectedScenario == nil)

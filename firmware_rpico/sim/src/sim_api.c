@@ -675,6 +675,13 @@ static int _load_params(const char* path) {
 
 static int _set_param(const char* name, const char* value) {
 	_lock();
+	// after the start, sense mode 1 needs the amplifier table now (start() checks it before)
+	if (_thread_on && (0 == strcmp(name, "sense_mode")) && (atof(value) != 0.0) && !sim_plant_amp_table_loaded()) {
+		fprintf(SIM_ERR, "sim: sense_mode 1 needs the amplifier table (reset with sense mode 1)\n");
+		fflush(SIM_ERR);
+		_unlock();
+		return -2;
+	}
 	int r = sim_plant_set(name, value);
 	if (r != 0) {
 		fprintf(SIM_ERR, "sim: %s=%s: unknown parameter or bad value\n", name, value);

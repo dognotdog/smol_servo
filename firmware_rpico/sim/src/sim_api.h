@@ -145,6 +145,8 @@ typedef struct sim_api {
 
 	// configuration, before start
 	int (*load_params)(const char* path);
+	// also after the start: the plant reads most values at each step (not motor_type, shared_terminal, seed, theta0_deg, omega0).
+	// After the start, sense_mode 1 without the amplifier table gives -2.
 	int (*set_param)(const char* name, const char* value);
 	int (*load_amp_table)(const char* path);
 	void (*set_log_level)(int level);

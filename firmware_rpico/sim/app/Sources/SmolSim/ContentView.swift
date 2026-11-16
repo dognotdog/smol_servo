@@ -14,8 +14,14 @@ struct ContentView: View {
                 ControlBar(model: model)
                 Divider()
                 VSplitView {
-                    PlotView(model: model)
-                        .frame(minHeight: 320, idealHeight: 660)
+                    Group {
+                        if model.mainView == 1 {
+                            ModelDiagramView(model: model)
+                        } else {
+                            PlotView(model: model)
+                        }
+                    }
+                    .frame(minHeight: 320, idealHeight: 660)
                     VStack(spacing: 0) {
                         CommandBar(model: model)
                         LogView(model: model)
@@ -40,6 +46,15 @@ struct ControlBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            Picker("", selection: $model.mainView) {
+                Label("Plots", systemImage: "waveform.path.ecg").tag(0)
+                Label("Model", systemImage: "square.grid.3x2").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("Plots (⌘1), or the model as a block diagram with its parameters (⌘2)")
+            Divider().frame(height: 18)
             Button {
                 model.toggleRun()
             } label: {

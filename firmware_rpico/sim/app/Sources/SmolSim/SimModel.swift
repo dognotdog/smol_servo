@@ -131,6 +131,21 @@ final class SimModel {
     // log filter: only the lines with this text (empty: all)
     var logFilter = ""
 
+    // main area: 0 plots, 1 model diagram
+    var mainView = 0
+    // model diagram: the selected block
+    var selectedBlock: String? = "amp"
+    // the parameters now (name: value, help), from params_text
+    var paramValues: [String: Double] = [:]
+    var paramHelp: [String: String] = [:]
+    var paramOrder: [String] = []
+    // the values after the parameter files, before the overrides (for "revert" during a session)
+    var baseValues: [String: Double] = [:]
+    // changed parameters that apply only at the next reset
+    var pendingReset: Set<String> = []
+    // the last error of a parameter change
+    var paramMessage: String?
+
     init() {
         simDir = SimModel.findSimDir()
         scanConfigs()
@@ -257,6 +272,7 @@ final class SimModel {
                     loadError = "Cannot load configs/\(f.name) (see the log)"
                 }
             }
+            baseValues = Dictionary(SimModel.parseParams(l.paramsText()).map { ($0.name, $0.value) }, uniquingKeysWith: { a, _ in a })
             for line in overrides.split(whereSeparator: { $0 == "\n" || $0 == ";" || $0 == "," }) {
                 let s = line.trimmingCharacters(in: .whitespaces)
                 if s.isEmpty || s.hasPrefix("#") { continue }
@@ -277,6 +293,9 @@ final class SimModel {
             if r != 0 { loadError = "The simulator did not start (\(r)), see the log" }
             lib = l
             sessionID += 1
+            pendingReset = []
+            paramMessage = nil
+            refreshParams()
             if let c = commands, !c.isEmpty {
                 l.command(c, run: true)
             }
@@ -298,6 +317,12 @@ final class SimModel {
     }
 
     func paramsText() -> String { lib?.paramsText() ?? "" }
+
+    /// A line of the app in the log, as a command echo ("@t > text")
+    func appendAppLog(_ text: String) {
+        logStore.lines.append(LogLine(t: simT, level: 5, text: String(format: "@%.6f > ", simT / clockHz) + text))
+        logVersion += 1
+    }
 
     /// Commands that do not change the firmware state: no wait_idle after them
     static let noWaitCommands: Set<String> = ["set", "echo", "params", "cal_show", "cal_load", "trace", "trace_off", "adc_log", "adc_log_off",

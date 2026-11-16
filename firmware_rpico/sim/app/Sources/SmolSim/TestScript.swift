@@ -53,6 +53,16 @@ enum TestScript {
                 case "edge_back": model.jumpEdge(forward: false)
                 case "sample": model.jumpSample(forward: true)
                 case "filter": model.logFilter = arg
+                case "view": model.mainView = arg == "model" ? 1 : 0
+                case "block": model.selectedBlock = arg
+                case "param":
+                    // param NAME VALUE, or param NAME (revert)
+                    let w = arg.split(separator: " ").map(String.init)
+                    if w.count >= 2 { model.applyParam(w[0], w[1]) } else if w.count == 1 { model.revertParam(w[0]) }
+                    print("test: overrides \(model.overrides.replacingOccurrences(of: "\n", with: "; ")), pending \(model.pendingReset.sorted()), msg \(model.paramMessage ?? "-")")
+                case "sense": model.setSenseMode(Int(nums.first ?? -1))
+                case "print_param":
+                    print("test: \(arg) now \(model.paramText(arg))")
                 case "abort": model.abortCommand()
                 case "quit": NSApp.terminate(nil)
                 default: print("test: unknown line \(line)")
@@ -74,6 +84,15 @@ enum TestScript {
 
     static func snapshot(_ path: String) {
         guard let w = NSApp.windows.first(where: { $0.isVisible }), let v = w.contentView else { return }
+        // the window as on the screen (needs the screen recording permission), else the view drawn into a bitmap
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", "-o", "-l\(w.windowNumber)", path]
+        try? FileManager.default.removeItem(atPath: path)
+        if (try? p.run()) != nil {
+            p.waitUntilExit()
+            if p.terminationStatus == 0, FileManager.default.fileExists(atPath: path) { return }
+        }
         v.layoutSubtreeIfNeeded()
         v.display()
         guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }

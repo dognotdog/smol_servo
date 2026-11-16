@@ -199,6 +199,30 @@ open build/SmolSim.app
 - The log filter shows only the lines that contain its text (no case). Double-click on a log line to move the cursor to the time of the line.
 - "Setup" has the parameter files, the parameters, the sense mode, the debug log, the fine records and the simulator folder. "Reset with this setup" (⇧⌘L) resets the simulator and boots the firmware without commands.
 
+### 9.3.1 Model diagram
+
+The toolbar has two views: Plots (⌘1) and Model (⌘2). The Model view shows the simulation as a block diagram (`ModelDiagram.swift`).
+
+| Block | Parameters |
+|---|---|
+| Firmware | none (the commands of the command line) |
+| Gate driver | t_bbm_ns, t_off_ns, t_on_ns, t_on_jitter_ns, t_slew_ns |
+| Supply | vbus |
+| Half bridges | r_on, v_diode, r_diode, c_node, g_leak |
+| Windings | motor_type, shared_terminal, r_winding, l_ls, l_m, l_2, psi_m, pole_pairs |
+| Rotor and load | locked, inertia, b_visc, tau_coulomb, tau_load, cog_nm, cog_harmonic, theta0_deg, omega0 |
+| Shunts | r_shunt |
+| Sense amp | sense mode, gain, zero_v, zero_mv.0..2 |
+| ADC | hold_early_ns, hold_jitter_ns, adc_noise_lsb |
+| Solver | h_max_clocks, seed, and each new parameter that no block has |
+
+- The arrows are the signals: PWM cc, gates, VBUS, u terminal, torque, θ ω, i terminal, v shunt, v + error, code. Click a signal with a plot lane: the lane goes on or off.
+- Click a block: the inspector at the right shows its parameters, the help text and the value now. A changed value goes into the setup overrides (name=value). The app also sets the value now with `set_param`. The log shows "@t > set NAME VALUE (app, now)".
+- The plant reads most values at each step. motor_type, shared_terminal, seed, theta0_deg and omega0 apply only at the reset: the block and the row show ↻ until "Reset with this setup". The firmware sets gain and t_bbm_ns at drv_en.
+- The revert button removes the override and sets the value of the parameter files again.
+- After the start, `set_param` refuses sense_mode 1 without the amplifier table (-2). Then the change waits for the reset.
+- Example: scenario 01, then adc_noise_lsb 20 in the ADC block, then `id_pulse 0 3000 64`. The C channel sigma in the log goes from approx. 8 mA to approx. 165 mA (20 LSB × 8.06 mA).
+
 ### 9.4 Scenarios
 
 A scenario is a file `firmware_rpico/sim/scenarios/*.scn`. It is a CLI script with app lines that start with `#@`. The CLI runs the file as a script and ignores the `#@` lines:
@@ -246,7 +270,7 @@ App lines:
 
 ### 9.7 Test script
 
-`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `quit`.
+`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `view model|plots`, `block ID`, `param NAME VALUE` (or `param NAME`: revert), `sense -1|0|1`, `print_param NAME`, `quit`. `snapshot` uses screencapture if the app has the screen recording permission, else it draws the view into a bitmap (then some controls are black).
 
 ### 9.8 Not done
 
