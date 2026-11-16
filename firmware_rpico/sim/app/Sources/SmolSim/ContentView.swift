@@ -119,11 +119,12 @@ struct ControlBar: View {
                 Toggle("u terminal", isOn: $model.showU)
                 Toggle("i terminal", isOn: $model.showI)
                 Toggle("gates", isOn: $model.showGates)
+                Toggle("gates: A, B, C overlaid (dashed)", isOn: $model.gatesOverlay)
                 Toggle("ADC samples", isOn: $model.showADC)
                 Picker("ADC lane shows", selection: $model.adcField) {
                     ForEach(AdcFieldChoice.all) { c in Text(c.name).tag(c.id) }
                 }
-                Toggle("ADC lane: y range from the samples", isOn: $model.adcFitSamples)
+                Toggle("ADC lane: y range only from the samples", isOn: $model.adcFitSamples)
                 Toggle("ADC lane: ±1 sd band (i_est − i_true)", isOn: $model.adcBand)
                 Divider()
                 Toggle("ADC holds on i terminal", isOn: $model.adcOnCurrent)
@@ -131,6 +132,9 @@ struct ControlBar: View {
                 Toggle("amplifier error now", isOn: $model.showE)
                 Toggle("PWM cc", isOn: $model.showCC)
                 Toggle("i at the wrap (per period)", isOn: $model.showIWrap)
+                Divider()
+                Button("Expand all lanes") { model.collapsedLanes = [] }
+                    .disabled(model.collapsedLanes.isEmpty)
             }
             .fixedSize()
         }

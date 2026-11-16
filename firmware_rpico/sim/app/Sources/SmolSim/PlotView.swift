@@ -19,6 +19,9 @@ struct SeriesDef {
     let name: String
     let style: SeriesStyle
     var dashed = false
+    // a dash pattern instead of the default (dashed), and its phase
+    var dashPattern: [CGFloat]? = nil
+    var dashPhase: CGFloat = 0
     var lineWidth: CGFloat = 1.2
     // dots at the knots of a line, when they are far apart
     var knots = true
@@ -29,6 +32,8 @@ struct SeriesDef {
 }
 
 struct LaneDef {
+    // the key of the lane (collapsed lanes)
+    let id: String
     let title: String
     let unit: String
     let series: [SeriesDef]
@@ -52,7 +57,7 @@ extension SimModel {
         var out: [LaneDef] = []
         let adcChoice = AdcFieldChoice.all.first { $0.id == adcField } ?? AdcFieldChoice.all[0]
         if showU {
-            out.append(LaneDef(title: "u terminal", unit: "V", series: (0..<3).map {
+            out.append(LaneDef(id: "u", title: "u terminal", unit: "V", series: (0..<3).map {
                 SeriesDef(stream: sFine, field: Int32(SIM_FINE_U + $0), scale: 1, offset: 0, color: phaseColors[$0], name: "u_\(phaseNames[$0].lowercased())", style: .line)
             }, weight: 1.2))
         }
@@ -67,30 +72,43 @@ extension SimModel {
                     }
                 }
             }
-            out.append(LaneDef(title: "i terminal" + (adcOnCurrent ? " + ADC holds (○ s0, □ s1)" : ""), unit: "mA", series: s, weight: 1.5))
+            out.append(LaneDef(id: "i", title: "i terminal" + (adcOnCurrent ? " + ADC holds (○ s0, □ s1)" : ""), unit: "mA", series: s, weight: 1.5))
         }
         if showIW {
             let wc: [NSColor] = [.systemOrange, .systemPurple, .systemBrown]
-            out.append(LaneDef(title: "i winding", unit: "mA", series: (0..<3).map {
+            out.append(LaneDef(id: "iw", title: "i winding", unit: "mA", series: (0..<3).map {
                 SeriesDef(stream: sFine, field: Int32(SIM_FINE_IW + $0), scale: 1000, offset: 0, color: wc[$0], name: "w\($0)", style: .line)
             }))
         }
         if showE {
-            out.append(LaneDef(title: "amplifier error now (table)", unit: "mA", series: (0..<3).map {
+            out.append(LaneDef(id: "e", title: "amplifier error now (table)", unit: "mA", series: (0..<3).map {
                 SeriesDef(stream: sFine, field: Int32(SIM_FINE_E + $0), scale: 1000, offset: 0, color: phaseColors[$0], name: "e_\(phaseNames[$0].lowercased())", style: .line, ampPhase: $0)
             }, weight: 0.8))
         }
         if showGates {
             var s: [SeriesDef] = []
             var labels: [String] = []
-            for p in 0..<3 {
-                for (j, nm) in ["hs", "ls"].enumerated() {
-                    let row = 5 - (2 * p + j)
-                    s.append(SeriesDef(stream: sFine, field: Int32(SIM_FINE_GATE + 2 * p + j), scale: 0.7, offset: Double(row) + 0.15, color: phaseColors[p], name: "", style: .step))
-                    labels.append("\(nm) \(phaseNames[p])")
+            if gatesOverlay {
+                // two rows (hs, ls), the three phases on top of each other: dashed with shifted dashes and a small offset
+                for p in 0..<3 {
+                    for j in 0..<2 {
+                        let row = 1 - j
+                        s.append(SeriesDef(stream: sFine, field: Int32(SIM_FINE_GATE + 2 * p + j), scale: 0.6, offset: Double(row) + 0.12 + 0.1 * Double(p),
+                                           color: phaseColors[p], name: j == 0 ? phaseNames[p] : "", style: .step,
+                                           dashPattern: [5, 10], dashPhase: CGFloat(5 * p), lineWidth: 1.6))
+                    }
+                }
+                labels = ["hs", "ls"]
+            } else {
+                for p in 0..<3 {
+                    for (j, nm) in ["hs", "ls"].enumerated() {
+                        let row = 5 - (2 * p + j)
+                        s.append(SeriesDef(stream: sFine, field: Int32(SIM_FINE_GATE + 2 * p + j), scale: 0.7, offset: Double(row) + 0.15, color: phaseColors[p], name: "", style: .step))
+                        labels.append("\(nm) \(phaseNames[p])")
+                    }
                 }
             }
-            out.append(LaneDef(title: "gates", unit: "", series: s, digital: true, weight: 1.1, rowLabels: labels))
+            out.append(LaneDef(id: "gates", title: gatesOverlay ? "gates (A, B, C overlaid)" : "gates", unit: "", series: s, digital: true, weight: gatesOverlay ? 0.6 : 1.1, rowLabels: labels))
         }
         if showADC {
             var s: [SeriesDef] = []
@@ -118,7 +136,7 @@ extension SimModel {
                 }
             }
             let bandText = (adcBand && adcChoice.id == Int32(SIM_ADC_I_ERR)) ? ", band: ±1 sd" : ""
-            out.append(LaneDef(title: "ADC \(adcChoice.name) (○ sample 0, □ sample 1, line: \(adcChoice.lineName)\(bandText))", unit: adcChoice.unit, series: s, weight: 1.2, yFromPoints: adcFitSamples))
+            out.append(LaneDef(id: "adc", title: "ADC \(adcChoice.name) (○ sample 0, □ sample 1, line: \(adcChoice.lineName)\(bandText))", unit: adcChoice.unit, series: s, weight: 1.2, yFromPoints: adcFitSamples))
         }
         if showCC {
             var s: [SeriesDef] = (0..<3).map {
@@ -127,10 +145,10 @@ extension SimModel {
             s += (0..<3).map {
                 SeriesDef(stream: sPeriod, field: Int32(SIM_PERIOD_CC_B + $0), scale: 1, offset: 0, color: phaseColors[$0].withAlphaComponent(0.6), name: "cc_b \(phaseNames[$0])", style: .step, dashed: true)
             }
-            out.append(LaneDef(title: "PWM cc per period (solid A: H, dashed B: L)", unit: "cc", series: s, weight: 0.9))
+            out.append(LaneDef(id: "cc", title: "PWM cc per period (solid A: H, dashed B: L)", unit: "cc", series: s, weight: 0.9))
         }
         if showIWrap {
-            out.append(LaneDef(title: "i terminal at the wrap (per period)", unit: "mA", series: (0..<3).map {
+            out.append(LaneDef(id: "iwrap", title: "i terminal at the wrap (per period)", unit: "mA", series: (0..<3).map {
                 SeriesDef(stream: sPeriod, field: Int32(SIM_PERIOD_I + $0), scale: 1000, offset: 0, color: phaseColors[$0], name: "i_\(phaseNames[$0].lowercased())", style: .step)
             }))
         }
@@ -154,6 +172,9 @@ final class PlotNSView: NSView {
     private let rightMargin: CGFloat = 10
     private let topMargin: CGFloat = 4
     private let axisHeight: CGFloat = 24
+    private let collapsedHeight: CGFloat = 18
+    // the title of each lane (click: collapse or expand the lane)
+    private var titleHits: [(NSRect, String)] = []
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -193,8 +214,11 @@ final class PlotNSView: NSView {
         let lanes = m.lanes
         if lanes.isEmpty { return }
         let gap: CGFloat = 6
-        let totalW = lanes.reduce(0) { $0 + $1.weight }
-        let avail = pr.height - gap * CGFloat(lanes.count - 1)
+        let collapsed = m.collapsedLanes
+        let open = lanes.filter { !collapsed.contains($0.id) }
+        let totalW = max(0.01, open.reduce(0) { $0 + $1.weight })
+        let avail = max(0, pr.height - gap * CGFloat(lanes.count - 1) - collapsedHeight * CGFloat(lanes.count - open.count))
+        titleHits = []
         let ncol = max(2, Int(pr.width))
 
         // fine recording window
@@ -209,9 +233,10 @@ final class PlotNSView: NSView {
         var y = pr.minY
         let lib = m.lib
         for lane in lanes {
-            let h = avail * lane.weight / totalW
+            let isCollapsed = collapsed.contains(lane.id)
+            let h = isCollapsed ? collapsedHeight : avail * lane.weight / totalW
             let lr = NSRect(x: pr.minX, y: y, width: pr.width, height: h)
-            drawLane(ctx, lane, lr, t0, t1, ncol, lib)
+            drawLane(ctx, lane, lr, t0, t1, ncol, isCollapsed ? nil : lib, collapsed: isCollapsed)
             y += h + gap
         }
         drawTimeAxis(ctx, pr, t0, t1)
@@ -249,12 +274,16 @@ final class PlotNSView: NSView {
         }
     }
 
-    private func drawLane(_ ctx: CGContext, _ lane: LaneDef, _ lr: NSRect, _ t0: Double, _ t1: Double, _ ncol: Int, _ lib: SimLibrary?) {
+    private func drawLane(_ ctx: CGContext, _ lane: LaneDef, _ lr: NSRect, _ t0: Double, _ t1: Double, _ ncol: Int, _ lib: SimLibrary?, collapsed: Bool) {
         // frame
         NSColor.controlBackgroundColor.setFill()
         lr.fill()
         NSColor.separatorColor.setStroke()
         NSBezierPath(rect: lr.insetBy(dx: 0.5, dy: 0.5)).stroke()
+        if collapsed {
+            drawLaneTitle(lane, lr, collapsed: true)
+            return
+        }
 
         var results: [QueryResult] = []
         if let lib {
@@ -341,7 +370,11 @@ final class PlotNSView: NSView {
             ctx.setStrokeColor(s.color.cgColor)
             ctx.setFillColor(s.color.cgColor)
             ctx.setLineWidth(s.lineWidth)
-            ctx.setLineDash(phase: 0, lengths: s.dashed ? [5, 3] : [])
+            if let pat = s.dashPattern {
+                ctx.setLineDash(phase: s.dashPhase, lengths: pat)
+            } else {
+                ctx.setLineDash(phase: 0, lengths: s.dashed ? [5, 3] : [])
+            }
             switch r {
             case .none:
                 break
@@ -354,10 +387,16 @@ final class PlotNSView: NSView {
         ctx.setLineDash(phase: 0, lengths: [])
         ctx.restoreGState()
 
-        // title and legend
-        var x = lr.minX + 6
-        let title = lane.unit.isEmpty ? lane.title : "\(lane.title) [\(lane.unit)]"
-        x += drawText(title, at: NSPoint(x: x, y: lr.minY + 2), size: 10, color: .labelColor, bold: true, bg: true) + 10
+        drawLaneTitle(lane, lr, collapsed: false)
+    }
+
+    /// The title with ▸ (collapsed) or ▾, and the legend
+    private func drawLaneTitle(_ lane: LaneDef, _ lr: NSRect, collapsed: Bool) {
+        var x = lr.minX + 4
+        let title = (collapsed ? "▸ " : "▾ ") + (lane.unit.isEmpty ? lane.title : "\(lane.title) [\(lane.unit)]")
+        let w = drawText(title, at: NSPoint(x: x, y: lr.minY + 2), size: 10, color: collapsed ? .secondaryLabelColor : .labelColor, bold: true, bg: true)
+        titleHits.append((NSRect(x: lr.minX, y: lr.minY, width: w + 8, height: 16), lane.id))
+        x += w + 10
         for s in lane.series where !s.name.isEmpty {
             x += drawText(s.name, at: NSPoint(x: x, y: lr.minY + 2), size: 10, color: s.color, bg: true) + 8
         }
@@ -536,7 +575,10 @@ final class PlotNSView: NSView {
         guard let m = model else { return }
         let p = convert(event.locationInWindow, from: nil)
         if !dragMoved {
-            if plotRect.contains(p) { m.cursorT = tAt(p.x) }
+            if let hit = titleHits.first(where: { $0.0.contains(p) }) {
+                if m.collapsedLanes.contains(hit.1) { m.collapsedLanes.remove(hit.1) } else { m.collapsedLanes.insert(hit.1) }
+            }
+            else if plotRect.contains(p) { m.cursorT = tAt(p.x) }
         }
         else if selecting, let (a, b) = selX, abs(b - a) > 4 {
             let ta = tAt(min(a, b))
@@ -651,6 +693,8 @@ struct PlotView: NSViewRepresentable {
         _ = model.adcField
         _ = model.adcFitSamples
         _ = model.adcBand
+        _ = model.gatesOverlay
+        _ = model.collapsedLanes
         _ = model.sessionID
         _ = model.fineMode
         v.model = model

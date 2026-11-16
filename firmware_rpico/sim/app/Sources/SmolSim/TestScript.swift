@@ -54,6 +54,10 @@ enum TestScript {
                 case "sample": model.jumpSample(forward: true)
                 case "filter": model.logFilter = arg
                 case "view": model.mainView = arg == "model" ? 1 : 0
+                case "gates_overlay": model.gatesOverlay = (nums.first ?? 1) != 0
+                case "collapse":
+                    // collapse ID (u, i, iw, e, gates, adc, cc, iwrap), or collapse (expand all)
+                    if arg.isEmpty { model.collapsedLanes = [] } else { model.collapsedLanes.insert(arg) }
                 case "block": model.selectedBlock = arg
                 case "param":
                     // param NAME VALUE, or param NAME (revert)

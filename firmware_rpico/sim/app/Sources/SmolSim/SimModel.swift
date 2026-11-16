@@ -105,10 +105,14 @@ final class SimModel {
     var showCC = false
     var showIWrap = false
     var adcOnCurrent = true
-    // the y range of the ADC lane only from the samples (the line can go out of the lane)
-    var adcFitSamples = true
+    // the y range of the ADC lane only from the samples (the lines and the band can go out of the lane). Off: the samples, the lines and the band.
+    var adcFitSamples = false
     /// the ±1 sd band of a sample around the error line (field i_est − i_true)
     var adcBand = true
+    /// the gates lane: the three phases on top of each other (two rows: hs, ls), dashed
+    var gatesOverlay = false
+    /// the lanes that show only their title (LaneDef.id)
+    var collapsedLanes: Set<String> = []
     var adcField: Int32 = Int32(SIM_ADC_I_ERR)
 
     // step inputs

@@ -192,12 +192,15 @@ open build/SmolSim.app
 - Top: the toolbar and the plots. Bottom: the command line, the log filter and the log. The status bar shows the state, the scenario, the loop state and the command that runs.
 - Toolbar: Continue / Pause (⌘R), Event (⌘→), Period (⇧⌘→), Step (10 or 100 events, 10 µs to 100 ms), the gate edge (⌘[ and ⌘]), the ADC sample (⌥⌘[ and ⌥⌘]), the time now, Follow, Span, Lanes.
 - The gate edge buttons move the cursor to the previous or next change of a gate signal (any half bridge, API function `find_change`, API version 3). If the view is wider than 100 µs, the view changes to 20 µs around the edge.
-- The ADC lane shows the samples (○ sample 0, □ sample 1) and, for each phase, the actual value as a thin line: the terminal current for `i_true` and `i_est`, the terminal voltage for `u`, the amplifier error for `i_err` and `e_true`. For `code` and `v` the line is the held sample value (sample 1 dashed). By default the y range comes only from the samples, and the line can go out of the lane (Lanes menu: "ADC lane: y range from the samples").
+- The ADC lane shows the samples (○ sample 0, □ sample 1) and, for each phase, the actual value as a thin line: the terminal current for `i_true` and `i_est`, the terminal voltage for `u`, the amplifier error for `i_err` and `e_true`. For `code` and `v` the line is the held sample value (sample 1 dashed). By default the y range includes the samples, the lines and the band. The Lanes menu option "ADC lane: y range only from the samples" ignores the lines and the band: then they can go out of the lane.
 - The amplifier error line is not limited to the integration knots. The plant tells the API each commanded edge (`sim_plant_edge_hook`, NULL in the CLI). The API keeps approx. 8 s of edges per phase and computes the error with the same table as the current sense (`amp_curve`, API version 5). The lane "amplifier error now" uses the same curve.
 - Field `i_est − i_true`: a light band around each error line shows ±1 sd of one sample (`amp_band`). The sd is the table sigma at this time and the ADC noise and quantization, sqrt(adc_noise_lsb² + 1/12) LSB (approx. 8.4 mA). The hold jitter is not in the band. On scenario 01, 65 % to 69 % of the samples are in the band. The Lanes menu has a toggle for the band.
 - The default lanes are u terminal, i terminal (with the ADC holds), gates and ADC samples. The Lanes menu has the other lanes (winding current, amplifier error now, PWM cc, current at the wrap) and the field of the ADC lane. The cursor panel shows the rows of a lane only when the lane is on.
 - The log filter shows only the lines that contain its text (no case). Double-click on a log line to move the cursor to the time of the line.
 - "Setup" has the parameter files, the parameters, the sense mode, the debug log, the fine records and the simulator folder. "Reset with this setup" (⇧⌘L) resets the simulator and boots the firmware without commands.
+
+- Each lane title has ▾ (open) or ▸ (collapsed). Click the title: the lane collapses to its title line, and the other lanes get its height. Collapsed lanes do not read data. Lanes menu: "Expand all lanes".
+- Lanes menu "gates: A, B, C overlaid (dashed)": the gates lane has two rows (hs, ls). The three phases are on top of each other, dashed with shifted dashes and a small vertical offset (A low, C high), so equal edges stay visible.
 
 ### 9.3.1 Model diagram
 
@@ -270,7 +273,7 @@ App lines:
 
 ### 9.7 Test script
 
-`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `view model|plots`, `block ID`, `param NAME VALUE` (or `param NAME`: revert), `sense -1|0|1`, `print_param NAME`, `quit`. `snapshot` uses screencapture if the app has the screen recording permission, else it draws the view into a bitmap (then some controls are black).
+`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `view model|plots`, `block ID`, `param NAME VALUE` (or `param NAME`: revert), `sense -1|0|1`, `print_param NAME`, `gates_overlay 0|1`, `collapse ID` (u, i, iw, e, gates, adc, cc, iwrap; without ID: expand all), `quit`. `snapshot` uses screencapture if the app has the screen recording permission, else it draws the view into a bitmap (then some controls are black).
 
 ### 9.8 Not done
 
