@@ -195,6 +195,25 @@ Limits:
 - The node filter is linear. The board plateaus at cc 625 (0.6 V and 14.5 V, thus approx. 0.5–1 V from the rails) are not in it. The probe offset and gain errors are approx. 0.3–0.5 V (TA 15.45 V against TB 14.97 V at the same rail).
 - The physical cause of the gate (time at the high level, thus diode conduction or the amplifier common mode above VBUS) is not known.
 
+#### 4.3.7 Floating B, and the motor against the amplifier (2026-11-16)
+
+Scope as in 4.3.4, channel D on terminal B. `id_cal <cc> <cc> 100 10 <cc> 1` (B floating) at cc 100, 300, 625, 900 and 1100, 15.16 V. First with the 17HS16, then without a motor (B floating and all driven). Data: `notes/scope/float-b-2026-11-16.npz` (motor) and `notes/scope/float-b-nomotor-2026-11-16.npz`. Times are after the driven fall of A and C.
+
+Floating B with the motor:
+
+- B follows A and C slowly, as A does in 4.3.4. A node fit (input: the ideal A/C square wave) gives f0 = 183 kHz, ζ = 0.61, rms 0.6–0.9 V. The A values (135 kHz, 0.77) give 1.5 V rms. The ratio 183 / 135 = 1.35 is near √2: B is the shared node, with the 2 windings in parallel (L / 2) at the same node capacitance.
+- The SOB fall response has the same gate as SOA in 4.3.4: no dip at th 4.0 and 8.3 µs (instead a peak of +5.2 / +4.2 A at 1.5 µs), −8.9 A at 2.1 µs (th 12.0 µs), −14.2 A at 2.1 µs (th 14.7 µs). The increase from th 12.0 to 14.7 µs is larger than on A (1.6 against 1.33).
+- After the rise, B overshoots above the driven-high level at cc 900 and 1100 (15.29 / 15.60 V, B driven 15.13 V), not at cc 625 (14.8 V). The level just before the fall does not predict the dip (cc 1100 15.02 V with −14.2 A, cc 900 15.10 V with −8.9 A), but the overshoot does.
+
+Real current or amplifier error (KCL, i_B = −(i_A + i_C)): A and C switch the same with B floating or driven. Thus a real current in the B shunt must also change iA + iC. In the SOB dip (−14 A at cc 1100) iA + iC changes by only −1.1 A, the same as at cc 625 without a dip (−1.2 A). The peak at cc 300 (+5.1 A): +0.9 A. In the overshoot above VBUS: ≤ 0.1 A. Thus the SOB signal of a floating B (dip, peak, levels) is an error of the B amplifier, and the body diode does not conduct a measurable current.
+
+Without the motor:
+
+- Floating B stays at 9.8–10.6 V (the bias level of 4.3.4, approx. 9.9 V), with less than 0.11 V of change in a period. SOB stays between −0.55 and +0.10 A (median −0.16 to −0.33 A). Thus the A and C edges do not couple into channel B, and the B node does not follow them without the windings.
+- Driven B: the SOB dip after the B fall is the same with and without the motor (−5.9 to −7.5 A at 1.35–1.38 µs, cc 300–1100). This agrees with `amplifier-recovery.md` 3.2.
+
+Result: the motor gives only the voltage of the floating node (the winding L with the node capacitance: slow swing, overshoot above VBUS). The SOB response is the response of the B amplifier to that common-mode voltage. The gate of 4.3.6 is thus probably a function of the common-mode history (the overshoot above VBUS), not of the time. A sim model of this kind needs the floating node voltage (4.3.6) as the input of the amplifier response, not the driven edge times.
+
 ### 4.4 Supply
 
 VBUS is a constant (default 20 V). A bus capacitor model is a later item.
