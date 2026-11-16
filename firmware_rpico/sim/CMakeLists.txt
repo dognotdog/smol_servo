@@ -23,8 +23,8 @@ if(NOT EXISTS ${SIM_LITTLEFS_DIR}/lfs.c)
     set(SIM_LITTLEFS_DIR ${littlefs_SOURCE_DIR})
 endif()
 
-add_executable(smol_sim
-    src/sim_main.c
+set(SIM_SOURCES
+    src/sim_cmd.c
     src/sim_engine.c
     src/sim_periph.c
     src/sim_plant.c
@@ -37,8 +37,17 @@ add_executable(smol_sim
     ${SIM_LITTLEFS_DIR}/lfs.c
     ${SIM_LITTLEFS_DIR}/lfs_util.c
 )
+set_source_files_properties(${FW_SRC}/smol_servo_loop.c PROPERTIES COMPILE_OPTIONS "-Wno-parentheses")
+
+# the CLI
+add_executable(smol_sim src/sim_main.c ${SIM_SOURCES})
 # the fake SDK first, so that its headers replace the Pico SDK headers
 target_include_directories(smol_sim PRIVATE ${CMAKE_CURRENT_LIST_DIR}/include ${FW_SRC} ${SIM_LITTLEFS_DIR})
 target_compile_options(smol_sim PRIVATE -UNDEBUG -Wall -Wno-c23-extensions -Wno-unknown-warning-option)
-set_source_files_properties(${FW_SRC}/smol_servo_loop.c PROPERTIES COMPILE_OPTIONS "-Wno-parentheses")
 target_link_libraries(smol_sim PRIVATE m)
+
+# the library of the app (sim/app, notes/simulator-design.md section 9): one exported symbol, sim_api_get
+add_library(smol_sim_api SHARED src/sim_api.c ${SIM_SOURCES})
+target_include_directories(smol_sim_api PRIVATE ${CMAKE_CURRENT_LIST_DIR}/include ${FW_SRC} ${SIM_LITTLEFS_DIR})
+target_compile_options(smol_sim_api PRIVATE -UNDEBUG -Wall -Wno-c23-extensions -Wno-unknown-warning-option -fvisibility=hidden)
+target_link_libraries(smol_sim_api PRIVATE m pthread)

@@ -21,6 +21,8 @@
 sim_plant_cfg_t sim_cfg;
 uint64_t sim_plant_steps = 0;
 uint64_t sim_plant_splits = 0;
+void (*sim_plant_step_hook)(void) = NULL;
+void (*sim_plant_edge_hook)(int p, int type, double t, double t_edge) = NULL;
 
 static inline double _ns_to_clk(double ns) { return ns * 1e-9 * SIM_CLK_HZ; }
 
@@ -295,6 +297,8 @@ static struct {
 	bool driver;
 	hb_t hb[SIM_TERMINALS];
 	double u[NODES];
+	// output terminal voltages at the time t (_float_out): u has the step mean of a floating terminal
+	double u_out[SIM_TERMINALS];
 	double i_term[SIM_TERMINALS];
 	winding_t w[SIM_MAX_WINDINGS];
 	int nw;
@@ -493,10 +497,14 @@ static void _command_edge(hb_t* hb, double t, bool rise) {
 	if ((hb->edge_next != EDGE_NONE) && (hb->t_edge_next > t) && (e == hb->edge)) {
 		// the input reverts before the nominal edge time: no edge (minimum pulse)
 		hb->edge_next = EDGE_NONE;
+		if (sim_plant_edge_hook)
+			sim_plant_edge_hook((int)(hb - _s.hb), 0, t, t);
 		return;
 	}
 	hb->edge_next = e;
 	hb->t_edge_next = t + _edge_delay0_clk();
+	if (sim_plant_edge_hook)
+		sim_plant_edge_hook((int)(hb - _s.hb), rise ? 1 : 2, t, hb->t_edge_next);
 }
 
 static void _input_events(double t) {
@@ -737,6 +745,99 @@ static void _mat_update(double h_clk) {
  * and returns the part of h_clk up to the zero: the caller then does the shorter step first.
  */
 #define SPLIT_MIN_CLOCKS (0.02)
+/**
+ * Output voltages at the step end (_s.u_out). The trapezoidal step gives the mean node voltage of the step. A driven terminal has its
+ * end value from the source, but a floating terminal has only the mean, and a step can be 1250 clocks long.
+ * For the floating nodes (no source, and the neutral node), solve the instantaneous winding equations at the step end:
+ *   L di/dt = v - Rm i - e (each winding), and the sum of di/dt at each floating node is 0 (no current, the leak is ignored).
+ * The unknowns are di/dt and the floating node voltages. The model state (_s.u) keeps the step mean.
+ */
+#define FLOAT_MAX (SIM_MAX_WINDINGS + NODES)
+
+static void _float_out(const double gs[SIM_TERMINALS], const double u1[NODES], const double i1[SIM_MAX_WINDINGS]) {
+	const int nw = _s.nw;
+	bool any = false;
+	for (int p = 0; p < SIM_TERMINALS; ++p) {
+		_s.u_out[p] = u1[p];
+		if (gs[p] <= 0.0)
+			any = true;
+	}
+	if (!any || (nw == 0))
+		return;
+	// floating nodes with a winding: their index in the unknowns
+	int idx[NODES];
+	int nf = 0;
+	for (int p = 0; p < NODES; ++p) {
+		idx[p] = -1;
+		bool fl = (p == NEUTRAL) || (gs[p] <= 0.0);
+		bool conn = false;
+		for (int j = 0; j < nw; ++j)
+			conn = conn || (_s.w[j].a == p) || (_s.w[j].b == p);
+		if (fl && conn)
+			idx[p] = nw + nf++;
+	}
+	const int n = nw + nf;
+	const bool rl = ((int)sim_cfg.motor_type == SIM_MOTOR_RL);
+	double m[FLOAT_MAX][FLOAT_MAX + 1];
+	memset(m, 0, sizeof(m));
+	for (int j = 0; j < nw; ++j) {
+		double rhs = -(rl ? 0.0 : -sim_cfg.pole_pairs * _s.omega * sim_cfg.psi_m * _mat.sin_e[j]);
+		for (int c = 0; c < nw; ++c) {
+			m[j][c] = _mat.L[j][c];
+			double rm = _mat.dL[j][c] * _s.omega + ((j == c) ? sim_cfg.r_winding : 0.0);
+			rhs -= rm * i1[c];
+		}
+		int a = _s.w[j].a;
+		int b = _s.w[j].b;
+		if (idx[a] >= 0) m[j][idx[a]] -= 1.0; else rhs += u1[a];
+		if (idx[b] >= 0) m[j][idx[b]] += 1.0; else rhs -= u1[b];
+		m[j][n] = rhs;
+	}
+	for (int p = 0; p < NODES; ++p) {
+		if (idx[p] < 0)
+			continue;
+		int r = idx[p];
+		for (int j = 0; j < nw; ++j) {
+			if (_s.w[j].a == p) m[r][j] += 1.0;
+			if (_s.w[j].b == p) m[r][j] -= 1.0;
+		}
+	}
+	// Gauss elimination with pivots; a singular system keeps the step mean
+	double scale = 0.0;
+	for (int r = 0; r < n; ++r)
+		for (int c = 0; c < n; ++c)
+			scale = fmax(scale, fabs(m[r][c]));
+	for (int c = 0; c < n; ++c) {
+		int piv = c;
+		for (int r = c + 1; r < n; ++r)
+			if (fabs(m[r][c]) > fabs(m[piv][c]))
+				piv = r;
+		if (fabs(m[piv][c]) <= 1e-12 * scale)
+			return;
+		if (piv != c)
+			for (int k = 0; k <= n; ++k) {
+				double t = m[c][k];
+				m[c][k] = m[piv][k];
+				m[piv][k] = t;
+			}
+		for (int r = c + 1; r < n; ++r) {
+			double f = m[r][c] / m[c][c];
+			for (int k = c; k <= n; ++k)
+				m[r][k] -= f * m[c][k];
+		}
+	}
+	double x[FLOAT_MAX];
+	for (int r = n - 1; r >= 0; --r) {
+		double acc = m[r][n];
+		for (int c = r + 1; c < n; ++c)
+			acc -= m[r][c] * x[c];
+		x[r] = acc / m[r][r];
+	}
+	for (int p = 0; p < SIM_TERMINALS; ++p)
+		if (idx[p] >= 0)
+			_s.u_out[p] = x[idx[p]];
+}
+
 #define DIODE_ITERATIONS (4)
 static double _step(double h_clk, bool allow_split) {
 	const double t0 = _s.t;
@@ -881,6 +982,7 @@ static double _step(double h_clk, bool allow_split) {
 
 	for (int p = 0; p < NODES; ++p)
 		_s.u[p] = u1[p];
+	_float_out(gs, u1, i_new);
 	for (int j = 0; j < nw; ++j)
 		_s.i[j] = i_new[j];
 	for (int p = 0; p < SIM_TERMINALS; ++p)
@@ -922,6 +1024,8 @@ void sim_plant_advance(double t_end) {
 	while (_s.t < t_end) {
 		_input_events(_s.t);
 		_gate_events(_s.t);
+		if (sim_plant_step_hook)
+			sim_plant_step_hook();
 		double t_ev = fmin(_next_event(_s.t), t_end);
 		double h = sim_cfg.h_max_clocks;
 		double we = fabs(_s.omega) * sim_cfg.pole_pairs;
@@ -953,6 +1057,8 @@ void sim_plant_advance(double t_end) {
 	}
 	_input_events(_s.t);
 	_gate_events(_s.t);
+	if (sim_plant_step_hook)
+		sim_plant_step_hook();
 }
 
 /**
@@ -985,6 +1091,8 @@ void sim_plant_period(double t0, const uint32_t cc_a[SIM_TERMINALS], const uint3
 	}
 	_input_events(t0);
 	_gate_events(t0);
+	if (sim_plant_step_hook)
+		sim_plant_step_hook();
 }
 
 void sim_plant_set_driver(bool enabled) {
@@ -998,6 +1106,8 @@ void sim_plant_set_driver(bool enabled) {
 			_off_start(hb, p, _s.t);
 			hb->edge = EDGE_NONE;
 			hb->edge_next = EDGE_NONE;
+			if (sim_plant_edge_hook)
+				sim_plant_edge_hook(p, -1, _s.t, _s.t);
 		}
 		else {
 			_gate_update(hb, _s.t);
@@ -1014,6 +1124,8 @@ static double _edge_delay0_clk(void) {
 
 // amplifier error (A) and noise sigma (A) of channel p at the time t (simulator-design.md 4.3).
 // Ideal: none. Table: E and sd of the measured table at the cc of the last commanded edge.
+static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double* e_a, double* sigma_a);
+
 static void _amp_error(int p, double t, double* e_a, double* sigma_a) {
 	*e_a = 0.0;
 	*sigma_a = 0.0;
@@ -1029,6 +1141,26 @@ static void _amp_error(int p, double t, double* e_a, double* sigma_a) {
 	// no commanded edge since the driver enable: the table has no cc
 	if (edge == EDGE_NONE)
 		return;
+	_amp_error_edge(p, edge, t_edge, t, e_a, sigma_a);
+}
+
+double sim_plant_amp_error_at(int p, int type, double t_edge, double t, double* sigma_a) {
+	double e = 0.0;
+	double sigma = 0.0;
+	if (((int)sim_cfg.sense_mode == SIM_SENSE_TABLE) && ((type == 1) || (type == 2)))
+		_amp_error_edge(p, (type == 1) ? EDGE_RISE : EDGE_FALL, t_edge, t, &e, &sigma);
+	if (sigma_a)
+		*sigma_a = sigma;
+	return e;
+}
+
+double sim_plant_adc_sigma_a(void) {
+	// the quantization of a uniform 1 LSB step: sigma 1/sqrt(12) LSB
+	double lsb = sqrt(sim_cfg.adc_noise_lsb * sim_cfg.adc_noise_lsb + 1.0 / 12.0);
+	return lsb * ADC_LSB_V / (sim_cfg.gain * sim_cfg.r_shunt);
+}
+
+static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double* e_a, double* sigma_a) {
 	// the table cc: a rise (H change at the counter cc, counting down) is cc - hold_early before the hold of sample 0;
 	// a fall (counting up) is 1250 - cc - hold_early before the hold of sample 1. t_edge is the H change + the edge delay.
 	double cc = (t - t_edge) + _ns_to_clk(sim_cfg.hold_early_ns) + _edge_delay0_clk();
@@ -1062,7 +1194,7 @@ void sim_plant_state(sim_plant_state_t* st) {
 	memset(st, 0, sizeof(*st));
 	st->t = _s.t;
 	for (int p = 0; p < SIM_TERMINALS; ++p) {
-		st->u[p] = _s.u[p];
+		st->u[p] = _s.u_out[p];
 		st->i[p] = _s.i_term[p];
 		double sigma;
 		_amp_error(p, _s.t, &st->e_a[p], &sigma);

@@ -1,0 +1,13 @@
+#@name Pulse A→B, W 1 µs
+#@about The same pulse test with W 1000 ns. The current is smaller, thus the dead-time swing is a larger part of the pulse.
+#@config board.cfg stepper_17hs16.cfg
+#@set vbus=15.2
+#@lanes u i gates adc
+#@adc i_err
+#@view_ms 300 0.04
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 scenarios/02_pulse_ab_1us.scn
+start
+wait_idle
+drv_en
+id_pulse 0 1000 256
+wait_idle

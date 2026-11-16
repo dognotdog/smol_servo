@@ -1,0 +1,15 @@
+#@name id_cal, then pulse A→B
+#@about The calibration sweep writes the current sense offset table, then the pulse test uses it (as on the board). Approx. 23 s simulated.
+#@config board.cfg stepper_17hs16.cfg
+#@set vbus=15.2
+#@lanes u i gates adc
+#@adc i_err
+#@view_ms -100 0.04
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 scenarios/04_cal_then_pulse.scn
+start
+wait_idle
+drv_en
+id_cal
+wait_idle 120000
+id_pulse 0 3000 256
+wait_idle

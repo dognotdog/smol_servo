@@ -43,6 +43,7 @@ The simulator calls the firmware as the hardware does:
   - Swing: both FETs off with current. The current charges `c_node`, thus the voltage changes linearly at −i / `c_node` until the diode clamp. The current at the start of the swing sets the slope, because the dead time is short compared with L / R.
   - Clamp: a body diode conducts (VBUS + `v_diode` or −`v_diode`, through `r_diode + r_shunt`) until the current is zero. The step stops at the zero of the current.
   - Float: no current. KCL gives the voltage. If the voltage goes outside the rails, the diode conducts.
+- The trapezoidal step solves the node voltages as means of the step. For a floating terminal, this mean is not the voltage at the step end, and a step can be 1250 clocks long. Before the fix, the output of a floating terminal (for example C in an A-B pulse of the 17HS16) went slowly to the voltage of the shared terminal after its edge. Now the outputs (`sim_plant_state`: trace, ADC log, app) use `_float_out`. It solves the instantaneous winding equations at the step end (L di/dt = v − R i − e, and the sum of di/dt at each floating node is 0). The model state keeps the step mean, thus the simulation results did not change. A test with the end value as the start of a FET ramp changed only some `id_cal` table values by 0.1 mA, and L and s stayed the same.
 - DRV_EN low or L low: both FETs off.
 - `c_node` (default 680 pF) sets the dead-time behavior at small currents (section 7.1).
 
@@ -81,7 +82,7 @@ VBUS is a constant (default 20 V). A bus capacitor model is a later item.
 - The firmware log (`info_println` and others) to stdout, with the simulated time.
 - A trace file (CSV): per loop or per step, the terminal voltages, the currents, the ADC samples, θ, ω.
 - An ADC log (CSV): each sample with the code, the voltage, the true current and the error.
-- A plot tool is not written yet.
+- The macOS app `sim/app` (section 9): plots, a cursor and stepping.
 
 ## 6. Not in the model (first version)
 
@@ -151,7 +152,7 @@ cmake -S . -B build && cmake --build build
 ```
 
 - `-c file`: parameter file (lines "name value", and "amp_table path"). `-s name=value`: one parameter. `-p`: print all parameters.
-- `-e "cmd; cmd"` or a script file: the commands (see `_command` in `sim_main.c`). `SIM_STATS=1` prints the step count at the exit.
+- `-e "cmd; cmd"` or a script file: the commands (see `sim_command` in `sim_cmd.c`). `SIM_STATS=1` prints the step count at the exit.
 - The sequence above takes approx. 9 s (41 s simulated).
 
 ### 7.5 Table lookup: commanded edge, not the simulated crossing
@@ -160,4 +161,96 @@ cmake -S . -B build && cmake --build build
 - E of A sample 1 is steep near the zero point: 7.6 mA per clock between cc 600 and 650 (B1 and C1: approx. 2–3 mA per clock, sample 0: flat).
 - Result in `id_pulse 0 3000 256`, A sample 1, plateaus only: E was 726 mA and 774 mA in P1 (+27 mA and +21 mA), and 793–806 mA in the other plateaus. This error follows the current, thus the plateau differences do not remove it. The firmware got A1 −5.56 mA for a true current of approx. +19 mA, and `id_auto 2048` gave A-B 54.5 mH (with sample 0 at zero current).
 - The table is E against the commanded cc, measured at approx. zero current, so it already holds the real edge timing. The lookup now uses the commanded edge. Then E is 805.8 mA in all plateaus, and A1 is 17.29 mA.
+
+## 9. App (macOS)
+
+`firmware_rpico/sim/app` is a SwiftUI app. It runs the simulator in the same process and shows the data of the run. Use it to examine the terminal voltages, the currents and the ADC samples near the pulse edges.
+
+### 9.1 Build and start
+
+```
+cd firmware_rpico/sim/app
+./build_app.sh            # CMake target smol_sim_api, swift build -c release, build/SmolSim.app
+open build/SmolSim.app
+```
+
+- The script finds littlefs in this order: `SIM_LITTLEFS_DIR`, `firmware_rpico/build/_deps/littlefs-src` of this checkout, the same folder of the main checkout (for a git worktree). If it finds none, CMake downloads littlefs.
+- Signing: `SIGN_IDENTITY` (a codesign identity, or `-` for ad-hoc), else the first "Developer ID Application" identity of the keychain, else the first "Apple Development" identity. The script signs the library first and then the bundle, with the hardened runtime and a secure timestamp. Then it checks the signature (`codesign --verify --strict --deep`) and stops if the check fails. The ad-hoc signature has no hardened runtime, because the library validation of the hardened runtime rejects an ad-hoc library. The app is not notarized.
+- The app finds the simulator folder (configs, data) from the key `SmolSimDir` in `Info.plist`. The script writes the key. The environment variable `SMOL_SIM_DIR` replaces it.
+
+### 9.2 Library and API
+
+- `sim_cmd.c` has the commands of `sim_main.c` (`sim_command`, `sim_load_params`, `sim_boot`). The CLI and the app use the same code.
+- `sim_api.c` and `sim_api.h` make `libsmol_sim_api.dylib`. The only exported symbol is `sim_api_get`, a table of functions.
+- The simulator is one global state. For each reset (a scenario run, or "Reset with this setup"), the app copies the library to a temporary file and loads the copy with `dlopen`. Thus each load starts with new static data.
+- The engine and the plant have hooks (NULL in the CLI): `sim_event_hook` after each event, `sim_adc_hook`, `sim_wrap_hook`, `sim_plant_step_hook` at each integration knot, `sim_exit_hook`. `sim_out` and `sim_err` replace stdout and stderr. The library also replaces `assert` (`__assert_rtn`). A fatal error stops the simulator thread ("halted"), not the app.
+- A simulator thread runs the commands and moves the time. It holds the API lock while it runs. It releases the lock when it waits and at an event when the UI waits for the lock.
+
+### 9.3 Window
+
+- Left: the scenario list, the values at the cursor, and "Setup" (closed by default).
+- Top: the toolbar and the plots. Bottom: the command line, the log filter and the log. The status bar shows the state, the scenario, the loop state and the command that runs.
+- Toolbar: Continue / Pause (⌘R), Event (⌘→), Period (⇧⌘→), Step (10 or 100 events, 10 µs to 100 ms), the gate edge (⌘[ and ⌘]), the ADC sample (⌥⌘[ and ⌥⌘]), the time now, Follow, Span, Lanes.
+- The gate edge buttons move the cursor to the previous or next change of a gate signal (any half bridge, API function `find_change`, API version 3). If the view is wider than 100 µs, the view changes to 20 µs around the edge.
+- The ADC lane shows the samples (○ sample 0, □ sample 1) and, for each phase, the actual value as a thin line: the terminal current for `i_true` and `i_est`, the terminal voltage for `u`, the amplifier error for `i_err` and `e_true`. For `code` and `v` the line is the held sample value (sample 1 dashed). By default the y range comes only from the samples, and the line can go out of the lane (Lanes menu: "ADC lane: y range from the samples").
+- The amplifier error line is not limited to the integration knots. The plant tells the API each commanded edge (`sim_plant_edge_hook`, NULL in the CLI). The API keeps approx. 8 s of edges per phase and computes the error with the same table as the current sense (`amp_curve`, API version 5). The lane "amplifier error now" uses the same curve.
+- Field `i_est − i_true`: a light band around each error line shows ±1 sd of one sample (`amp_band`). The sd is the table sigma at this time and the ADC noise and quantization, sqrt(adc_noise_lsb² + 1/12) LSB (approx. 8.4 mA). The hold jitter is not in the band. On scenario 01, 65 % to 69 % of the samples are in the band. The Lanes menu has a toggle for the band.
+- The default lanes are u terminal, i terminal (with the ADC holds), gates and ADC samples. The Lanes menu has the other lanes (winding current, amplifier error now, PWM cc, current at the wrap) and the field of the ADC lane. The cursor panel shows the rows of a lane only when the lane is on.
+- The log filter shows only the lines that contain its text (no case). Double-click on a log line to move the cursor to the time of the line.
+- "Setup" has the parameter files, the parameters, the sense mode, the debug log, the fine records and the simulator folder. "Reset with this setup" (⇧⌘L) resets the simulator and boots the firmware without commands.
+
+### 9.4 Scenarios
+
+A scenario is a file `firmware_rpico/sim/scenarios/*.scn`. It is a CLI script with app lines that start with `#@`. The CLI runs the file as a script and ignores the `#@` lines:
+
+```
+./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 scenarios/01_pulse_ab_3us.scn
+```
+
+App lines:
+
+| Line | Meaning |
+|---|---|
+| `#@name TEXT`, `#@about TEXT` | The text in the list |
+| `#@config FILE ...` | The parameter files in `configs/` |
+| `#@set name=value` | A parameter. More than one line is possible. |
+| `#@sense 0` or `#@sense 1` | The sense mode. Without the line: from the files. |
+| `#@lanes u i iw e gates adc cc iwrap` | The plot lanes |
+| `#@adc i_err` | The field of the ADC lane: `i_err`, `i_est`, `i_true`, `e_true`, `code`, `v`, `u` |
+| `#@view_ms CENTER SPAN` | The view after the run, in ms. A negative CENTER is a time before the end of the run. |
+
+- Double-click a scenario, or push "Run scenario" (⌘↩). The app resets the simulator with the setup of the scenario and runs its commands as they are (no added `wait_idle`). When the last command ends, the app sets the view and puts the cursor on the first gate edge in the view.
+- The scenarios now: pulse A→B with W 3 µs, W 1 µs, W 3 µs with ideal sense, `id_cal` then pulse, DC test with duty 2 %, the full motor id of section 8.
+- To add a scenario, copy a file, change it and push the reload button of the list.
+
+### 9.5 Commands and stepping
+
+- The time moves only while a command runs, or in a step. The simulator pauses when the last command of the queue ends.
+- Type the commands in the command line and push Return. The commands start at once. They run on the state that the simulator has now (for example after a scenario).
+- "wait_idle after each command" (menu ⋯ of the command line, default on): the app adds `wait_idle` after each command that changes the firmware state. Thus `start; drv_en; id_pulse 0 3000 256` runs to its end. A line with `wait` or `wait_idle` stays as it is, so that a CLI command list gives the same result as the CLI.
+- "Start the commands paused" (menu ⋯): the commands start paused. The first command that moves the time stops at its first event. Then step or push "Continue".
+- "Pause" stops the command at the next event. A paused command waits in the advance. New commands wait in the queue until it ends.
+- Step modes: one event (PWM wrap, ADC hold of sample 0 or 1, ADC publish, loop IRQ), more events, one PWM period (run to now + 2500 clocks), a time. A run stops at the first event at or after the end time. The stop does not add an integration knot, thus a stepped run gives the same results as a run without stops.
+- A step without a command runs core 0 ticks of 15000 clocks, as `sim_run_ms` does. Before the PWM start there are no events. Then the ends of the core 0 ticks are the steps.
+- "Stop" stops the command that runs and clears the queue. A stop in a busy wait of the firmware can leave a firmware sequence incomplete.
+- Check: the same command list gives the same log in the app and in the CLI (`start; wait_idle; drv_en; id_pulse 0 3000 256; wait_idle`: L 3.496 mH, also with steps of 1 to 6001 events; the sequence of section 8: L 2.642 / 3.020 / 4.392 mH, s 0.776).
+
+### 9.6 Records and plots
+
+- Streams (ring buffers): fine (the plant at each integration knot: u, i, winding i, amplifier error, gates), period (CC A, CC B and i at each wrap), and 6 ADC streams (phase × sample: code, v, i_true, e_true, u, i_est, i_est − i_true). `i_est` is the current from the code with the true zero, gain and shunt.
+- Default sizes: fine 2 M records (approx. 10 knots per period, thus approx. 3 s of motor id), period 4 M records (70 s), ADC 1 M records per stream (52 s). The fine mode "window" records only in a time window. "Window = view" sets the window to the plot view.
+- The sequence of section 8 takes approx. 20 s in the app with the default recording (CLI: approx. 9 s). The memory is then approx. 700 MB. Smaller ring buffers or the fine mode "window" use less memory.
+- Each stream keeps the min. and max. of each block of 256 records. A plot query uses the blocks when a pixel column has more records. Thus a plot of a 40 s run stays fast.
+- Plot: drag to pan, scroll or pinch to zoom, click to set the cursor, Option-drag to zoom to a selection. The orange line is the simulated time now.
+- The cursor panel shows the gates, u and i (interpolated fine values) and the last ADC sample of each channel at or before the cursor (Δt to the cursor, i_true, i_est, error). "Copy" copies all values as text, also code, v, e_true, u and the period values.
+
+### 9.7 Test script
+
+`SMOL_SIM_TEST=file build/SmolSim.app/Contents/MacOS/SmolSim` runs UI actions from the file, one per line (see `TestScript.swift`): `cmd`, `cmd_paused`, `run` (continue), `pause`, `step N`, `period`, `step_us`, `run_to_ms`, `wait_paused`, `wait_idle`, `view_us`, `cursor_us`, `print`, `snapshot FILE.png`, `log FILE`, `load`, `abort`, `scenario NAME` (file name without `.scn`, or `#@name`), `wait_scenario`, `edge`, `edge_back`, `sample`, `filter TEXT`, `quit`.
+
+### 9.8 Not done
+
+- The toolbar and most sidebar texts of SwiftUI are not in the snapshots of the test script (only the scenario list, the plot, the log and the status bar).
+- No export of the records to CSV from the app (use `trace` and `adc_log` commands).
+- No markers for the events of the motor id sequence (plateau start, pulse number).
 

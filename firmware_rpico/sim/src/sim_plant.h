@@ -133,6 +133,19 @@ typedef struct {
 } sim_plant_state_t;
 
 void sim_plant_state(sim_plant_state_t* s);
+// app API (sim_api.c): call at each integration knot (after the source events at the time t, and at the end of an advance). NULL in the CLI.
+extern void (*sim_plant_step_hook)(void);
+/**
+ * App API: call when the commanded edge of the half bridge p changes (for the amplifier error curve). NULL in the CLI.
+ * type 1 (rise) or 2 (fall): a new edge at t_edge. The pending edge before it is in use if its time is at or before t.
+ * type 0: the pending edge is cancelled (minimum pulse). type -1: driver off, no edge from t.
+ */
+extern void (*sim_plant_edge_hook)(int p, int type, double t, double t_edge);
+// the amplifier error (A) at the time t for an edge of type 1 (rise) or 2 (fall) at t_edge (as the current sense uses it).
+// sigma_a (if not NULL): the noise sigma of the table at this time (A).
+double sim_plant_amp_error_at(int p, int type, double t_edge, double t, double* sigma_a);
+// the sigma of the ADC noise and the quantization, as a current (A)
+double sim_plant_adc_sigma_a(void);
 
 // normal random number (sim_plant.c)
 double sim_randn(void);

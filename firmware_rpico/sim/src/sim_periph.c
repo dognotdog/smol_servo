@@ -40,7 +40,7 @@ int picobug_printf(dbg_id_t id, dbg_level_t level, const char* fmt, ...) {
 	sim_last_log_clocks = sim_now;
 	va_list ap;
 	va_start(ap, fmt);
-	int n = vprintf(fmt, ap);
+	int n = vfprintf(SIM_OUT, fmt, ap);
 	va_end(ap);
 	return n;
 }

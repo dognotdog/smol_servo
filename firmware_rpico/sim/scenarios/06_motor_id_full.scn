@@ -1,0 +1,15 @@
+#@name Full motor id (id_cal + id_auto)
+#@about The reference sequence of simulator-design.md section 8: L 2.64 / 3.02 / 4.39 mH, s 0.776. Approx. 41 s simulated. The fine records keep the last 3 s (pair C→A).
+#@config board.cfg stepper_17hs16.cfg
+#@set vbus=15.2
+#@lanes u i gates adc
+#@adc i_err
+#@view_ms -100 0.04
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 scenarios/06_motor_id_full.scn
+start
+wait_idle
+drv_en
+id_cal
+wait_idle 120000
+id_auto 2048
+wait_idle 120000

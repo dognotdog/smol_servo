@@ -20,7 +20,6 @@
 #define LOOP_IRQ_DELAY_CLOCKS (198)
 // ADC FIFO IRQ of a block, after the start of its PWM period (servo-loop-design.md 3.3)
 #define ADC_PUBLISH_CLOCKS (2160)
-#define CORE0_TICK_CLOCKS (15000)
 #define MAX_IRQ (64)
 
 int sim_core_num = 0;
@@ -42,6 +41,25 @@ static int _next_user_irq = FIRST_USER_IRQ;
 static int _next_dma = 0;
 static volatile uint32_t* _wrap_ts_dst = NULL;
 static bool _in_advance = false;
+
+bool (*sim_event_hook)(int which, int sub, int phase) = NULL;
+void (*sim_adc_hook)(int64_t t, int phase, int sample, uint32_t code) = NULL;
+void (*sim_wrap_hook)(int64_t t, const uint32_t cc_a[3], const uint32_t cc_b[3]) = NULL;
+void (*sim_exit_hook)(int code) = NULL;
+FILE* sim_out = NULL;
+FILE* sim_err = NULL;
+
+void sim_exit(int code) {
+	fflush(SIM_OUT);
+	if (sim_exit_hook)
+		sim_exit_hook(code);
+	exit(code);
+}
+
+void sim_engine_abort_reset(void) {
+	_in_advance = false;
+	sim_core_num = 0;
+}
 
 // next events
 static int64_t _t_wrap;
@@ -72,8 +90,8 @@ static FILE* _adc_log = NULL;
  * Fake SDK functions
  */
 void sim_breakpoint(const char* file, int line) {
-	fprintf(stderr, "sim: breakpoint (assert_fast) at %s:%d, t %.6f s\n", file, line, (double)sim_now / SIM_CLK_HZ);
-	exit(3);
+	fprintf(SIM_ERR, "sim: breakpoint (assert_fast) at %s:%d, t %.6f s\n", file, line, (double)sim_now / SIM_CLK_HZ);
+	sim_exit(3);
 }
 
 timer_hw_t* sim_timer0(void) {
@@ -149,8 +167,8 @@ uint16_t pwm_get_counter(uint slice) {
 
 static void _adc_ev_add(int64_t t, int kind, int phase) {
 	if (_n_adc_ev >= MAX_ADC_EV) {
-		fprintf(stderr, "sim: ADC event queue full\n");
-		exit(4);
+		fprintf(SIM_ERR, "sim: ADC event queue full\n");
+		sim_exit(4);
 	}
 	int i = _n_adc_ev++;
 	while ((i > 0) && (_adc_ev[i - 1].t > t)) {
@@ -248,6 +266,8 @@ static void _on_wrap(int64_t t) {
 		cc_b[p] = cc >> 16;
 	}
 	sim_plant_period((double)t, cc_a, cc_b);
+	if (sim_wrap_hook)
+		sim_wrap_hook(t, cc_a, cc_b);
 	if (_wrap_ts_dst)
 		*_wrap_ts_dst = (uint32_t)t;
 	int phase = (int)(sim_n_wrap % 3);
@@ -273,6 +293,8 @@ static void _on_adc(const adc_ev_t* e) {
 			double v = _replay_v[2 * p + e->kind];
 			code = _replay_codes ? (uint32_t)v : (uint32_t)lround(v * 4095.0 / 3.3);
 		}
+		if (sim_adc_hook)
+			sim_adc_hook(e->t, p, e->kind, code);
 		_pending[p][e->kind] = code;
 		_pending_t[p][e->kind] = (uint32_t)e->t;
 		if (_adc_log) {
@@ -290,10 +312,11 @@ static void _on_adc(const adc_ev_t* e) {
 	}
 }
 
-void sim_advance_to(int64_t t_end) {
+bool sim_advance_to(int64_t t_end) {
+	bool stopped = false;
 	if (_in_advance) {
-		fprintf(stderr, "sim: nested time advance (a busy wait in an IRQ?)\n");
-		exit(4);
+		fprintf(SIM_ERR, "sim: nested time advance (a busy wait in an IRQ?)\n");
+		sim_exit(4);
 	}
 	_in_advance = true;
 	while (true) {
@@ -305,8 +328,13 @@ void sim_advance_to(int64_t t_end) {
 		if (_trace && (_t_trace < t)) { t = _t_trace; which = 3; }
 		sim_plant_advance((double)t);
 		sim_now = t;
-		if (which < 0)
+		if (which < 0) {
+			if (sim_event_hook)
+				sim_event_hook(-1, 0, 0);
 			break;
+		}
+		int sub = 0;
+		int phase = 0;
 		switch (which) {
 			case 0:
 				_on_wrap(t);
@@ -317,6 +345,8 @@ void sim_advance_to(int64_t t_end) {
 				memmove(&_adc_ev[0], &_adc_ev[1], (size_t)(_n_adc_ev - 1) * sizeof(_adc_ev[0]));
 				_n_adc_ev -= 1;
 				_on_adc(&e);
+				sub = e.kind;
+				phase = e.phase;
 				break;
 			}
 			case 2: {
@@ -334,14 +364,19 @@ void sim_advance_to(int64_t t_end) {
 				_t_trace += _trace_interval;
 				break;
 		}
+		if (sim_event_hook && sim_event_hook(which, sub, phase) && (sim_now < t_end)) {
+			stopped = true;
+			break;
+		}
 	}
 	_in_advance = false;
+	return stopped;
 }
 
 void sim_run_ms(double ms) {
 	int64_t t_end = sim_now + (int64_t)llround(ms * 150000.0);
 	while (sim_now < t_end) {
-		int64_t t = sim_now + CORE0_TICK_CLOCKS;
+		int64_t t = sim_now + SIM_CORE0_TICK_CLOCKS;
 		if (t > t_end)
 			t = t_end;
 		sim_advance_to(t);

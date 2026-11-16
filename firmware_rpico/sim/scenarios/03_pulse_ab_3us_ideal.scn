@@ -1,0 +1,14 @@
+#@name Pulse A→B, W 3 µs, ideal sense
+#@about The pulse test without the amplifier error (sense mode 0). The remaining error comes from the dead time, the sample times and the ADC noise.
+#@config board.cfg stepper_17hs16.cfg
+#@set vbus=15.2
+#@sense 0
+#@lanes u i gates adc
+#@adc i_err
+#@view_ms 300 0.04
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 -s sense_mode=0 scenarios/03_pulse_ab_3us_ideal.scn
+start
+wait_idle
+drv_en
+id_pulse 0 3000 256
+wait_idle
