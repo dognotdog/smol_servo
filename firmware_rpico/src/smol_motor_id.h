@@ -51,8 +51,9 @@ int smol_motor_id_auto_start(uint32_t cycles);
 int smol_motor_id_rec_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t step_cc, uint32_t loops);
 /**
  * Core 0: calibration sweep in one run without a stop: warm_s seconds at warm_cc, baseline, cc lo..hi up and hi..lo down with loops per cc, baseline. The values are relative to ZERO_CAL. After the run, core 0 writes the current sense offset table (/isense_cal.bin, see smol_isense_cal.h) and prints the values. The rotor must not turn.
+ * off_phase 0..2: this half bridge is off for the whole run (its terminal floats and follows the motor node), the other two switch at the same duty. Then core 0 only prints the values (no table file). Other values: all 3 switch.
  */
-int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t warm_s, uint32_t warm_cc);
+int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t warm_s, uint32_t warm_cc, uint32_t off_phase);
 // cancels the automatic sequence and the recovery sweep
 void smol_motor_id_auto_cancel(void);
 // call it in the core 0 main loop

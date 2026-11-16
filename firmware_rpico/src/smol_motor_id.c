@@ -42,6 +42,7 @@
  *
  * Calibration sweep (smol_motor_id_cal_start, id_cal): one run with all 3 terminals at the same duty, without a stop. The bridge switches at warm_cc for the warmup. Then MOTOR_ID_SETTLE_LOOPS at duty 0 give the start baseline (second half). Then the duty goes up from lo to hi, and then down from hi to lo, with loops_per_cc loops at each cc. Then MOTOR_ID_SETTLE_LOOPS at duty 0 give the end baseline. After each cc change, core 1 does not add the first MOTOR_ID_CAL_SKIP_LOOPS loops (output delay). The values are relative to ZERO_CAL, not to a baseline. Core 1 also adds the squares, so that core 0 can print the standard deviation of one loop. The mean of the up and the down value of a cc cancels a drift that is linear in time.
  * After the run, core 0 fits the current sense offset table to the mean values, writes /isense_cal.bin and uses the new table (smol_isense_cal.h). Then it prints the values of each cc.
+ * With off_phase 0..2, that half bridge is off for the whole run: its terminal floats and follows the motor node (no current: the other 2 have the same duty). This measures the current sense error of a floating terminal (simulator-design.md 4.3.2). Core 0 then prints the values, but it does not write the table file.
  *
  * Current sense table: in all tests except the calibration sweep, the loop subtracts the table value at the cc of each sample (smol_isense_cal.h, smol_servo_loop.c). Without a table, the values are relative to ZERO_CAL. The baseline subtraction stays: the table does not include the low-state drift.
  *
@@ -95,6 +96,8 @@ static struct {
 	uint32_t loops;
 	uint32_t warm_loops;
 	uint32_t warm_cc;
+	// 0..2: this half bridge is off (floating terminal), else SMOL_SERVO_PHASES
+	uint32_t off;
 	// [0] up, [1] down: sum and sum of squares of the samples
 	float sum[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
 	float sum_sq[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
@@ -321,8 +324,8 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 	float d = (float)cc / (float)MOTOR_ID_REC_CC_FULL;
 	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			out->duty[k][p] = d;
-			out->enable[k][p] = true;
+			out->duty[k][p] = (p == _cal.off) ? 0.0f : d;
+			out->enable[k][p] = (p != _cal.off);
 		}
 	}
 	return SMOL_MOTOR_ID_RUN;
@@ -620,7 +623,7 @@ static void _evaluate_rec(void) {
 	}
 }
 
-int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t warm_s, uint32_t warm_cc) {
+int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t warm_s, uint32_t warm_cc, uint32_t off_phase) {
 	if (_auto.active || _rec.active || _cal.printing) {
 		warn_println("motor id: a sequence runs");
 		return -1;
@@ -641,6 +644,7 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 	_cal.loops = loops;
 	_cal.warm_loops = warm_s * SMOL_SERVO_LOOP_FREQ_HZ;
 	_cal.warm_cc = warm_cc;
+	_cal.off = (off_phase < SMOL_SERVO_PHASES) ? off_phase : SMOL_SERVO_PHASES;
 	for (size_t dir = 0; dir < 2; ++dir) {
 		for (size_t i = 0; i < _cal.n; ++i) {
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
@@ -656,8 +660,10 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 	}
 	_clear();
 	float secs = ((float)_cal.warm_loops + 2.0f * (float)MOTOR_ID_SETTLE_LOOPS + 2.0f * (float)_cal.n * (float)loops) / (float)SMOL_SERVO_LOOP_FREQ_HZ;
-	info_println("motor id: calibration sweep, all 3 terminals at the same duty: warmup %" PRIu32 " s at cc %" PRIu32 ", baseline, cc %" PRIu32 "..%" PRIu32 " up and down, %" PRIu32 " loops per cc (first %u not used), baseline (approx. %.1f s)",
-		warm_s, warm_cc, lo_cc, hi_cc, loops, MOTOR_ID_CAL_SKIP_LOOPS, secs);
+	if (_cal.off < SMOL_SERVO_PHASES)
+		info_println("motor id: calibration sweep, terminal %c off (floating), the other 2 at the same duty, no table file", 'A' + (char)_cal.off);
+	info_println("motor id: calibration sweep, %s at the same duty: warmup %" PRIu32 " s at cc %" PRIu32 ", baseline, cc %" PRIu32 "..%" PRIu32 " up and down, %" PRIu32 " loops per cc (first %u not used), baseline (approx. %.1f s)",
+		(_cal.off < SMOL_SERVO_PHASES) ? "2 terminals" : "all 3 terminals", warm_s, warm_cc, lo_cc, hi_cc, loops, MOTOR_ID_CAL_SKIP_LOOPS, secs);
 	return smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 }
 
@@ -705,7 +711,10 @@ static void _evaluate_cal(void) {
 	h.loops_per_cc = (uint16_t)_cal.loops;
 	h.warm_s = (uint16_t)(_cal.warm_loops / SMOL_SERVO_LOOP_FREQ_HZ);
 	h.warm_cc = (uint16_t)_cal.warm_cc;
-	smol_isense_cal_build(&h, _cal.lo, _cal.n, _cal_point, NULL);
+	if (_cal.off < SMOL_SERVO_PHASES)
+		info_println("motor id: cal with terminal %c off: no table file", 'A' + (char)_cal.off);
+	else
+		smol_isense_cal_build(&h, _cal.lo, _cal.n, _cal_point, NULL);
 	info_println("motor id: cal lines: cc, then A0 A1 B0 B1 C0 C1 in mA relative to ZERO_CAL, mean of %" PRIu32 " loops: up, down, then the standard deviation of one loop (up and down pooled)",
 		_cal.loops - MOTOR_ID_CAL_SKIP_LOOPS);
 	_cal.print_i = 0;
