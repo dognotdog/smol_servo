@@ -98,9 +98,10 @@ ADC-IRQ                x               x               x
 
 - In bridge PWM period k (k = 0, 1, 2), the ADC samples the current of phase k two times. The samples are at counter 0 and at counter TOP. The two other ADC samples in that period read auxiliary channels.
 - ADC order in block k: `I_k(0)`, `aux(2k+3)`, `I_k(TOP)`, `aux(2k+4)`. The auxiliary channels are 3 VBUS, 4 VDD, 5 to 7 ADCA to ADCC, 8 chip temperature.
-- The ADC is a point sampler: it holds the input approx. 0.4 µs after the trigger (CS write with START_ONCE). The trigger is 60 clocks (0.4 µs) early (`SMOL_SERVO_ADC_ADVANCE_COUNT`), so that the hold is at the PWM counter 0 or TOP. The conversion then takes 2 µs.
-- The PWM output is high while COUNT < CC (owner's diagram). Thus the sample at counter 0 is in the middle of the high-side on time. The sample at TOP is in the middle of the low-side on time. The two samples can have different offsets (`n17-servo-design.tex:517`).
-- The ADC FIFO IRQ comes after each block of 4 samples, about half an ADC period before the next bridge PWM wrap. The ADC data is thus ready before the PWM IRQ and the loop start. The owner's diagram marks this as a latency reduction.
+- The ADC is a point sampler: it holds the input approx. 0.4 µs after the trigger (CS write with START_ONCE, `SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT` 60 clocks). The conversion then takes 2 µs.
+- Since 2026-11-17, the hold is `SMOL_SERVO_ADC_HOLD_DELAY_COUNT` (390 clocks, 2.6 µs) after counter 0 and TOP: measured at +2.54 µs (before: −0.05 µs). The trigger is then 330 clocks after counter 0 and TOP (`SMOL_SERVO_ADC_ADVANCE_COUNT` = −330). Reason: the amplifier needs approx. 5 µs after a switching edge, thus a late hold in each state is valid for more duties (`simulator-design.md` 4.3.12). The first trigger after the start is then in slot 0 (before: slot 1), so the first DMA block has 4 reads (before: 3).
+- The PWM output is high while COUNT < CC (owner's diagram). Thus counter 0 is the middle of the high-side on time, and TOP the middle of the low-side on time. With the hold delay, the samples are 2.55 µs after these middles. The two samples can have different offsets (`n17-servo-design.tex:517`).
+- The ADC FIFO IRQ comes after each block of 4 samples. Without the hold delay, it came about half an ADC period before the next bridge PWM wrap. With the hold delay, it comes 0.3 µs after the wrap, before the PWM IRQ (section 3.3). In both cases, the ADC data is ready before the loop start.
 - Thus each phase current has 2 samples per loop, and the 3 phases are sampled at different times. They are not a simultaneous set.
 - The CS ring buffer has 4 blocks, and the pattern has 3 blocks. The DMA runs a ring slot again 4 blocks later. Thus the FIFO IRQ refills the slot that just ran with pattern `(block + 4) % 3`, and stores the samples at the index of the block that ran. Before 2026-11-09, the refill used the pattern that had just run. Phase 2 then ran two times (blocks 3 and 4), and after that the phase order was one bridge PWM period late at each loop, permanently.
 - Measured sample ages at the loop IRQ after the correction (clocks, counter 0 / TOP): phase 0 7448 / 6198, phase 1 4946 / 3696, phase 2 2446 / 1196. Phase 2 is the newest, as the startup alignment intends. Before the correction, phase 1 was the newest and phase 2 was one loop (7461 clocks) old.
@@ -131,6 +132,26 @@ ADC-IRQ                x               x               x
   | ADC triggers / holds | trigger 0.4 µs before each hold. Holds: A0 0, A1 8.3, B0 16.7, B1 25, C0 33.3, C1 41.7 µs |
 
   The ADC IRQ has priority over the PWM IRQ and the loop. Thus no loop end is possible from approx. 14.1 to 17.6 µs and from 30.8 to 34.3 µs.
+- **Measured loop timing with the ADC hold delay** (2026-11-17, `SMOL_SERVO_ADC_HOLD_DELAY_COUNT` 390, VBUS 15 V; t = 0 at the bridge PWM wrap; scope digital inputs D0 = GPIO 13, D1 = GPIO 9, D2 = GPIO 8, 20 captures of 100 µs during `id_cal`):
+
+  | Event | Before (hold delay 0) | Now |
+  |---|---|---|
+  | ADC FIFO IRQ, start / end (`adc_irq_delay`) | 14.39 / 16.47 µs (max 16.67) | 0.30–0.37 / 2.20–2.42 µs (of the next period) |
+  | PWM wrap IRQ | +0.17 µs | approx. 2.8 µs later: the ADC IRQ has the higher priority and runs first |
+  | Loop entry after the PWM IRQ start (D2 − D0) | 1.13 µs | 1.16 µs |
+  | Loop end, MOTOR_ID (`loop_end_delay`) | 13.45 µs mean, 13.65 max | 16.25 µs mean, 16.46 max |
+  | Next ADC FIFO IRQ | 31.1 µs (14.4 + 16.67) | 16.97 µs (0.3 + 16.67) |
+  | ADC triggers / holds | triggers 0.4 µs before the holds at 0, 4.17, 8.33 … µs | triggers 2.2, 6.37, 10.5, 14.7 µs …; holds 2.6, 6.77, 10.9, 15.1 µs … |
+  | PWM IRQ period (D0) | 16.58–16.73 µs | 16.64–16.69 µs |
+
+  - The loop now ends 0.5–0.7 µs before the next ADC FIFO IRQ (rule 2). A sweep of `loop_end_delay` 0–900 clocks (pulse test B->C, 3 µs, 1024 cycles per point) moved the loop end from 16.2 to 26.1 µs, also through the ADC IRQ arrival (at 45–60 clocks the ADC and PWM IRQs preempt the loop, and the loop end jumps to 20.5 µs) and through the triggers at 18.9 and 23.0 µs. No sample sigma changed (A0 12.5–12.9, B0 24.4–26.1, C0 14.1–14.8 mA, A1 60–70, B1 48–54, C1 49–55 mA). No assert.
+  - Pulse test B->C at the same settings, before / now: sigma A0 33 / 12.5 mA, B0 15.5 / 25 mA, C0 15.5 / 14.5 mA, A1 84 / 66, B1 54 / 50, C1 58 / 52 mA. The cc of the pulse test (625 ± 113) is in the range where no centered sample was valid. The B0 change does not depend on the loop end, thus it comes from the new sample position.
+  - Rule 1 is not affected: the loop reads the ADC approx. 4.5 µs after the wrap, and the next phase A block IRQ comes at 16.97 µs.
+  - The current sense table (`/isense_cal.bin`) was measured again with the new hold (2026-11-17, `id_cal` with the defaults, cc 25..1225, VBUS 15.16 V; knots in `scope/isense-cal-new-hold-2026-11-17.txt`, the old table in `scope/isense-cal-old-hold-2026-11-17.txt`).
+    - The table covers the full cc range, also the cc where a sample is in a blackout window. This is intentional: the table is also diagnostic data. The sample selection decides which samples the control uses.
+    - Sample 0 (counter 0): E is flat from cc approx. 281 to 1225 (A0 1708–1825, B0 3357–3514, C0 2925–3074 mA). err ≤6 mA and sd 25–26 mA for cc ≥ 409. Below cc 281, E changes by up to 6 A (blackout after the rise).
+    - Sample 1 (TOP): E is 157–346 mA (A1), 228–287 mA (B1), 166–192 mA (C1) for cc 409–857, with sd 67–142 mA. Above cc approx. 857, E changes by up to 2.6 A (blackout after the fall), sd up to 2.4 A at cc 921.
+    - These limits agree with the windows from the PWM timing (sample 0 valid for cc ≥ 420, sample 1 for cc ≤ 860).
 - **The loop converts the duty to cc at its end.** `smol_pwm_prepare()` converts `_bridge_out` to the CC buffer words (`smol_bridge_cc_t`, approx. 2 µs for 9 float conversions). `smol_pwm_fill()` at the start of the next loop only copies them, and `_cc_hist_push()` takes the cc for the current sense table from them. The margin from the fill to the PWM IRQ that loads k 0 is more than 13 µs. Thus the fill is not time critical.
 - **Rule 1: the ADC read must come before the ADC FIFO IRQ of the next phase A block (approx. 14.1 µs).** A later read gets the new A block in some loops. A test with a 10 µs delay before the read gave A1 a sigma of up to 226 mA and a false d of +140 / −50 mA. With the read at the loop start, this cannot occur. The read is not protected (the IRQ can write the buffer during the read). Only the timing prevents the race.
 - **Rule 2: the loop end must not meet the arrival of the ADC FIFO IRQ.** Sweep of a test delay at the loop end (`loop_end_delay`, 0..3600 clocks in steps of 30, pulse test B->C, 1024 cycles per point):

@@ -258,6 +258,10 @@ void smol_servo_bridge_pwm_init(void) {
 	gpio_set_function(ENA_PIN, GPIO_FUNC_PWM);
 	gpio_set_function(ENB_PIN, GPIO_FUNC_PWM);
 	gpio_set_function(ENC_PIN, GPIO_FUNC_PWM);
+#ifdef DEBUG_PWMA_COPY_GPIO
+	_Static_assert(((DEBUG_PWMA_COPY_GPIO >> 1) & 7) == PWMA_SLICE && (DEBUG_PWMA_COPY_GPIO & 1) == (PWMA_PIN & 1), "DEBUG_PWMA_COPY_GPIO must be on the PWMA slice and channel");
+	gpio_set_function(DEBUG_PWMA_COPY_GPIO, GPIO_FUNC_PWM);
+#endif
 
 	pwm_clear_irq(PWMA_SLICE);
 	pwm_set_irq0_enabled(PWMA_SLICE, true);

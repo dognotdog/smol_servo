@@ -16,9 +16,10 @@
 #include <string.h>
 
 #define PWM_PERIOD ((int64_t)SMOL_SERVO_BRIDGE_PWM_PERIOD_CLOCKS)
-// PWM IRQ entry 0.17 us, loop IRQ entry 1.15 us after the PWM IRQ (servo-loop-design.md 3.4)
-#define LOOP_IRQ_DELAY_CLOCKS (198)
-// ADC FIFO IRQ of a block, after the start of its PWM period (servo-loop-design.md 3.3)
+// PWM IRQ entry 0.17 us, loop IRQ entry 1.15 us after the PWM IRQ (servo-loop-design.md 3.4).
+// With the ADC hold delay, the ADC FIFO IRQ comes 0.3 us after the wrap and runs first: the loop then ends 2.8 us later (measured 2026-11-17, servo-loop-design.md 3.3).
+#define LOOP_IRQ_DELAY_CLOCKS (198 + ((SMOL_SERVO_ADC_HOLD_DELAY_COUNT > 0) ? 420 : 0))
+// ADC FIFO IRQ of a block, after the start of its PWM period, with SMOL_SERVO_ADC_HOLD_DELAY_COUNT 0 (servo-loop-design.md 3.3). The hold delay adds to it.
 #define ADC_PUBLISH_CLOCKS (2160)
 #define MAX_IRQ (64)
 
@@ -178,8 +179,9 @@ static void _adc_ev_add(int64_t t, int kind, int phase) {
 	_adc_ev[i] = (adc_ev_t){t, kind, phase};
 }
 
+// the hold is SMOL_SERVO_ADC_HOLD_DELAY_COUNT after counter 0 and TOP, minus hold_early_ns (measured 50 ns early)
 static int64_t _hold_offset(void) {
-	return -(int64_t)lround(sim_cfg.hold_early_ns * 0.15);
+	return (int64_t)SMOL_SERVO_ADC_HOLD_DELAY_COUNT - (int64_t)lround(sim_cfg.hold_early_ns * 0.15);
 }
 
 void pwm_set_mask_enabled(uint32_t mask) {
@@ -275,7 +277,7 @@ static void _on_wrap(int64_t t) {
 		_replay_line = _replay_next();
 	// ADC events of this period and sample 0 of the next period
 	_adc_ev_add(t + PWM_PERIOD / 2 + _hold_offset(), 1, phase);
-	_adc_ev_add(t + ADC_PUBLISH_CLOCKS, 2, phase);
+	_adc_ev_add(t + ADC_PUBLISH_CLOCKS + SMOL_SERVO_ADC_HOLD_DELAY_COUNT, 2, phase);
 	_adc_ev_add(t + PWM_PERIOD + _hold_offset(), 0, (phase + 1) % 3);
 	sim_n_wrap += 1;
 	// PWM wrap IRQ

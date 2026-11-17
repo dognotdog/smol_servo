@@ -8,6 +8,7 @@
  * Table: knots every SMOL_ISENSE_CAL_STEP_CC counts from lo_cc. Per channel and sample (A0 A1 B0 B1 C0 C1) one value in mA per knot. Between the knots, linear interpolation.
  * - Sample 0 (counter 0, terminal high): relative to ZERO_CAL.
  * - Sample 1 (TOP, terminal low): relative to the static low level (the mean of the start and the end baseline of id_cal).
+ * - The table covers the full id_cal range (default cc 25..1225), also the cc where a sample is in a blackout window (smol_servo_parameters.h, SMOL_SERVO_ADC_HOLD_DELAY_COUNT). This is intentional: the table is also diagnostic data of the amplifier response. Do not restrict it to the valid windows. The sample selection decides which samples the control uses.
  * For each interval between 2 knots, the file also has err (the largest difference between the measured mean and the interpolation) and sd (the largest standard deviation of one loop), in mA.
  *
  * File layout (little endian): smol_isense_cal_header_t, int16_t E[3][2][n_knots], int16_t err[3][2][n_knots - 1], int16_t sd[3][2][n_knots - 1], uint32_t CRC (lfs_crc over all bytes before it, start value 0xffffffff).

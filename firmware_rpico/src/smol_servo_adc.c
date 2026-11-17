@@ -7,7 +7,7 @@
  * 
  * An ADC samples takes 2us, so we should trigger 1us before counter wrap (150 cycles).
  *
- * Measured: the ADC is a point sampler. It holds the input about 0.4 us after the trigger, not at the center of the 2 us conversion. So the trigger advance is SMOL_SERVO_ADC_CENTER_COUNT (150) minus SMOL_SERVO_ADC_HOLD_ADJUST_COUNT (90) = 60 cycles, and the hold is at counter 0 and TOP. See smol_servo_parameters.h and notes/amplifier-recovery.md.
+ * Measured: the ADC is a point sampler. It holds the input about 0.4 us after the trigger, not at the center of the 2 us conversion. The trigger to hold time is SMOL_SERVO_ADC_CENTER_COUNT (150) minus SMOL_SERVO_ADC_HOLD_ADJUST_COUNT (90) = 60 cycles. The hold is SMOL_SERVO_ADC_HOLD_DELAY_COUNT after counter 0 and TOP. See smol_servo_parameters.h and notes/amplifier-recovery.md.
  * 
  * NOTE: it may be possible to use a "negative" counter value instead of retarding the PWM counter by 150 cycles from software to get the correct phase alignment.
  * 
@@ -70,7 +70,16 @@
 #define ADC_PATTERN_BLOCK_SIZE 4
 #define ADC_PATTERN_NUM_BLOCKS 3
 // time from the hold of the last sample in a block to the FIFO threshold IRQ (the end of its conversion)
-#define ADC_IRQ_HOLD_OFFSET_CLOCKS (2*SMOL_SERVO_ADC_CENTER_COUNT - SMOL_SERVO_ADC_ADVANCE_COUNT)
+#define ADC_IRQ_HOLD_OFFSET_CLOCKS (2*SMOL_SERVO_ADC_CENTER_COUNT - SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT)
+
+/*
+ * The ADC trigger slice wraps (DMA request = trigger) every SMOL_SERVO_ADC_PERIOD_CLOCKS. The 4 trigger slots of a bridge PWM period are at k * SMOL_SERVO_ADC_PERIOD_CLOCKS - SMOL_SERVO_ADC_ADVANCE_COUNT (k = 0..3) after counter 0.
+ * The counter preset puts the first wrap at slot 1 (advance >= 0, the trigger of slot 0 is before the start) or at slot 0 (advance < 0, the trigger is after counter 0).
+ * ADC_FIRST_TRIGGER_SLOT: the slot of the first trigger. The first block then has ADC_FIFO_THRESHOLD - ADC_FIRST_TRIGGER_SLOT reads, so that the first FIFO IRQ is at the end of slot 3 in both cases.
+ */
+_Static_assert((SMOL_SERVO_ADC_ADVANCE_COUNT > -SMOL_SERVO_ADC_PERIOD_CLOCKS) && (SMOL_SERVO_ADC_ADVANCE_COUNT < SMOL_SERVO_ADC_PERIOD_CLOCKS), "the ADC trigger must be less than one ADC period from counter 0");
+#define ADC_FIRST_TRIGGER_SLOT ((SMOL_SERVO_ADC_ADVANCE_COUNT >= 0) ? 1 : 0)
+#define ADC_PWM_COUNTER_PRESET ((SMOL_SERVO_ADC_ADVANCE_COUNT >= 0) ? SMOL_SERVO_ADC_ADVANCE_COUNT : (SMOL_SERVO_ADC_PERIOD_CLOCKS + SMOL_SERVO_ADC_ADVANCE_COUNT))
 
 #define ADC_RINGBUF_NUM_BLOCKS (4)
 #define ADC_RINGBUF_WORDS (ADC_PATTERN_BLOCK_SIZE*ADC_RINGBUF_NUM_BLOCKS)
@@ -81,7 +90,7 @@ _Static_assert((1 << ADC_RINGBUS_BITS) == (4 * ADC_RINGBUF_WORDS));
 
 #define ADC_FIFO_THRESHOLD (4)
 // start with N-1 for the first block to align correctly with bridge PWM
-#define ADC_FIFO_STARTING_THRESHOLD (ADC_FIFO_THRESHOLD-1)
+#define ADC_FIFO_STARTING_THRESHOLD (ADC_FIFO_THRESHOLD - ADC_FIRST_TRIGGER_SLOT)
 
 #define ADC_CHANNEL_VBUS (3)
 #define ADC_CHANNEL_VDD (4)
@@ -116,7 +125,7 @@ static uint32_t _prev_irq_t_clocks = 0;
 
 /**
  * Diagnostic of the FIFO threshold IRQ timing, in system clocks: start (its timer read) and end (after the test delay), relative to the last bridge PWM wrap timestamp. Core 1 writes them, core 0 sets _irq_stat_reset.
- * The IRQ comes approx. 14 us after a wrap, thus the last wrap is the one of its own PWM period.
+ * With SMOL_SERVO_ADC_HOLD_DELAY_COUNT 0 the IRQ comes approx. 14 us after a wrap (the wrap of its own PWM period). With the hold delay of 390 counts it comes approx. 0.3 us after the next wrap, thus the times are then relative to that wrap.
  */
 typedef struct {
 	uint32_t min, max;
@@ -252,7 +261,7 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 		_adc_read_buf[2*block_complete_index + 3][0] = samples[1];
 		_adc_read_buf[2*block_complete_index + 4][0] = samples[3];
 
-		// TIME: we're executed roughly at the end of the conversion of the 4th sample. The conversion ends 2us (2 * SMOL_SERVO_ADC_CENTER_COUNT) after the trigger, and the trigger is SMOL_SERVO_ADC_ADVANCE_COUNT before the hold. So the hold of the 4th sample is ADC_IRQ_HOLD_OFFSET_CLOCKS before now.
+		// TIME: we're executed roughly at the end of the conversion of the 4th sample. The conversion ends 2us (2 * SMOL_SERVO_ADC_CENTER_COUNT) after the trigger, and the trigger is SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT before the hold. So the hold of the 4th sample is ADC_IRQ_HOLD_OFFSET_CLOCKS before now.
 		_adc_time_buf[block_complete_index][0] = t_clocks - 3 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
 		_adc_time_buf[block_complete_index][1] = t_clocks - 1 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
 		_adc_time_buf[2*block_complete_index + 3][0] = t_clocks - 2 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
@@ -383,7 +392,7 @@ int smol_adc_dma_init(void) {
     	_adc_cs_dma_channel, 
     	&config, 
     	&adc_hw->cs,
-    	_adc_cs_ringbuf[0] + 1, // start first block with N-1 reads for PWM alignment
+    	_adc_cs_ringbuf[0] + ADC_FIRST_TRIGGER_SLOT, // the first block starts at the slot of the first trigger, for PWM alignment
     	dma_encode_transfer_count_with_self_trigger(1),
     	true
     );
@@ -404,7 +413,7 @@ int smol_adc_pwm_init(void) {
 		pwm_config_set_clkdiv_mode(&config, PWM_DIV_FREE_RUNNING);
 		pwm_init(PWM_ADC_SLICE, &config, false);
 
-		pwm_set_counter(PWM_ADC_SLICE, SMOL_SERVO_ADC_ADVANCE_COUNT);
+		pwm_set_counter(PWM_ADC_SLICE, ADC_PWM_COUNTER_PRESET);
 	}
 
 #ifdef DEBUG_ADC_TIMING_WITH_GPIO
@@ -417,7 +426,7 @@ int smol_adc_pwm_init(void) {
 		pwm_config_set_clkdiv_mode(&config, PWM_DIV_FREE_RUNNING);
 		pwm_init(PWM_SERVO_LOOP_SLICE, &config, false);
 
-		pwm_set_counter(PWM_SERVO_LOOP_SLICE, SMOL_SERVO_ADC_ADVANCE_COUNT);
+		pwm_set_counter(PWM_SERVO_LOOP_SLICE, ADC_PWM_COUNTER_PRESET);
 
 	}
 	pwm_clear_irq(PWM_ADC_SLICE);

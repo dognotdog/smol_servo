@@ -59,13 +59,20 @@
 #define SMOL_SERVO_ADC_PERIOD_CLOCKS        (625)
 
 /*
- * ADC trigger advance, in clk_sys counts. The ADC trigger slice counter is preset by this value, so the trigger comes this many counts before counter 0 and TOP of the bridge PWM.
- * - SMOL_SERVO_ADC_CENTER_COUNT: half of the 2 us (300 counts) conversion. With this advance, the conversion is centered on counter 0 and TOP.
- * - SMOL_SERVO_ADC_HOLD_ADJUST_COUNT: the ADC is a point sampler. Its hold is about 0.35-0.45 us after the trigger, not at the center of the conversion (measured with id_rec and the scope, see notes/amplifier-recovery.md). This adjustment moves the hold from 0.6 us before to counter 0 and TOP.
+ * ADC trigger timing, in clk_sys counts relative to counter 0 and TOP of the bridge PWM.
+ * - SMOL_SERVO_ADC_CENTER_COUNT: half of the 2 us (300 counts) conversion.
+ * - SMOL_SERVO_ADC_HOLD_ADJUST_COUNT: the ADC is a point sampler. Its hold is about 0.35-0.45 us after the trigger, not at the center of the conversion (measured with id_rec and the scope, see notes/amplifier-recovery.md).
+ * - SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT: the time from the trigger to the hold (60 counts). With only this advance, the hold is at counter 0 and TOP (measured: 0.05 us before).
+ * - SMOL_SERVO_ADC_HOLD_DELAY_COUNT: the hold is this many counts after counter 0 and TOP (390 counts = 2.6 us, the hold is then at approx. +2.55 us).
+ *   Counter 0 and TOP are the centers of the high and low times. After a switching edge, the amplifier output needs approx. 5 us to settle (blackout windows: 5.4 us after a rise command, 4.9 us after a fall command, notes/simulator-design.md 4.3.12).
+ *   A hold late in each state is valid for more duties: with 2.45-2.70 us, both samples are valid for approx. cc 430-870, and one sample is valid for all cc 25-1225. With 0, no sample is valid for cc 508-817.
+ * - SMOL_SERVO_ADC_ADVANCE_COUNT: the trigger comes this many counts before counter 0 and TOP. A negative value: the trigger is after counter 0 and TOP.
  */
 #define SMOL_SERVO_ADC_CENTER_COUNT         (150)
 #define SMOL_SERVO_ADC_HOLD_ADJUST_COUNT    (90)
-#define SMOL_SERVO_ADC_ADVANCE_COUNT        (SMOL_SERVO_ADC_CENTER_COUNT - SMOL_SERVO_ADC_HOLD_ADJUST_COUNT)
+#define SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT (SMOL_SERVO_ADC_CENTER_COUNT - SMOL_SERVO_ADC_HOLD_ADJUST_COUNT)
+#define SMOL_SERVO_ADC_HOLD_DELAY_COUNT     (390)
+#define SMOL_SERVO_ADC_ADVANCE_COUNT        (SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT - SMOL_SERVO_ADC_HOLD_DELAY_COUNT)
 
 #define SMOL_SERVO_MAG_PWM_PER_LOOP         (4)
 #define SMOL_SERVO_MAG_FREQ_HZ              (80000)
@@ -128,7 +135,11 @@
 #define SMOL_PWM_IRQ_PRIORITY  (0x20)
 #define SMOL_LOOP_IRQ_PRIORITY (0x80)
 
+// DEBUG_PWMA_COPY_GPIO: GPIO 8 is channel A of the PWMA slice (4). Set, it outputs a copy of the PWMA command (exact PWM timing reference for the scope). It replaces DEBUG_LOOP_IRQ_WITH_GPIO.
+// #define DEBUG_PWMA_COPY_GPIO 8
+#ifndef DEBUG_PWMA_COPY_GPIO
 #define DEBUG_LOOP_IRQ_WITH_GPIO 8
+#endif
 #define DEBUG_ADC_TIMING_WITH_GPIO 9
 #define DEBUG_PWM_IRQ_WITH_GPIO 13
 // #define DEBUG_PWM_ADC_IRQ

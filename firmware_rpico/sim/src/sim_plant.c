@@ -1563,6 +1563,7 @@ double sim_plant_adc_sigma_a(void) {
 static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double* e_a, double* sigma_a) {
 	// the table cc: a rise (H change at the counter cc, counting down) is cc - hold_early before the hold of sample 0;
 	// a fall (counting up) is 1250 - cc - hold_early before the hold of sample 1. t_edge is the H change + the edge delay.
+	// The table (data/amp_resp.csv) was measured with the hold at counter 0 / TOP - hold_early (SMOL_SERVO_ADC_HOLD_DELAY_COUNT 0). The time from the edge gives the table cc for any hold time; a time beyond the table end uses the last row.
 	double cc = (t - t_edge) + _ns_to_clk(sim_cfg.hold_early_ns) + _edge_delay0_clk();
 	if (edge == EDGE_RISE)
 		_amp_table(cc, 2 * p, e_a, sigma_a);
