@@ -469,6 +469,11 @@ smol_loop_state_t smol_servo_loop_state_from_name(const char* name) {
 }
 
 // in RAM: core 1 code can call it, too
+bool smol_servo_loop_bridge_switches(void) {
+	smol_loop_state_t s = smol_servo_loop_state();
+	return (s == SMOL_LOOP_MOTOR_ID) || (s == SMOL_LOOP_CONTROL) || (s == SMOL_LOOP_PWM_TEST);
+}
+
 smol_loop_state_t __not_in_flash_func(smol_servo_loop_state)(void) {
 	return _state;
 }

@@ -77,6 +77,11 @@ const char* smol_servo_loop_state_name(smol_loop_state_t state);
 // returns SMOL_LOOP_NUM_STATES for an unknown name
 smol_loop_state_t smol_servo_loop_state_from_name(const char* name);
 smol_loop_state_t smol_servo_loop_state(void);
+/**
+ * true in the states where the bridge switches (MOTOR_ID, CONTROL, PWM_TEST).
+ * Flash writes are not allowed then: a flash erase or program on core 0 delays the peripheral accesses of core 1 by up to approx. 3 µs (notes/servo-loop-design.md 3.4).
+ */
+bool smol_servo_loop_bridge_switches(void);
 // checks the preconditions, then requests the state from core 1. Returns 0 on success.
 int smol_servo_loop_request_state(smol_loop_state_t state);
 void smol_servo_loop_print_state(void);

@@ -49,8 +49,7 @@ static struct {
 } _show;
 
 static bool _bridge_runs(void) {
-	smol_loop_state_t s = smol_servo_loop_state();
-	return (s == SMOL_LOOP_MOTOR_ID) || (s == SMOL_LOOP_CONTROL) || (s == SMOL_LOOP_PWM_TEST);
+	return smol_servo_loop_bridge_switches();
 }
 
 static int16_t _to_i16_ma(float a) {

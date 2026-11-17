@@ -12,6 +12,7 @@
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_fs.h"
+#include "smol_servo_loop.h"
 #include "pico_debug.h"
 
 #include "lwjson/lwjson.h"
@@ -310,6 +311,10 @@ int smol_config_save(void) {
 	}
 	if (!smol_core1_is_ram_only()) {
 		err_println("config: core 1 init is not complete, flash write not allowed");
+		return -1;
+	}
+	if (smol_servo_loop_bridge_switches()) {
+		err_println("config: flash write not allowed while the bridge switches (state off first)");
 		return -1;
 	}
 

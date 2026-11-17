@@ -10,6 +10,8 @@
 #include "smol_config.h"
 
 #include "lfs.h"
+#include "smol_fs.h"
+#include "hardware/sync.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -32,6 +34,21 @@ bool smol_fs_is_mounted(void) {
 
 lfs_t* smol_lfs(void) {
 	return &lfs;
+}
+
+volatile uint32_t smol_fs_flash_op = SMOL_FS_OP_NONE;
+volatile uint32_t smol_fs_flash_seq = 0;
+
+static void _op_begin(smol_fs_op_t op) {
+	smol_fs_flash_op = op;
+	smol_fs_flash_seq += 1;
+	__dmb();
+}
+
+static void _op_end(void) {
+	__dmb();
+	smol_fs_flash_op = SMOL_FS_OP_NONE;
+	smol_fs_flash_seq += 1;
 }
 
 static int _flash_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, void *buffer, lfs_size_t size) {
@@ -63,7 +80,9 @@ static int _flash_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t 
 		.size = size,
 	};
 
+	_op_begin(SMOL_FS_OP_PROGRAM);
 	int result = flash_safe_execute(_safe_prog, &param, FS_TIMEOUT_MS);
+	_op_end();
 	if (result != PICO_OK) {
 		err_println("FLASH write failed with error %i", result);
 		return LFS_ERR_IO;
@@ -91,7 +110,9 @@ static int _flash_erase(const struct lfs_config *c, lfs_block_t block) {
 	uintptr_t storage_begin = (uintptr_t)&__flash_storage_begin;
 	uintptr_t flash_offs = (storage_begin - flash_begin) + block * c->block_size;
 
+	_op_begin(SMOL_FS_OP_ERASE);
 	int result = flash_safe_execute(_safe_erase, &flash_offs, FS_TIMEOUT_MS);
+	_op_end();
 	if (result != PICO_OK) {
 		err_println("FLASH erase failed with error %i.", result);	
 		return LFS_ERR_IO;
@@ -101,7 +122,7 @@ static int _flash_erase(const struct lfs_config *c, lfs_block_t block) {
 
 	for (size_t i = 0; i < c->block_size; ++i) {
 		if (erased_block[i] != 0xFF) {
-			err_println("FLASH erase verification failed.");	
+			err_println("FLASH erase verification failed.");
 			return LFS_ERR_CORRUPT;
 		}
 	}

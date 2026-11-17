@@ -56,6 +56,7 @@
 #include "smol_servo_parameters.h"
 #include "smol_fast.h"
 #include "pico_debug.h"
+#include "smol_fs.h"
 
 #include "hardware/platform_defs.h"
 #include "hardware/dma.h"
@@ -137,6 +138,18 @@ static _irq_stat_t _irq_start, _irq_end;
 // test delay at the end of the IRQ handler, system clocks (smol_adc_set_irq_tail_delay)
 static volatile uint32_t _irq_tail_delay_clocks = 0;
 
+/**
+ * ADC IRQ periods outside the limits while core 0 runs a flash erase or program (smol_fs.h). A flash program delays a peripheral access of core 1 by up to approx. 3 µs (measured 2026-11-17: 8 of 40 config writes, max period 2946 clocks, all during a program). Thus the period check does not assert then, and counts the event. Core 1 writes, core 0 prints (smol_adc_print_irq_timing).
+ */
+static volatile uint32_t _flash_late_n;
+static volatile uint32_t _flash_late_max_dt;
+static volatile uint32_t _flash_late_op_n[SMOL_FS_OP_COUNT];
+// IRQs with fewer samples than the threshold (repeated IRQ), and with more samples (late IRQ), both during a flash operation
+static volatile uint32_t _flash_repeat_n;
+static volatile uint32_t _flash_extra_n;
+static uint32_t _prev_flash_seq = 0;
+static bool _prev_flash = false;
+
 static void __not_in_flash_func(_irq_stat_add)(_irq_stat_t* s, uint32_t v) {
 	if (v < s->min)
 		s->min = v;
@@ -171,6 +184,10 @@ void smol_adc_print_irq_timing(void) {
 	info_println("ADC IRQ: tail delay %" PRIu32 " clocks, after the wrap: start min %.3f mean %.3f max %.3f us, end min %.3f mean %.3f max %.3f us (%" PRIu32 " IRQs)", _irq_tail_delay_clocks,
 		k * (float)_irq_start.min, k * (float)((double)_irq_start.sum / (double)n), k * (float)_irq_start.max,
 		k * (float)_irq_end.min, k * (float)((double)_irq_end.sum / (double)n), k * (float)_irq_end.max, n);
+	info_println("ADC IRQ: period outside %d..%d clocks during a flash erase or program: %" PRIu32 " times, max %" PRIu32 " clocks; flash operation at the IRQ: none %" PRIu32 ", erase %" PRIu32 ", program %" PRIu32 "; IRQs with fewer / more than %u samples: %" PRIu32 " / %" PRIu32,
+		_adc_irq_period_clocks_min, _adc_irq_period_clocks_max, _flash_late_n, _flash_late_max_dt,
+		_flash_late_op_n[SMOL_FS_OP_NONE], _flash_late_op_n[SMOL_FS_OP_ERASE], _flash_late_op_n[SMOL_FS_OP_PROGRAM],
+		(unsigned)ADC_FIFO_THRESHOLD, _flash_repeat_n, _flash_extra_n);
 }
 
 void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
@@ -221,9 +238,13 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 	}
 	else
 	{
-		assert_fast(dt > _adc_irq_period_clocks_min);
-		assert_fast(dt < _adc_irq_period_clocks_max);
-		// gather ADC read results from FIFO
+		// a flash erase or program in this IRQ period or in the one before (a late IRQ makes the next period short)
+		uint32_t fseq = smol_fs_flash_seq;
+		uint32_t fop = smol_fs_flash_op;
+		bool flash = (fseq != _prev_flash_seq) || (0 != (fseq & 1u));
+		bool flash_near = flash || _prev_flash;
+		_prev_flash_seq = fseq;
+		_prev_flash = flash;
 
 		// sanity check that we have exactly 4 samples waiting and no under/overflows
 		uint32_t fcs = adc_hw->fcs;
@@ -232,14 +253,30 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 		assert_fast(0 == (fcs & ADC_FCS_UNDER_BITS));
 		assert_fast(0 == (cs & ADC_CS_ERR_STICKY_BITS));
 		uint32_t fifo_level = (fcs & ADC_FCS_LEVEL_BITS) >> ADC_FCS_LEVEL_LSB;
-		// assert_fast(fifo_level >= ADC_FIFO_THRESHOLD - 3);
-		// assert_fast(fifo_level >= ADC_FIFO_THRESHOLD - 2);
-		// assert_fast(fifo_level >= ADC_FIFO_THRESHOLD - 1);
+		if (flash_near && (fifo_level < ADC_FIFO_THRESHOLD)) {
+			/**
+			 * Repeated IRQ: a flash operation made the IRQ before so late that the first sample of the next block came during its FIFO read. The level was then above the threshold, and the IRQ became pending again.
+			 * The FIFO holds the first samples of the next block. Do nothing: the IRQ comes again when the block is complete, and the block alignment stays correct.
+			 */
+			_flash_repeat_n += 1;
+#ifdef DEBUG_ADC_FIFO_THRES_WITH_GPIO
+			gpio_out_put_fast(DEBUG_ADC_FIFO_THRES_WITH_GPIO, 0);
+#endif
+			return;
+		}
+		if ((dt <= (uint32_t)_adc_irq_period_clocks_min) || (dt >= (uint32_t)_adc_irq_period_clocks_max)) {
+			assert_fast(flash_near);
+			_flash_late_n += 1;
+			if (dt > _flash_late_max_dt)
+				_flash_late_max_dt = dt;
+			if (fop < SMOL_FS_OP_COUNT)
+				_flash_late_op_n[fop] += 1;
+		}
 		assert_fast(fifo_level >= ADC_FIFO_THRESHOLD);
-		// assert_fast(fifo_level <= ADC_FIFO_THRESHOLD + 2);
-		// assert_fast(fifo_level <= ADC_FIFO_THRESHOLD + 1);
-		assert_fast(fifo_level == ADC_FIFO_THRESHOLD);
-		// assert_fast(0);
+		// a late IRQ can find the first sample of the next block in the FIFO: read only this block
+		assert_fast(flash_near || (fifo_level == ADC_FIFO_THRESHOLD));
+		if (fifo_level > ADC_FIFO_THRESHOLD)
+			_flash_extra_n += 1;
 
 		// read FIFO into local buffer first...
 		_Static_assert(ADC_PATTERN_BLOCK_SIZE == ADC_FIFO_THRESHOLD);
