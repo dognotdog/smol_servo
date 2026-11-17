@@ -214,6 +214,492 @@ Without the motor:
 
 Result: the motor gives only the voltage of the floating node (the winding L with the node capacitance: slow swing, overshoot above VBUS). The SOB response is the response of the B amplifier to that common-mode voltage. The gate of 4.3.6 is thus probably a function of the common-mode history (the overshoot above VBUS), not of the time. A sim model of this kind needs the floating node voltage (4.3.6) as the input of the amplifier response, not the driven edge times.
 
+#### 4.3.8 Model study: amplifier error from the common-mode voltage (2026-11-16)
+
+In all `id_cal` captures of 4.3.4 and 4.3.7, the active terminals have the same duty, thus the true current is approximately 0. Thus each capture gives a clean pair: the common-mode voltage x(t) = terminal / VBUS, and the amplifier error e(t). Data: 10 driven and 5 floating cases for A (SOA), 10 driven, 5 floating and 5 floating-without-motor cases for B (SOB). Driven x: the ideal square wave from the edge time. Floating x: the measured terminal (smoothed). Grid 20 ns, 0.12 µs after each driven edge not used (30 MHz ringing). Scripts: scratchpad `cm/` of the session (data.py, model.py, cv.py, joint.py, node.py), not in the repository.
+
+Model (linear in the parameters, least squares with a roughness penalty):
+
+```
+e(t) = c + d(x(t)) + Σ_k (h_k * f_k)(t)
+```
+
+- d(x): static, piecewise linear in x (knots 0, 0.3, 0.6, 0.8, 0.9, 0.95, 0.98, 1). It is not linear: floating B at x ≈ 0.66 (no motor) gives −0.3 A, x ≈ 1 gives +2.8 A.
+- f_k: the increments of x. Fast (more than 4 VBUS per µs, driven edges) and slow (a floating node), each for rise and fall. Kernels: fast −0.4 to 20 µs, slow 0 to 8 µs.
+- Crossing events of the threshold θ (x leaves or enters the top region), with a kernel each (0 to 6 µs). The leave event also has a kernel times z, the state at the crossing: z = 1st-order lowpass (τ) of max(x − θ, 0) / (1 − θ).
+
+Leave-one-cc-out cross-validation against the scope (rms, A):
+
+| Variant | A driven | A floating | B driven | B floating |
+|---|---|---|---|---|
+| One rise and one fall kernel (the current model, continuous) | — | — | — | 1.3 (in sample) |
+| Fast / slow kernels | 0.8 | 2.0 | 0.7 | 1.8 |
+| + level bins of the slow increments | 0.8 | 2.2 | 0.8 | 1.6 |
+| Fast / slow + crossing (θ 0.95 A, 0.97 B, τ 5 µs) | 0.54 | 0.91 | 0.34 | 1.00 |
+| Same, joint fit with the driven ADC table (amp_cal16, every 8 cc) | 0.54 | 0.91 | 0.34 | 1.00 |
+
+- Joint fit, ADC hold residual at cc 150..1050: A 2 / 14 mA, B 1 / 3 mA (sample 0 / 1). The current edge kernels (4.3.2): A 3.6 / 28 mA, B 1.6 / 3.6 mA. Without the ADC rows, the scope-only fit has 0.2–0.6 A at the holds. Thus the ADC table is necessary, and it does not make the scope fit worse.
+- The crossing explains the gate of 4.3.6 without a time constant: the dip of a floating fall comes approx. 1.45 µs after the node leaves the top region (driven: 1.35 µs after the edge). Its size comes from z (how far and how long x was above θ). At cc 300 and 625 the floating node does not enter the region, thus there is no dip.
+
+Open item (first result): the model needs the floating node voltage near the top. The linear node filter (4.3.6) and a node with nonlinear Coss (C(v) of 2 FETs, fit: no improvement, A m → 0) both go to approx. VBUS at cc ≥ 625. The scope range (±20 V, 0.16 V per LSB) is not good enough for these levels.
+
+Second capture, with resolution enhancement (B floating against B driven at the same cc, motor connected, 2026-11-16). A moving average of 64 samples (3 bits, 0.26 µs) gives the plateau. The noise (approx. 0.08 V) dithers the 8-bit steps. The driven B high level also changes with cc (15.30 V at cc 300, 15.00 V at cc 1100, probe or scope settling). Thus the table compares each floating level with the driven level at the same cc.
+
+| cc | th (µs) | floating − driven, end of high (V) | peak − driven (V) | SOB dip (A) | dip time after the fall (µs) |
+|---|---|---|---|---|---|
+| 300 | 4.00 | −1.70 | −1.60 | −0.7 | 2.95 |
+| 625 | 8.33 | −0.39 | −0.34 | −1.4 | 2.37 |
+| 650 | 8.67 | −0.34 | −0.31 | −2.0 | 2.10 |
+| 700 | 9.33 | −0.23 | −0.18 | −3.4 | 2.02 |
+| 750 | 10.00 | −0.17 | −0.16 | −4.7 | 1.89 |
+| 800 | 10.67 | −0.16 | −0.13 | −6.0 | 1.88 |
+| 850 | 11.33 | −0.15 | −0.02 | −7.4 | 1.87 |
+| 900 | 12.00 | −0.07 | +0.16 | −9.0 | 1.83 |
+| 1100 | 14.67 | +0.02 | +0.60 | −14.2 | 1.83 |
+
+- The dip is linear in the high time: dip = −2.04 A/µs × (th − 7.68 µs), residual ≤ 0.19 A at cc 625..1100. There is no step at a threshold level.
+- The level does not explain the dip. From cc 750 to cc 850 the gap to the driven level changes by only 0.02 V, but the dip increases from −4.7 A to −7.4 A.
+- The gap decreases approx. exponentially with th (τ ≈ 2.4 µs) and goes to 0 at cc ≈ 1000. The peak above the driven level (overshoot) starts at cc ≈ 850.
+- Result: a state from the time (th − t0, t0 ≈ 7.7 µs) is a better predictor than a state from the level (z, θ). The gate of 4.3.6 is already of this type (A: t0 8.5 µs). The 4.3.6 estimate for B (t0 8.5 µs, ts ≈ 13 µs) is almost linear in this range. The measured start (7.7 µs) is 0.8 µs earlier than that t0. Thus the sim does not need the exact plateau level for the dip, and the blocker is removed for the dip size. The crossing model of this section is not changed. A time state in place of z is not fit yet.
+
+Fit of a time state (B, 2026-11-16). The data set now has 10 cc values (the new captures at cc 650–850 added, driven and floating). The new feature is a leave-event kernel times s = max(dwell − t0, 0). dwell is the time since x last rose above 0.5. The feature is only for slow (floating) leave events, because with driven falls it makes the driven fit worse (0.30 → 0.48 A). The test has two inputs for floating x: the measured TB, and the sim node model of 4.3.6 (183 kHz, ζ 0.61, clamp 0.4 V) driven by the ideal duty. The second input is the case of the sim.
+
+Leave-one-cc-out cross-validation, B floating (rms, A):
+
+| Input x | State | all 10 cc | cc 100 | cc 300 | cc 625–1100 | cc 1100 | B driven |
+|---|---|---|---|---|---|---|---|
+| measured | z | 0.67 | 0.67 | 0.88 | 0.64 | 1.40 | 0.30 |
+| measured | z + time (t0 6, 7.7 µs) | 0.63 | 0.65 | 0.86 | 0.59 | 1.30 | 0.30 |
+| sim node | z | 1.03 | 1.83 | 0.93 | 0.89 | 1.74 | 0.41 |
+| sim node | z + time (t0 6, 7.7 µs) | 0.98 | 2.54 | 1.34 | 0.42 | 0.59 | 0.49 |
+| sim node | time only (all leave events) | 1.06 | 2.60 | 1.34 | 0.59 | 0.89 | 0.63 |
+
+- With the measured node, the time state adds little. z already has the dwell information.
+- With the sim node, the time state halves the error at cc 625–1100 (0.89 → 0.42 A). Thus at the top, the time state removes the need for the exact plateau level.
+- At cc 100 and 300 the sim node is worse, and the time state does not help (s = 0 for th < t0). The cause is the node model at low duty: the node peak is 10.5 V in the sim and 12.5 V measured at cc 100, and 15.6 V in the sim and 13.7 V measured at cc 300. At cc 300 the sim node crosses θ, but the measured node does not. Thus the next blocker for the sim is the node model at low duty, not the plateau.
+- Scripts: scratchpad `cm/` (model.py option cross.t0 / cross.slow, data.py env NODE=1 and the extra cc values, cv.py), not in the repository.
+
+Node model candidates (B floating, 10 cc, 2026-11-16). The input of each node model is the ideal A/C duty. The measured high time of a driven terminal agrees with the ideal value within 40 ns, thus the input is correct.
+
+- Bias leg (a resistance to the 10 V level of the no-motor capture): ruled out. The mean node voltage is equal to duty × VBUS within 0.17 V at all cc, and the free linear kernel below includes a constant.
+- Any linear model (this includes the lossy winding L1 + (L2 ‖ Rp) and a ladder): ruled out. A free linear kernel (0..20 µs + constant, least squares) has the same errors as the 2nd-order model: cc 100 peak −2.1 V, cc 300 peak +1.0 V. On cc 625–850 only (no diode clamping), the error also increases with the duty (0.23 → 0.60 V rms). Thus the node is also nonlinear in the middle range.
+- The traces show "swing, then hold": at cc 300 the rise is almost a straight line (approx. 10 V/µs), then it stops suddenly at 13.4 V and stays flat. After a fall, the node holds at 0.6 V (cc 625) to 1.1 V (cc 900). The rise from rest is faster at cc 100 and 300 than at cc 625 from almost the same start voltage. The diodes clamp only at the ends (−0.64 V for approx. 6 µs at cc 100, 15.6 V at cc 900 and 1100).
+
+| Node model | Node fit cost (weighted mean square, V²) | CM CV, B floating (A) | cc 100 | cc 300 | cc 625–1100 | B driven |
+|---|---|---|---|---|---|---|
+| Linear 2nd order (4.3.6) | 0.79 | 0.98 | 2.54 | 1.34 | 0.42 | 0.49 |
+| Nonlinear Coss (scratchpad `cm/nodenl.py`) | 0.63 | 0.52 | 0.88 | 0.93 | 0.36 | 0.46 |
+| Linear + play element (hysteresis, `cm/nodeplay.py`) | 0.51 | 0.53 | 0.83 | 1.09 | 0.35 | 0.45 |
+| (measured node, for comparison) | — | 0.63 | 0.65 | 0.86 | 0.59 | 0.30 |
+
+CM model: z + time state (t0 6, 7.7 µs, slow leave events only), leave-one-cc-out.
+
+- Coss model: C(v) = kc + (1 − kc) · (c(VBUS − v) + c(v)) / (2 c(VBUS/2)), c(vds) = (1 + vds / vj)^−m. Series R, L from the duty input, diode clamps at −vd_lo and VBUS + vd_hi. The fit has a flat minimum (4 start values give different parameters at cost 0.631–0.633). A physical set: f0 218.8 kHz (at VBUS/2), ζ 0.728, vj 0.553 V, m 0.771, vd_lo 0.69 V, vd_hi 0.05 V, kc 0.446. C(v) / C(VBUS/2) = 2.8 at 0 V and at VBUS, 1.6 at 1 V from a rail.
+- Play model: the linear 2nd-order node, then a play element (width w, relaxation τ_r), then the diode clamps. Fit: f0 191 kHz, ζ 0.624, w 1.14 V, τ_r 4.99 µs, vd_lo 0.08 V, vd_hi 0.05 V (at the bound). The clamp drops are not the body diode drop (approx. 0.7 V). The element is phenomenological (the cause can be hysteresis of the motor core at small currents).
+- Node rms per cc (V):
+
+| cc | 100 | 300 | 625 | 650 | 700 | 750 | 800 | 850 | 900 | 1100 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Linear | 0.70 | 0.85 | 0.68 | 0.66 | 0.67 | 0.69 | 0.78 | 0.81 | 0.87 | 0.68 |
+| Coss | 1.03 | 0.69 | 0.50 | 0.50 | 0.52 | 0.56 | 0.65 | 0.69 | 0.76 | 0.95 |
+| Play | 0.87 | 0.72 | 0.39 | 0.39 | 0.42 | 0.49 | 0.60 | 0.66 | 0.75 | 0.81 |
+
+- Result: the play model fits the node better than the Coss model at 9 of 10 cc (the Coss model is better only at cc 300, by 0.03 V). At cc 100 and 1100, both are worse than the linear node. On the CM error, the two models give the same result (0.53 and 0.52 A). Coss is better at cc 300 (0.93 against 1.09 A), play is better at cc 100 and 1100. Both halve the CM error against the linear node.
+- Recommendation for the sim (replaced below by the off-FET conduction model): the play model. It has the better node fit, the same CM result, fewer parameters (6 against 7), and a smaller change of `_node_out` (one state and a comparison, no C(v) in each substep). The Coss model is physical, but its fit has a flat minimum, and the cost-best set (m 1.77) is not a physical set. The peaks at cc 100 (Coss −2.4 V, play −2.3 V) and cc 300 (+1.3 V, +1.1 V) are still not correct with any of the candidates.
+
+Residual of the CM model with the sim nodes (2026-11-16). With the sim nodes, 83–93 % of the squared CM error is in the fall (with the measured node: fall 35 %, rise 26 %, high 35 %). The cause is the hard threshold θ = 0.97 VB (14.7 V) of the crossing events and of z. Near the top, the node is between 13.4 and 15.2 V, thus a node error of 0.3–1.5 V moves a crossing by µs or adds a crossing. At cc 625, the sim nodes cross θ at 9.4–10.1 µs and the measured node at 14.4 µs (bump of +0.3…0.5 A approx. 3 µs after the crossing). At cc 300, the measured node stays at 13.4 V (no crossing), and all sim nodes get to 15 V (leave-event dip, −3…−6 A error in the fall). Errors also with the measured node: a dip of approx. −1 A at the end of the rise (cc 625, 900), the slow rise of the error at cc 300 (x below θ), and −1.4…−2.7 A in the fall at cc 300 and 625.
+
+Test of a soft threshold (option cross.soft = w: softplus ramp for z, and the increments of a sigmoid ((x − θ) / w) in place of the crossing impulses). CM CV, B floating (A):
+
+| Node input | Hard | w 0.01 | w 0.02 | w 0.04 | θ 0.95, w 0.02 | θ 0.93, w 0.03 | θ 0.90, w 0.04 |
+|---|---|---|---|---|---|---|---|
+| Measured | 0.63 | 0.50 | 0.54 | 0.55 | 0.52 | 0.59 | 0.86 |
+| Linear | 0.99 | 0.87 | 0.90 | 0.91 | 0.94 | 1.11 | 1.72 |
+| Coss | 0.52 | 0.63 | 0.83 | 0.89 | 0.86 | 0.97 | 1.37 |
+| Play | 0.53 | 0.90 | 1.35 | 1.43 | 1.12 | 1.15 | 1.41 |
+
+- With the measured node, w 0.01 decreases the error (0.63 → 0.50 A, cc 1100: 1.30 → 0.72 A).
+- With the sim nodes, w 0.01 decreases the error at cc 625–1100 (play cc 900: 0.41 → 0.25 A, cc 1100: 0.41 → 0.27 A), but cc 100 becomes much worse (play 0.83 → 2.59 A, Coss 0.88 → 1.54 A). At cc 100 the node stays below 10.2 V, thus the soft terms are zero there. The error (up to 12 A in the fall) comes from the other kernels. A possible cause (not checked): in the fit without cc 100, each floating fall of the sim nodes starts at the top (also cc 300), thus the fit possibly cannot separate the slow-fall kernel from the leave-top terms. With w ≥ 0.02, cc 625–1100 also become worse (up to 1.7 A).
+- The driven B error decreases with each soft variant (sim nodes 0.45–0.49 → 0.33–0.42 A).
+- Result: the soft threshold does not replace the hard threshold for the sim nodes. The hard threshold stays.
+
+Node voltage only: off-FET conduction model (B floating, 10 cc, 2026-11-16). The amplifier is not part of this study.
+
+Swing features of the scope node (40 ns steps):
+
+- Each swing has an almost constant slope in the middle (constant current into the node C). Then it stops in 0.2–0.5 µs and holds flat, with a slow creep and no ringing.
+- The swing slope depends on the duty. Rise: 11.2 V/µs (cc 100) to 7.25 V/µs (cc 1100). Fall: 7.3 to 11.5 V/µs. The sum of the rise and fall slopes is 18.4–18.7 V/µs at all cc. All earlier node models have a constant slope (8.6–9.8 V/µs).
+- The stop level also depends on the duty. Rise: 13.4 V (cc 300), 14.3 V (cc 625), 15.3 V (cc 900), 15.6 V (cc 1100). Fall: −0.6 V (cc 100) to 1.75 V (cc 1100). All earlier node models have a constant stop level.
+- Flux view (ψ = ∫ (u − v) dt over whole periods): in a hold below VBUS (cc 300: 13.4 V for 2 µs), the windings have 1.75 V, thus ψ increases and the winding current increases. The node does not move, thus this current flows in another path at the node.
+- Thus the node needs (a) a winding current with a memory longer than one swing (the duty dependence), and (b) a current path at the node that takes the winding current in the holds.
+
+Model (scratchpad `cm/nodemil2.c`, `cm/nodemil2.py`): winding L with loss a, node C, body diode clamps, and the 2 off FETs of the B half bridge conduct. Each gate has an AC part (Miller coupling to the node) and a DC part:
+
+- y' = ω0² (u − v) − a y (y = i_L / C), v' = y − B gl² + kh B gh² (each term only for a gate value > 0).
+- gl' = v' − (gl − κ (v − VrL)) / τ (low side), gh' = −v' − (gh − κ (VrH − v)) / τ (high side).
+- Fit (Nelder-Mead, 4 starts, all at the same minimum): f0 189 kHz, a 0.087 /µs (τ_L 11.5 µs), κ 0.49, B 0.35 V/µs per V², kh 1.24, τ 18.8 µs, VrL 9.47 V, VrH 4.06 V, diode drops 0.25 V (low) and 0.13 V (high). The values of b and k in the files are scaled versions of B (b · kac² = B). The steady state was checked with 300 periods before the window (same cost).
+
+| Node model | Node fit cost (V²) | cc 100 | cc 300 | cc 625 | cc 700 | cc 800 | cc 900 | cc 1100 |
+|---|---|---|---|---|---|---|---|---|
+| Play (before) | 0.51 | 0.87 | 0.72 | 0.39 | 0.42 | 0.60 | 0.75 | 0.81 |
+| Off-FET conduction | 0.131 | 0.44 | 0.33 | 0.28 | 0.25 | 0.30 | 0.35 | 0.45 |
+
+(rms in V per cc. The other cc values: 650 0.28, 750 0.25, 850 0.32.)
+
+- The model gives the duty dependence: rise stop level 13.1 V (cc 300) to 15.3 V (cc 1100), the rise slope decreases and the fall slope increases with the duty.
+- Errors: the swing slopes are approx. 2–2.5 V/µs too high at all cc. The cc 100 peak is 1.1 V too low. The fall stop level at cc 1100 is 0.8 V too high (2.5 V against 1.75 V).
+- Interpretation (not checked on the board): with the half bridge off, the driver does not hold the gates hard, thus the node swing couples into the gates (Miller), and a leakage from the drain sets the DC part. The fit cannot give the gate voltages in V, because only the product B = b · kac² is known (the gate scale kac is free). The DC terms start the conduction of the low side above VrL = 9.47 V and of the high side below VrH = 4.06 V, thus VBUS − VrH = 11.1 V and VrL = 9.5 V are of a similar size. The current in the FETs is a real current in the B shunt (mA, below the noise of the shunt). Without the motor, the node stays at approx. 10 V. This is near VrL, but the model was not fit to the no-motor data.
+- CM model (SOB) with this node as input: see the comparison below.
+
+Comparison of the node models (2026-11-16). All models in C (scratchpad `cm/nodecp.c`, `cm/nodecv.py`, `cm/atest.py`), 30 periods before the window, each model refit (Nelder-Mead from the earlier fit).
+
+| Node model | Parameters | Node rms, B, in fit (V) | Node rms, B, leave-one-cc-out (V) | Node rms, floating A, no refit (V) | CM CV, B floating, hard / soft (A) |
+|---|---|---|---|---|---|
+| Linear 2nd order (refit: 178 kHz, ζ 0.62) | 4 | 0.69 | 0.69 | 0.87 | 0.99 / 0.86 (old parameters) |
+| Nonlinear Coss | 7 | 0.71 | 0.73 | 0.97 | 0.52 / 0.63 |
+| Linear + play | 6 | 0.63 | 0.65 | 0.87 | 0.53 / 0.90 |
+| Off-FET conduction | 10 (+1 scale) | 0.33 | 0.35 | 0.61 | 0.56 / 0.54 |
+| (measured node) | — | — | — | — | 0.63 / 0.50 |
+
+- Floating A test: the 5 captures of 4.3.4 (set a), input the ideal B square wave. A has one winding to the driven terminals (L instead of L / 2), thus f0 / √2 and all other parameters from the B fit. TA scaled by 15.15 / 15.45 (probe). Per cc (100, 300, 625, 900, 1100), off-FET: 0.63, 0.58, 0.57, 0.66, 0.62 V. The other models: 0.63–1.17 V. The off-FET model is the best at each cc.
+- The off-FET model is the best node model on B at each cc, also in the leave-one-cc-out test (0.25–0.51 V). The CV increases the rms only by 0.02 V, thus the extra parameters do not overfit.
+- With the off-FET node as input, the CM model gives approximately the result of the measured node (hard 0.56 against 0.63 A, soft 0.54 against 0.50 A). The soft threshold does not fail at cc 100 with this node (0.78 A), as with the measured node. Coss and play give a lower CM error with the hard threshold (0.52, 0.53 A), but with a node that is less correct. Thus the CM model, not the node, limits the SOB error now.
+- Recommendation for the sim node (`_node_out`): the off-FET conduction model (see the extensions below).
+
+Extensions of the off-FET model for the swing shape (2026-11-16). With the off-FET model, the swings are S-shaped (as an LC): at cc 300 and 625 the rise is up to 1.2 V early in the middle and rounded at the stop (−0.6 V), and the fall is up to 1.2 V late in the middle. The scope swings have a constant slope and a sharp stop. Scripts: scratchpad `cm/nodemil3.c` … `nodemil6.c`, `fit3.py` … `fit6.py`, `need.py`.
+
+| Variant | Node fit cost (V²) | Node rms B, in fit / leave-one-cc-out (V) | Swing rms (V) | Floating A, no refit (V) |
+|---|---|---|---|---|
+| Off-FET (above) | 0.131 | 0.33 / 0.35 | 0.56 | 0.61 |
+| + direct Miller term (gate += cv · v') | 0.131 | — | — | — |
+| + free conduction exponent (fit 2.6) | 0.127 | — | — | — |
+| + eddy loss (R parallel to the winding) | 0.108 | 0.30 / 0.32 | — | 0.56 |
+| + eddy loss + MOSFET law (exponential below the threshold) | 0.107 | — | — | — |
+| + eddy loss + RC branch from the node | 0.075 | 0.25 / 0.28 | 0.38 | 0.46 |
+
+Swing rms: the error 1.0–2.4 µs after the rise edge and 0.4–2.2 µs after the fall edge, all 10 cc. For the floating A test, f0 / √2 and the eddy conductance / 2 (one winding).
+
+- The fit sets the direct Miller term to 0. The exponential law does not make the stop sharper.
+- Needed node current (`need.py`): the winding model (L, eddy loss) driven by the measured node gives the current that the node must sink. During a swing it is approximately linear in v, with an offset that moves with the duty, thus a resistance to a level near the mean node voltage. This is the RC branch. In the hold at the top it is 13 V/µs · C at cc 300 (the FET part).
+- RC variant, refit: f0 179 kHz, a 0.21 /µs, eddy g = 1 / (Rp C) 0.14 /µs, RC branch 1 / (R C) 0.79 /µs with τ 2.4 µs (thus the branch capacitance is approx. 1.9 × the node C), gate τ 18.5 µs, VrL 15.5 V, VrH −0.45 V (thus the DC gate parts are almost off, and the FETs conduct from the Miller part), kh 1.07, diode drops 0.51 V and 0.34 V. Per cc (leave-one-cc-out): 0.42, 0.36, 0.25, 0.24, 0.20, 0.19, 0.23, 0.26, 0.28, 0.31 V.
+- The rise stop is now approximately correct (cc 300: −0.1…+0.2 V after 1.8 µs). The middle of the fall is still 0.5–0.9 V late at cc 300, 625 and 1100.
+- CM CV (SOB) with the RC node: hard 0.87 A (cc 1100: 2.36 A, a θ crossing problem), soft 0.47 A (the lowest of all node inputs, measured node 0.50 A).
+- The physical cause of the RC branch is not known. The eddy loss and the RC branch are linear parts, but the model as a whole is not linear (FET conduction).
+
+Plateau below VBUS at short pulses: the swing size (scope, 40 ns steps, scratchpad `cm/swing.py`). Each swing stops after an almost fixed change of the node voltage, measured from its start level:
+
+| cc | Rise: hold before (µs) | Rise: start → stop (V) | Rise size (V) | Fall: hold before (µs) | Fall size (V) |
+|---|---|---|---|---|---|
+| 100 | 12.6 | −0.13 → 12.29 | 12.42 (pulse ends first) | 0.09 | 12.95 (diode at −0.6 V) |
+| 300 | 10.1 | −0.13 → 13.37 | 13.50 | 2.4 | 13.70 |
+| 625 | 6.2 | 0.20 → 14.31 | 14.11 | 6.2 | 14.02 |
+| 700 | 5.3 | 0.37 → 14.49 | 14.12 | 7.1 | 14.08 |
+| 800 | 4.1 | 0.67 → 14.79 | 14.12 | 8.3 | 13.89 |
+| 900 | 2.9 | 0.85 → 15.12 | 14.27 (at VBUS) | 9.4 | 13.78 |
+| 1100 | 0.4 | 1.64 → 15.57 | 13.94 (diode) | 11.8 | 13.21 |
+
+- The swing size is 14.0–14.1 V for holds of 4–7 µs before the swing, in both directions. After a longer hold it is smaller: 13.8 V (9 µs), 13.5 V (10 µs), 13.2 V (12 µs).
+- Thus the plateau level is the start level plus approx. 14 V. At cc 300 the rise starts at the bottom (−0.1 V), thus it stops at 13.4 V, 1.75 V below VBUS. At cc 625–850 the previous fall stopped 0.2–0.7 V above 0 V (also after approx. 14 V), thus the rise stops at 14.3–14.8 V. At cc ≥ 900 the stop is at VBUS or at the diode.
+- At cc 100 the pulse (1.33 µs) is shorter than a swing (1.5 µs). There is no plateau: the node turns at 12.3–12.5 V.
+- No node model has a fixed swing size. The models stop the swing where the winding current and the FET current are equal, thus the stop level depends on the current and not on the start level.
+- Possible causes (not checked): (a) Miller charge in the gate of the off FET that stops the swing (the charge is Cgd · Δv, thus a fixed Δv to the threshold, and the gate relaxes in the hold). A direct model of (a) (gate relaxes to 0, threshold, stiff conduction, scratchpad `cm/nodemil7.c`) did not fit: cost 0.39, against 0.075 for the RC variant. The hold needs a long gate memory (small creep), but the swing size changes in 6–12 µs. (b) A capacitor of the gate driver (for example a bootstrap capacitor) that discharges into a clamp, with a charge that depends on the hold time.
+- A board measurement can separate the causes: the gate voltages of the B FETs (gate to source) with the scope during the floating swings. This measurement is not done (decision: no gate measurement).
+- TMC6200 datasheet (rev 1.08, all pages): no clue to a fixed swing size. With the bridge off, the driver holds the gates off at approx. 1 Ω (LS to GND, HS to BM, Fig 3.5, p.36). The short monitors on BM are off while the FET is off (Fig 7.1, p.33). The datasheet gives no input impedance, bias current or clamp for BM, Cx or xSENSE. No internal level is near 14 V (12VOUT 11.5 V, VCP − VS approx. 10.5 V, p.37).
+- Board at node B (driver PCB): OB has the shunt R10 5 mΩ to SHB, R45 10R to U6.41 (sense input), and R16 120K to the divider R17 5K1 / D7 3.3 V. At 14 V the divider takes approx. 0.11 mA. SHB has R43 0R to U6.42 (V) and the bootstrap capacitor C29 1u between V and CV (U6.44). The charge pump is normal (C22 22n CPO–CPI, C26 100n VCP–VS, C27 220n on VCP).
+- Cause (b) is not probable. A bootstrap clamp (CV = V + Vboot reaches VCP, approx. 25.6 V, thus V stops at VCP − Vboot) can give a level near 14 V. But it acts only on the rise, and the swing size is the same in both directions. Also a 1 µF capacitor needs approx. 60 mA average to move 1 V in one period, thus it cannot give the change with the hold time.
+- Remaining causes, all outside the driver data: (c) the motor core (hysteresis and eddy currents, symmetric, with a memory that decays in the hold). (d) The sense amplifier input at U6.41 as a load (impedance not in the datasheet). (e) A linear mode with a slow memory that the RC variant does not have fully (the step is always VBUS, thus the data cannot yet show if the swing size is fixed or scales with the step).
+- Tests without a gate probe: (1) captures at a different VBUS (for example 10 V and 20 V). A linear cause (e) scales the swing with VBUS (approx. 0.92 · VBUS). A threshold cause keeps a fixed distance to VBUS. (2) Captures with `GCONF.amplifier_off` = 1 against 0, for (d). The datasheet does not say if the input impedance changes when the amplifier is off. (3) Captures with a different motor or two discrete inductors of a similar L at A–B and B–C, for (c).
+
+#### 4.3.9 Floating B: tests of the swing stop at other VBUS and with the amplifiers off (2026-11-17)
+
+Setup as in 4.3.7 (17HS16, `id_cal <cc> <cc> 100 10 <cc> 1`, channel D on terminal B, trigger on the B fall at VBUS / 2). Channel D has an offset (range −10 to +30 V). Data: `notes/scope/float-b-vbus-2026-11-17.npz` (keys `v13_*`, `v20_*`, driven B `d13/d15/d20_cc625_*`) and `notes/scope/float-b-ampoff-2026-11-17.npz`. Repeatability: a new capture at 15 V, cc 625, against the capture of 4.3.7: 0.10 V rms.
+
+Test 1, VBUS (`pd_req`): 13.20 V (PPS), 15.15 V, 20.03 V (fixed). VDD stays at 10.24–10.26 V, thus the gate supply and VSA do not change. The swing detector of 4.3.8 has slope limits that scale with VBUS, thus a linear node gives the same swing / VBUS at all voltages.
+
+| VBUS | Driven swing (probe, cc 625) | Floating swing (cc 625, mean of rise and fall) | Deficit | Swing / VBUS |
+|---|---|---|---|---|
+| 13.20 V | 13.39 V | 11.88 V | 1.52 V | 0.900 |
+| 15.15 V | 15.44 V | 14.06 V | 1.38 V | 0.928 |
+| 20.03 V | 20.60 V | 19.40 V | 1.20 V | 0.968 |
+
+- The deficit is the driven swing minus the floating swing. Both come from the same probe in the same session.
+- A linear node (cause (e) of 4.3.8) gives a deficit of approx. 2.3 V at 20 V. The deficit decreases to 1.20 V. Thus cause (e) is rejected.
+- The stop is at an approx. fixed distance from the rail that the node moves to (high plateau 0.3–0.6 V below the driven high, low plateau approx. 0.5 V above the driven low, cc 625). The distance decreases a little at a higher VBUS.
+- With VBUS normalized, the middle of each swing is faster at 20 V than at 15 V (cc 625 at 9.0 µs: 0.872 against 0.819 of VBUS). A linear node has the same normalized shape at all VBUS.
+- The other cc values show the same trend (all cc in the npz, scratchpad `cm/vswing.py`).
+- The rc node model of 4.3.8 (fit at 15.15 V, no refit, scratchpad `cm/vpred.py`): rms 0.24–0.31 V at 15 V, 0.48–0.80 V at 13 V, 2.2–3.2 V at 20 V. At 20 V the model stops at 14.5–16.3 V (board 18.6–20.2 V). At 13 V it goes to the clamp (board 0.6 V below). Cause: the conduction levels VrL and VrH of the model are fixed absolute voltages. The board stop moves with VBUS.
+
+Test 2, amplifiers off (`amp_off 1`, GCONF.amplifier_off = 1), 15.15 V:
+
+- With the amplifiers off, the ADC reads a false current (output approx. 1.43 V against a zero of approx. 1.97 V). The loop overcurrent check then stops `id_cal` (8.01 A, limit 8.0 A). Thus the test sequence was: `drv_dis`, `amp_off 1`, `state zero_cal`, `drv_en`, captures. After the test: `drv_dis`, `amp_off 0`, `state zero_cal`, `drv_en`. With the amplifiers off, the firmware overcurrent check has no real current. The TMC6200 short detection stays on.
+- Floating B with the amplifiers off minus the capture of 4.3.7: rms 0.08–0.14 V (cc 100, 300, 625, 900, 1100), mean less than 0.03 V. This is the repeatability level. The swing sizes agree within 0.15 V at all cc. Thus the amplifier input (cause (d)) does not change the swing.
+- The idle node (driver on, no switching) changes: 7.77 V with the amplifiers off, 9.84 V with the amplifiers on. Thus the amplifier input has a small DC current that sets the idle level, but this current is too small for the µs dynamics.
+
+Result:
+
+- Causes (d) and (e) of 4.3.8 are rejected. Cause (b) was not probable (4.3.8). The swing stops at an approx. fixed distance from the rail that it moves to, thus the stop is a property of the destination side, not of an absolute voltage.
+- Possible causes with this property (not checked): the output capacitance of the FET at the destination rail (its Vds goes to 0 at the end of the swing, and Coss is large at a low Vds), or the conduction of that FET or its body diode near Vds = 0. (c) the motor core is not rejected, but it gives no reason for a stop near a rail.
+- Firmware: the console command `amp_off 0|1` (RAM only, the driver must be off) is for this test.
+
+#### 4.3.10 Floating B at the duty extremes, and a rail-referenced node model (2026-11-17)
+
+Captures at 15.15 V as in 4.3.9: cc 25, 50, 75, 150, 200, 1000, 1150, 1175, 1200 and 1225. Data: `notes/scope/float-b-duty-2026-11-17.npz`. At cc 25 and 50 the node does not reach the trigger level, thus the time 0 of these captures is not the B fall.
+
+Edge times: the old edge finder (largest SOA + SOC spike near the trigger) took the rise edge at 20 V, cc 100, and it fails on the untriggered captures. The new finder (scratchpad `cm/edges2.py`) takes the strongest spikes (at least 0.25 µs apart) and uses the pairs that are th apart (mod T): the later spike of a pair is the fall. At th near T / 2 the node slope after the edge decides. It agrees with the old finder within 0.01 µs on all triggered captures.
+
+Duty extremes (15.15 V):
+
+| cc | th (µs) | Node peak or low | Next fall or rise ends at |
+|---|---|---|---|
+| 25 | 0.33 | 2.8 V | −0.5 V |
+| 50 | 0.67 | 6.5 V | −0.5 V |
+| 75 | 1.00 | 9.9 V | −0.6 V |
+| 150 | 2.00 | 12.9 V | −0.6 V |
+| 200 | 2.67 | 13.0–13.1 V | −0.4 V |
+| 1000 | 13.33 (low 3.33) | 1.1–1.5 V | 15.4 V |
+| 1150 | 15.33 (low 1.33) | 3.6 V | 15.55 V |
+| 1175 | 15.67 (low 1.00) | 6.5 V | 15.4–15.5 V |
+| 1200 | 16.00 (low 0.67) | 9.1 V | 14.9 V (no clear stop) |
+| 1225 | 16.33 (low 0.33) | 11.8 V | 14.9 V (no clear stop) |
+
+- A short pulse does not reach the plateau of 4.3.8. The node continues for approx. 0.4 µs after the edge and then turns.
+- After a short high pulse, the fall goes to the low diode level (−0.4 to −0.6 V, 0.1–0.4 V below the driven low). After a short low pulse, the rise goes to the high diode level (0.2–0.4 V above the driven high). After a long hold, the fall stops 0.3–0.6 V before the rail (4.3.9). Thus the stop distance depends on the time since the last stop, as in 4.3.8.
+- The mean node level is duty × VBUS − 0.1 to 0.2 V at all cc.
+
+Model comparison. All models use the same input: the A/C square wave between the driven low and high that the probe measured (13.20 V: −0.207 / 13.185 V, 15.15 V: −0.271 / 15.167 V, 20.03 V: −0.354 / 20.245 V). rms over each capture, mean of 10 cc (cc 100–1100) per set. "Extremes" is the duty set above (not in any fit). Scratchpad `cm/fitj.py`.
+
+| Model | Fit on | 13 V | 15 V | 20 V | Extremes (15 V) |
+|---|---|---|---|---|---|
+| lin (2nd order) | 15 V | 0.70 | 0.71 | 0.86 | 0.54 |
+| Coss (4.3.8) | 15 V | 0.69 | 0.70 | 0.97 | 0.74 |
+| dry friction (new, below) | 15 V | 0.61 | 0.66 | 0.85 | 0.79 |
+| rc, absolute levels (4.3.8) | 15 V | 0.54 | 0.20 | 2.84 | 0.27 |
+| rc, rail-referenced | 15 V | 0.28 | 0.19 | 0.68 | 0.28 |
+| rc, rail-referenced + Coss | 15 V | 0.25 | 0.17 | 0.59 | 0.27 |
+| rc, rail-referenced + Coss | 13 + 15 + 20 V | 0.31 | 0.23 | 0.36 | 0.30 |
+| rc, rail-referenced + Coss | each set alone | 0.16 | 0.17 | 0.21 | — |
+
+- Dry friction: y' = ω0² (u − v − Vc tanh(y / ys)) − a y, v' = y. A constant opposing voltage gives a stop at a fixed distance from u and a faster normalized middle at a higher VBUS. Alone it does not give the swing shape (cost 0.465 V² against 0.51 for lin). It is not used further.
+- rc, rail-referenced: the model of 4.3.8 (nodemil6) with VrL = driven high + dL and VrH = driven low + dH. The fit at 15.15 V already had VrL = 15.38 V (VBUS + 0.23 V) and VrH = −0.35 V: the static conduction acts near the destination rail. Only the reference was wrong. This change alone decreases the 20 V error from 2.84 to 0.69 V rms with no refit.
+- + Coss: the node capacitance c(v) = kc + (1 − kc) (f(v − VL) + f(VH − v)) / (2 f(7.6 V)), f(x) = (1 + x / vj)^−m. All node currents are divided by c. The normalization is at a fixed 7.6 V, thus the capacitance in the middle of the swing decreases at a higher VBUS (scratchpad `cm/nodemil8.c`). This gives a part of the faster middle at 20 V.
+- A Miller gain that scales with 1 / (rail span) (the brake depends on the swing fraction, not on the volts) is worse: joint cost 0.182 against 0.096 V².
+- The fits on one set agree on most parameters (f0 157–166 kHz, kac 0.30–0.31, kdc 0.23–0.24, b 53–56, τ 18–22 µs, RC branch ts 3.0–3.4 µs). Parameters that change with VBUS (13 V → 20 V): vlo 0.76 → 0.30 V, vhi 0.40 → 0.26 V, kh 1.43 → 0.98, vj 0.28 → 0.05 V. Thus one mechanism with a VBUS dependence is still not in the model (not known).
+
+Proposal for the sim (`_node_out`, sense mode 2): the rail-referenced off-FET model with Coss, with the joint parameters (13 + 15 + 20 V). State: v, y (winding current / C), 2 gate states gl, gh, the RC branch state vc.
+
+- y' = ω0² (u − v) − a y
+- c(v) v' = y + g (u − v) − b · s(gl)² + kh · b · s(gh)² − gr (v − vc), with s(x) = sw · softplus(x / sw)
+- gl' = kac v' − (gl − kdc (v − (VH + dL))) / τ, gh' = −kac v' − (gh − kdc ((VL + dH) − v)) / τ
+- vc' = (v − vc) / ts
+- Clamps at VL − vlo and VH + vhi. VH and VL are the driven high and low (VBUS and 0 V in the sim).
+- Parameters (joint fit, scratchpad `cm/fitj_rcc_13-15-20.json`): f0 163.5 kHz, a 0.183 /µs, kac 0.279, kdc 0.225, b 74.5, τ 15.0 µs, dL −0.098 V, dH 0.432 V, vlo 1.11 V, vhi 0.30 V, kh 0.855, g 0.286 /µs, sw 0.029, gr 0.464 /µs, ts 1.97 µs, kc 0.235, vj 2.23 V, m 0.738.
+- Expected error: 0.2–0.4 V rms for VBUS 13–20 V and all duties. A table of the per-set parameters with interpolation in VBUS gives approx. 0.2 V at the 3 measured voltages, but it is not tested between them.
+
+Not known: the physical cause of the conduction near the destination rail (FET channel or body diode near Vds = 0), and the VBUS dependence that the model does not have. The model describes the node voltage only. The amplifier error (4.3.8, CM model) uses this voltage as its input.
+
+#### 4.3.11 Floating B: tails after short pulses at a higher resolution (2026-11-17)
+
+Channel D (terminal B) alone, 1 ns per sample, 15.15 V. Data: `notes/scope/float-b-tails-2026-11-17.npz` (keys `full_*`: ±2 V range, `zoom_*`: ±0.5 V range with an offset; `avgN`: the driver average over N samples, `PS3000A_RATIO_MODE_AVERAGE`). Time 0 is the trigger on the node (the A/C channels are off, thus there are no edge spikes).
+
+- Resolution: full range 0.19 V per code at 1 ns (0.159 V at 4 ns with 4 channels). The driver average gives values between codes only where the noise crosses a code. Where all samples are on one code, the average is that code (cc 25 tail: flat at 5.4, 6.1–6.4, 7.2–7.4 µs and after 10.5 µs). Thus the driver average does not remove the steps.
+- Zoomed range (±0.5 V, 10 V window: −3 to +7 V for the low tails, +10 to +20 V for the high tails): 0.0475 V per code. After the input was out of the window, the zoomed trace reads high: approx. +0.5 V in the first µs, +0.05 to +0.15 V at 1–4 µs (overload recovery of the scope). cc 25 and cc 1225 stay in the window: zoomed minus full range is constant (+0.13 V and −0.07 V, sd 0.03 V).
+- The 1 ns captures have an offset of approx. 0.2 V against the 4-channel captures at 4 ns. Compare shapes, not levels.
+- Tail after a short high pulse (cc 25, zoomed): the node goes to approx. −0.65 V at 4 µs after the trigger, returns in approx. 3 µs, goes a little above the final level at 9–10 µs, and settles after approx. 12 µs.
+- Tail after a short low pulse (cc 1200, zoomed): the node goes to approx. 0.5 V above the final level, stays there for approx. 2 µs, returns in approx. 3 µs, goes approx. 0.1 V below the final level at 9–11 µs and settles slowly.
+- Console: during this work the probe UART (`/dev/cu.usbmodem14602`) stopped to take input (output continued, also after an SWD reset). The board console on `/dev/cu.usbmodem12101` took the commands.
+
+#### 4.3.12 Amplifier model with the terminal voltage as the only input (2026-11-17)
+
+Question: if the terminal voltage is known, can a model of the amplifier alone give SOB? The node voltage is the same with the amplifiers on and off (4.3.9). Thus the terminal voltage is a correct input for the amplifier, also for a floating terminal.
+
+Data: all 4-channel captures with the amplifiers on, where TB (scope D) and SOB (scope B) are recorded at the same time. In all of them A and C have the same duty, thus the true B current is approx. 0 (4.3.7).
+
+| Set | Content |
+|---|---|
+| f15, f13, f20 | B floating, 15.17 / 13.19 / 20.25 V, cc 100–1100 (10 cc each) |
+| d15 | B driven, 15.17 V, cc 100–1100 (10 cc) |
+| d13, d20 | B driven, 13.19 / 20.25 V, cc 625 |
+| x15 | B floating, 15.17 V, duty extremes (cc 25–200, 1000–1225) |
+| n15 | B floating, 15.17 V, no motor (node approx. constant at 10.4 V) |
+| m15, m13, m20 | B floating, 15.17 / 13.19 / 20.25 V, cc 250, 275, 325, 350, 375, 400, 450, 500, 525, 550, 575, 600, 625 (added later, `notes/scope/float-b-morecc-2026-11-17.npz`, keys `v<VBUS>_cc<cc>_<channel>`, for example `v20_cc500_SOB`) |
+
+Observations:
+
+- Amplifiers off: SOB = approx. 1.32 V + 0.0134 · TB, with no dynamics. Thus all the dynamics of SOB come from the amplifier.
+- Amplifiers on: SOB has 2 levels. At low common mode, 1.97–2.01 V. At high common mode, 1.69–1.70 V. The 2 levels are the same at 13.2, 15.2 and 20.0 V.
+- The change to the high level comes 1.8 µs after the node rises (TB crosses VBUS − 3 V), with a small bump (+0.07 V) just before. The delay is the same for floating and driven B, at all 3 VBUS values and at all cc (1.72–1.84 µs). It is also the same when the node stops 0.3–1.5 V below VBUS. At cc 300 (node peak 0.88–0.90 · VBUS) the change is slower and only partial.
+- At the fall: a short dip (SOB down) while TB falls, then an overshoot (SOB up) that settles in approx. 2–3 µs. The overshoot increases with the time and the level of the node near VBUS: +0.12 V at cc 625, +1.4 V at cc 1100 (node 0.44 V above VBUS for approx. 11 µs).
+
+Model (linear least squares on nonlinear features of TB, script scratchpad `am/fit.py`, not in the repository). Output e = 10 · (1.97 V − SOB) in A. x = TB / VBUS.
+
+- Static: constant plus a piecewise linear function of x (knots 0, 0.1, 0.3, 0.6, 0.8, 0.9, 0.95, 1).
+- Slope kernels: increments of x, fast (more than 40 V/µs) and slow, rise and fall, each with a kernel of −0.2 to 4 µs.
+- Mode kernels (0 to 8 µs): the crossing events of x = 0.9 (up and down), and the up and down increments of 2 soft levels (sigmoid of (x − 0.7) / 0.04 and (x − 0.8) / 0.04).
+- Charge state: q = leaky integral (τ 5 µs) of exp((x − 1) · 15.17 V / 0.5 V). The down crossing of x = 0.9, times q, has a kernel of 0 to 6 µs.
+- Fit: grid 20 ns, TB smoothed over 60 ns, no weight for 0.12 µs after a driven edge (ringing). Roughness penalty on the kernels.
+
+Results (rms in A; 0.1 A = 10 mV at SOB; the measurement noise is approx. 0.03 A):
+
+| Set | Fit on 15 V only, f13/f20/x15 not in the fit | Fit on all sets | Leave one cc out (all sets) |
+|---|---|---|---|
+| f15 | 0.21 | 0.22 | 0.39 |
+| d15 | 0.17 | 0.24 | 0.27 |
+| f13 | 0.32 | 0.27 | 0.35 |
+| f20 | 0.38 | 0.35 | 0.47 |
+| d13 / d20 | 0.19 / 0.27 | 0.20 / 0.26 | 0.22 / 0.29 |
+| x15 | 0.60 | 0.28 | 0.40 |
+| n15 | 0.10 | 0.14 | 0.18 |
+
+- Leave one cc out, per cc: cc 625–900 0.1–0.45 A at all VBUS. The worst cases are cc 300 floating (0.75–1.3 A, the only partial mode change in the data) and cc 1100 / 1225 (0.5–0.9 A, the size of the large overshoot).
+- Relative against absolute: thresholds and slopes in x = TB / VBUS give a better result than thresholds in volts (13 and 20 V without a refit: absolute 0.52–1.01 A, relative 0.32–0.38 A). The charge reference VBUS with a scaled vt (0.5 V at 15.17 V) is a little better at 20 V than a fixed vt.
+- A dwell-time state (time since x went above 0.5, as in 4.3.8) adds nothing when the charge state is in the model. Without the charge state, the dwell-time state alone gives 0.66–0.85 A. Thus the overshoot depends on the level near VBUS over time (charge), not on the time alone.
+- Comparison with 4.3.8 (driven x ideal, floating x measured, leave one cc out): driven 0.34 A, floating 0.50–1.0 A. This model: driven 0.22–0.29 A, floating 0.35–0.47 A, with 3 VBUS values and one parameter set.
+- The model output is not fit in the 0.12 µs after a driven edge. There it has large spikes with no meaning. An ADC hold in this time needs a different treatment.
+
+First result: an amplifier model with only TB and VBUS as inputs describes SOB to approx. 0.2–0.5 A rms for floating and driven B, at 13–20 V. Weak points: cc 300 (the only partial mode change in the data) and cc 625 (+1.3 A in the first µs after the fall).
+
+Second step: more cc values (set m15) and a fall-dip feature.
+
+- With m15 in the fit, leave one cc out at cc 300 decreases from 1.3 to 0.26 A, and at cc 625 from 0.43 to 0.20 A. But cc 450–575 have 0.45–0.5 A also in the fit. The error is in the first µs after the fall: the scope SOB has a short dip (down) while TB falls, and the model does not have it.
+- The depth of this dip (SOB minimum in the fall minus the level before) depends on d = VBUS − TB before the fall, in volts. The relation is the same at 13, 15 and 20 V:
+
+| d before the fall (V) | 0.25 | 0.4 | 0.5 | 0.8–1.5 | 3 | 6.5 |
+|---|---|---|---|---|---|---|
+| dip depth (V at SOB) | 0.00 | −0.14 | −0.19 | −0.30 to −0.34 | −0.13 | −0.02 |
+
+- Thus at cc ≥ 700 (node within 0.25 V of VBUS) there is no dip, and at cc 300–625 the dip is −0.14 to −0.34 V. A dwell-time weight on the fall (time since the node rose) does not explain the dip (no improvement).
+- New feature: the fall event (down crossing of x = 0.5), weighted by hat functions of d (knots 0, 0.25, 0.5, 1, 2, 4, 8 V; d from the maximum of TB in the 1.5 µs before), each with a kernel of −0.4 to 4 µs. A penalty on the 2nd difference across neighbour knots makes the dip a smooth function of d (without it, a knot with only one cc gives 1.6–3.9 A in the cross-validation).
+
+Results with the fall-dip feature, fit on all sets (rms in A):
+
+| Set | Fit on all sets | Leave one cc out | Leave one cc out, before |
+|---|---|---|---|
+| f15 | 0.13 | 0.17 | 0.39 |
+| m15 | 0.15 | 0.17 | — |
+| d15 | 0.22 | 0.25 | 0.27 |
+| f13 | 0.20 | 0.23 | 0.35 |
+| f20 | 0.28 | 0.34 | 0.47 |
+| d13 / d20 | 0.17 / 0.26 | 0.19 / 0.29 | 0.22 / 0.29 |
+| x15 | 0.24 | 0.39 | 0.40 |
+| n15 | 0.15 | 0.19 | 0.18 |
+
+- Fit on all sets, per cc: f15 0.09–0.18 A at all cc. m15 0.11–0.22 A. The largest remaining errors: driven cc 100 and 1100 (0.37–0.43 A), f20 cc 300 (0.42 A), x15 cc 25 and 150 (0.37–0.43 A).
+- Leave one cc out, the largest: x15 cc 1225 (0.76 A), x15 cc 150 (0.64 A), f20 cc 1100 (0.60 A), f20 cc 300 (0.51 A).
+
+Third step: the same cc values at 13.2 and 20.0 V (sets m13, m20).
+
+- Prediction of model d without a refit: m13 0.14–0.35 A (mean 0.25 A), m20 0.23–0.70 A (mean 0.39 A, the largest at cc 250).
+- The fall dip at the same d (in V) is deeper at 20 V and a little smaller at 13 V. Examples: d ≈ 0.37 V: −0.14 V at 15 V, −0.17 to −0.22 V at 20 V. d ≈ 0.48 V: −0.22 V at 13 V, −0.24 V at 15 V. A scale d · (VBUS / 15.17 V)^b aligns the 3 sets. b = 0.85 and b = 1.2 give the same result. The model uses b = 1.
+- First power-supply attempt: the request for 20 V was refused ("negotiation busy"), because the 13 V PPS contract sends a new request each 5 s. The test script now checks the contract and tries again.
+
+Results of model e (model d with b = 1, fit on all sets, rms in A):
+
+| Set | Fit, range per cc | Leave one cc out, mean | Leave one cc out, worst cc |
+|---|---|---|---|
+| f15 | 0.08–0.20 | 0.19 | 0.41 (cc 1100) |
+| m15 | 0.10–0.20 | 0.15 | 0.24 (cc 250) |
+| d15 | 0.13–0.42 | 0.25 | 0.47 (cc 1100) |
+| f13 | 0.13–0.26 | 0.24 | 0.44 (cc 100) |
+| m13 | 0.11–0.29 | 0.18 | 0.33 (cc 250) |
+| f20 | 0.20–0.43 | 0.31 | 0.68 (cc 1100) |
+| m20 | 0.16–0.39 | 0.27 | 0.46 (cc 250) |
+| d13 / d20 | 0.19 / 0.26 | 0.21 / 0.30 | — |
+| x15 | 0.13–0.42 | 0.46 | 1.12 (cc 1225) |
+| n15 | 0.11–0.28 | 0.21 | 0.38 (cc 100) |
+
+- With all data in the fit, the cross-validation at 13 and 20 V improves (f20 0.34 → 0.31 A, m20 → 0.27 A, m13 → 0.18 A). The duty extremes become a little worse (x15 0.39 → 0.46 A). The largest remaining errors are the long overshoot at cc 1100–1225 (0.4–1.1 A when the cc is not in the fit).
+
+Model structure (model e):
+
+```
+TB, VBUS -> x = TB / VBUS
+  static level      : piecewise linear in x
+  slope kernels     : dx/dt, fast and slow, rise and fall
+  mode kernels      : soft levels x = 0.7, 0.8, crossing x = 0.9
+  charge state q    : leaky integral (5 us) of exp((x - 1) * 15.17 V / 0.5 V), released at the down crossing of x = 0.9
+  fall-dip kernels  : fall event (x = 0.5), weighted by d = (VBUS - TB before the fall) * VBUS / 15.17 V
+sum -> e (A) -> SOB = 1.97 V - e / 10
+```
+
+Result: an amplifier model with only TB and VBUS as inputs describes SOB to 0.13–0.26 A rms per set in the fit and 0.15–0.31 A rms per set in leave-one-cc-out, for floating and driven B at 13–20 V (duty extremes: 0.28 A and 0.46 A). The open item is the size of the long overshoot at cc 1100–1225.
+
+Fourth step: steady levels, with the transitions not counted (model f).
+
+- Steady level error of model e: the settled low level of SOB decreases with the duty (f15: 2.008 V at duty 0.08, 1.957 V at duty 0.72; x15 cc 25: 2.031 V). The high level changes less (1.702 V at duty 0.36, 1.686 V at duty 0.98). Model e has no slow memory, thus it gives approx. 1.975 V at all duties (errors −43 to +21 mV).
+- Session drift: at the same cc and VBUS, m13 and m20 read 12–23 mV lower than f13 and f20 (captured approx. 1 day earlier). The check capture m15 cc 625 (approx. 10 min before the other m15 captures) reads approx. 25 mV higher than the m15 trend. The firmware zero calibration removes such a drift on the board.
+- Transitions are not counted: around the center of each transition (the largest slope in each part with |dx/dt| > 0.3 per µs), a window of ±20 % of the period (±3.3 µs) has a fit weight of 0.1 (not 0, so that the kernels stay bounded there), and the rms does not include it. With a window from the crossing of x = 0.5, short low pulses that stay above 0.5 · VBUS (x15 cc 1200, 1225) had no window. A window that adds ±20 % to the full slew covered almost the full period.
+- New terms: a slow state (1st-order lowpass of x, τ 50 µs, started at the mean of x over the period) and its product with x (the duty effect on the low and the high level), and one zero offset per capture set (the session drift; f15 is the reference). τ 50 µs and 200 µs give the same result: the capture windows (approx. 90 µs with the history) cannot measure τ. Thus τ is not known.
+
+Results outside the transition windows (rms in A, leave one cc out):
+
+| Window | Slow state + set offsets | f15 | m15 | f13 | m13 | f20 | m20 | d15 | x15 | n15 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ±10 % | no | 0.10 | 0.12 | 0.13 | 0.13 | 0.13 | 0.16 | 0.18 | 0.24 | 0.13 |
+| ±10 % | yes | 0.09 | 0.11 | 0.12 | 0.12 | 0.11 | 0.13 | 0.19 | 0.22 | 0.13 |
+| ±20 % | no | 0.09 | 0.08 | 0.07 | 0.07 | 0.08 | 0.14 | 0.12 | 0.12 | 0.14 |
+| ±20 % | yes (model f) | 0.07 | 0.07 | 0.06 | 0.06 | 0.07 | 0.07 | 0.16 | 0.11 | 0.14 |
+
+- Model f in the fit: floating 0.03–0.09 A per cc at all VBUS (exceptions: m15 cc 625 0.19 A, the session drift above; m13 cc 250 0.14 A). Driven: 0.05–0.13 A, with cc 100 and 300 at 0.21–0.26 A. x15 cc 25: 0.21 A.
+- In the windows, the model is not reliable. An ADC hold within ±3.3 µs of a transition needs a different model or the measured table. (Model h below replaces these windows with windows from the PWM timing.)
+- The measurement noise is approx. 0.03 A. Thus outside the windows, the floating error of model f is approx. 2 times the noise. The model is not in the sim yet. For the sim it needs the node voltage of 4.3.10 as its input, and the kernels as tables (the same type as the tables of sense mode 2).
+
+Fifth step: blackout windows from the PWM timing (model h).
+
+- The firmware knows the PWM timing, not the terminal voltage. Thus the windows start at the PWM command edges, not at a transition that the terminal voltage or the ADC shows.
+- PWM timing: phase correct, period T = 2500 clocks / 150 MHz = 16.667 µs, high width W = cc / 1250 · T, A and C at the same cc. Counter 0 is the center of the high time. Rise command at −W/2, fall command at +W/2.
+- Phase per capture: the scope triggers on TB, thus the PWM phase of the old captures is not known. It comes from the switching spikes of A and C on SOA and SOC: |d/dt| of SOA + SOC, folded modulo T, and the phase with the largest sum at the two edges (spacing W). The spike peaks are 9–19 times the median (floating) and 54–127 times (driven B). At W ≈ T / 2 the spacing does not identify the rise edge. There, the part with the higher TB is the high part.
+- Delay from the PWM command to the A/C switching (measured 2026-11-17): a debug build sets GPIO 8 to the PWM function. GPIO 8 is channel A of the PWMA slice, thus it is an exact copy of the PWMA command. The scope digital input D2 is on GPIO 8 (D0, D1: other debug GPIOs). Option `DEBUG_PWMA_COPY_GPIO` in `smol_servo_parameters.h` (off by default; set, it replaces `DEBUG_LOOP_IRQ_WITH_GPIO`). Captures at cc 250, 625, 900, at 15 V and 20 V, 8 ns per sample, 6 edges per capture (`notes/scope/pwm-delay-2026-11-17.npz`, keys `v<VBUS>_cc<cc>_<SOA|SOB|SOC|TB|dig>`, dig bit 2 = D2 = PWMA, time 0 = TB falling through 7.5 V):
+
+| | rise | fall |
+|---|---|---|
+| A/C switching spike after the command, 20 V | 0.380 µs (sd 0.016) | 0.380 µs (sd 0.018) |
+| same, 15 V | 0.389 µs (sd 0.009) | 0.380 µs (sd 0.019) |
+| floating TB 50 % after the command, 20 V | 1.29–1.63 µs | 1.29–1.69 µs |
+| same, 15 V | 1.34–1.74 µs | 1.32–1.70 µs |
+
+- Thus the A/C switching is 0.38 µs after the command (BBM 168 ns + approx. 0.21 µs), for both edges and at 15 and 20 V. The earlier estimate in `amplifier-recovery.md` section 3 (PWM edge + BBM + 0.1 µs = 0.27 µs) used the IRQ-driven GPIO 9 as the reference. That GPIO has an interrupt latency and approx. 0.1 µs of jitter.
+- Each edge of the debug GPIO couples into all 4 analog channels (a spike at +0.02 µs). The other debug GPIOs (D0, D1) also show such spikes in the old captures. They are not switching events.
+- Times relative to the A/C switching (all sets with the amplifiers on, tol 15 mV; in brackets: tol 20 mV). Add 0.38 µs for the time after the command:
+
+| Edge | B | TB transition center | SOB settled (median / p90 / max) |
+|---|---|---|---|
+| rise | floating | +1.19 to +2.00 µs (median +1.48) | 4.71 / 4.88 / 5.06 µs (4.64 / 4.77 / 4.96) |
+| rise | driven | −0.06 µs | 2.44 / 2.46 / 2.48 µs (2.36 / 2.40 / 2.40) |
+| fall | floating | +1.54 µs (median) | 3.86 / 4.34 / 5.46 µs (3.73 / 4.01 / 4.36) |
+| fall | driven | −0.05 µs | 3.84 / 4.27 / 5.48 µs (3.52 / 3.81 / 3.94) |
+
+- Before the switching, SOB does not move. With B driven, SOB leaves its level 0.10–0.14 µs before the spike (the spike is the ringing just after the switching). With B floating, SOB moves 1.0–1.5 µs after the switching (the node slew). An early movement (up to 0.5 µs before the switching) occurs only when the previous state is shorter than its settle time (fall at cc 250–400, rise at x15 cc 1000, f20 cc 900). That is the settling from the previous edge, not a reaction before the edge.
+- Window (model h), relative to the PWM command: from the command edge to 5.4 µs after a rise command and 4.9 µs after a fall command. Nothing is blanked before the command, and the window starts 0.38 µs before the switching (margin). Per period: 5.4 µs (32 %) for the rise and 4.9 µs (29 %) for the fall. The fit weight in the windows is 0.1, and the rms does not include the windows.
+- Valid time per state: high = W − 5.4 µs, from 5.4 µs after the rise command to the fall command. Low = T − W − 4.9 µs, from 4.9 µs after the fall command to the next rise command.
+
+| cc | duty | valid high (µs) | valid low (µs) |
+|---|---|---|---|
+| 25–405 | 0.02–0.32 | 0 | 11.4–6.4 |
+| 500 | 0.40 | 1.27 | 5.10 |
+| 600 | 0.48 | 2.60 | 3.77 |
+| 625 | 0.50 | 2.93 | 3.43 |
+| 650 | 0.52 | 3.27 | 3.10 |
+| 750 | 0.60 | 4.60 | 1.77 |
+| 850 | 0.68 | 5.93 | 0.43 |
+| 883–1225 | 0.71–0.98 | 6.4–10.9 | 0 |
+
+- Both states have a valid part for cc 406–882 (duty 0.32–0.71). At all duties, one state has at least 3.18 µs valid (the minimum is at W = (T + 0.5 µs) / 2, cc 644).
+- The ADC holds were at counter 0 − 0.05 µs and TOP − 0.05 µs (the centers of the states, `amplifier-recovery.md` 3.1). Since 2026-11-17 they are 2.6 µs later (`SMOL_SERVO_ADC_HOLD_DELAY_COUNT`, see below; measured +2.54 µs). The sim engine uses the same constant for its hold events, its FIFO publish time and its loop IRQ delay (+2.8 µs, `servo-loop-design.md` 3.3). The sim amplifier table (`data/amp_resp.csv`) is still from the old hold: the plant converts the time from the edge to the table cc, and a time beyond the table end uses the last row. Sample 0 (high center) is 5.4 µs or more after the rise command only for cc ≥ 818. Sample 1 (low center) is 4.9 µs or more after the fall command only for cc ≤ 507. Thus for cc 508–817, no centered sample is outside the windows. A sample late in the state (just before the next command edge) is outside the windows for all cc in the valid ranges above. This needs an ADC trigger that moves with the cc.
+- Static shift of both ADC holds (the same delay Δ after counter 0 and TOP, not dependent on the cc): sample 0 is valid for W/2 ≥ max(5.4 µs − Δ, Δ), sample 1 for W/2 ≤ min(T/2 + Δ − 4.9 µs, T/2 − Δ). For Δ = 4.9 / 2 to 5.4 / 2 µs (2.45–2.70 µs), both samples are valid in the widest cc range (440 cc wide: cc 443–882 at 2.45 µs, cc 405–845 at 2.70 µs), and one sample is valid at all cc 25–1225. The best minimum margin (1.47 µs, the distance of the better sample from the nearest window edge, worst cc approx. 640) is at Δ ≈ 2.53 µs. Recommended: Δ = 2.55 µs (+2.60 µs from the hold now at −0.05 µs, approx. 390 clocks; both valid for cc 428–867). Full coverage needs Δ = 0.98–4.17 µs. The present Δ (−0.05 µs) has no valid sample for cc 508–817.
+- With Δ > 0, sample 0 is after the cc update at counter 0. Its rise edge uses the previous cc and its fall edge the new cc: sample 0 is valid if Δ ≥ 5.4 µs − W_prev / 2 and Δ ≤ W_new / 2.
+
+Results outside the windows (rms in A; model h has the terms of model f, slow state τ 50 µs and set offsets):
+
+| Window | | f15 | m15 | f13 | m13 | f20 | m20 | d15 | x15 | n15 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1.0 µs before, 4.0 µs after the TB transition center | fit | 0.07 | 0.07 | 0.05 | 0.07 | 0.07 | 0.06 | 0.13 | 0.07 | 0.09 |
+| | leave one cc out | 0.07 | 0.08 | 0.06 | 0.08 | 0.07 | 0.07 | 0.15 | 0.10 | 0.13 |
+| PWM command + 0 to + 5.4 / 4.9 µs after a rise / fall (model h) | fit | 0.06 | 0.06 | 0.05 | 0.06 | 0.06 | 0.06 | 0.13 | 0.07 | 0.08 |
+| | leave one cc out | 0.07 | 0.07 | 0.06 | 0.07 | 0.07 | 0.06 | 0.16 | 0.09 | 0.14 |
+
+- Model h in the fit, per cc: floating 0.03–0.10 A at all VBUS. Exceptions: m15 cc 625 0.21 A and f15 cc 650 0.17 A (session drift), m13 cc 250 0.14 A, n15 cc 100 0.13 A, x15 cc 25 0.20 A. Driven: 0.07–0.13 A, cc 100 and 300 at 0.22–0.28 A.
+- The PWM windows give the same error as the windows from the TB transition, and the width is almost the same (5.4 µs and 4.9 µs, against 5.0 µs). The firmware can compute the PWM windows from the cc only, without the terminal voltage.
+
 ### 4.4 Supply
 
 VBUS is a constant (default 20 V). A bus capacitor model is a later item.

@@ -210,6 +210,33 @@ int smol_drv_set_isense_gain(int32_t gain) {
 }
 
 /**
+ * Test setting: switch the 3 current sense amplifiers off (GCONF.amplifier_off = 1) or on (0). Allowed only while the driver is disabled. Not in the configuration file: a reboot sets 0.
+ * With the amplifiers off, the ADC current values are not valid.
+ * Returns 0 on success.
+ */
+int smol_drv_set_amplifier_off(bool off) {
+	if (_drv_enabled) {
+		err_println("TMC6200 amplifier_off change not allowed while the driver is enabled");
+		return -1;
+	}
+	if (_init_result != DRV_INIT_OK) {
+		err_println("TMC6200 amplifier_off: init not complete");
+		return -1;
+	}
+
+	_config.GCONF.amplifier_off = off ? 1 : 0;
+	tmc6200_write_register(TMC_REG_GCONF, _config.GCONF.reg);
+
+	tmc_state_t state;
+	if ((tmc6200_read_state(&state) != 0) || !_config_matches(&state)) {
+		err_println("TMC6200 amplifier_off: GCONF readback 0x%08" PRIx32 ", expected 0x%08" PRIx32, state.GCONF.reg, _config.GCONF.reg);
+		return -1;
+	}
+	info_println("TMC6200 amplifier_off %d, GCONF 0x%08" PRIx32, off ? 1 : 0, state.GCONF.reg);
+	return 0;
+}
+
+/**
  * Set the break-before-make time (BBMCLKS 0..15, 42 ns each, typ.) and the gate driver current (DRVSTRENGTH 0..3) in DRV_CONF. Allowed only while the driver is disabled.
  * The dead time causes a voltage error that depends on the sign of the phase current. The motor model must use the value that is set here.
  * Returns 0 on success.

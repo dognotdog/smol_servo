@@ -169,6 +169,13 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		smol_drv_disable();
 		info_println("TMC6200 disabled");
 	}
+	else if (0 == strcmp("amp_off", cmd)) {
+		// amp_off 1: current sense amplifiers off (test only, the ADC currents are not valid). amp_off 0: on. Not stored.
+		if ((0 == strcmp("0", args)) || (0 == strcmp("1", args)))
+			smol_drv_set_amplifier_off(args[0] == '1');
+		else
+			warn_println("usage: amp_off 0|1");
+	}
 	else if (0 == strcmp("pd_req", cmd)) {
 		// pd_req: print the source capabilities and the contract. pd_req <mV>: new contract at this voltage (9000 mV or more). pd_req max: boot default (highest voltage).
 		if (args[0] == 0) {
