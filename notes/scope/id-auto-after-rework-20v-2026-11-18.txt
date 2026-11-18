@@ -1,0 +1,66 @@
+motor id: automatic sequence, 15 runs of 2048 cycles (approx. 18.6 s), current sense table in use
+motor id: pulse pair A->B, W 1000 ns (effective 1000.0 ns, cc 625 + 38 / - 37), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 7.56 mA, from Y 6.93 mA, mean 7.25 mA, d / W 7.246 mA/us, Z (no current) -0.08 mA
+motor id: plateaus W 1000 pair A->B P1 P2 P3 P4: X 47.29 37.44 30.92 38.70, Y 42.29 48.27 57.87 46.56, Z 52.77 52.30 52.73 52.49 mA
+motor id: d per sample W 1000 pair A->B A0 6.85 A1 8.27 B0 -6.64 B1 -7.22 C0 -0.07 C1 -0.09 mA
+motor id: pulse pair A->B, W 1500 ns (effective 1493.3 ns, cc 625 + 56 / - 56), 2048 cycles, VBUS 20.10 V, BBM 168 ns
+motor id: d from X 11.72 mA, from Y 11.19 mA, mean 11.46 mA, d / W 7.672 mA/us, Z (no current) 0.11 mA
+motor id: plateaus W 1500 pair A->B P1 P2 P3 P4: X 7.73 -5.71 -17.50 -3.92, Y -0.26 10.53 24.11 8.54, Z 11.43 10.79 11.20 10.80 mA
+motor id: d per sample W 1500 pair A->B A0 12.85 A1 10.60 B0 -10.50 B1 -11.88 C0 0.10 C1 0.12 mA
+motor id: pulse pair A->B, W 2000 ns (effective 2000.0 ns, cc 625 + 75 / - 75), 2048 cycles, VBUS 20.06 V, BBM 168 ns
+motor id: d from X 15.13 mA, from Y 14.96 mA, mean 15.05 mA, d / W 7.523 mA/us, Z (no current) 0.18 mA
+motor id: plateaus W 2000 pair A->B P1 P2 P3 P4: X -5.12 -23.14 -37.52 -21.00, Y 5.23 20.10 37.44 17.82, Z 12.75 13.40 12.92 12.86 mA
+motor id: d per sample W 2000 pair A->B A0 16.57 A1 13.69 B0 -13.93 B1 -16.00 C0 0.60 C1 -0.24 mA
+motor id: pulse pair A->B, W 2500 ns (effective 2506.7 ns, cc 625 + 94 / - 94), 2048 cycles, VBUS 20.05 V, BBM 168 ns
+motor id: d from X 19.66 mA, from Y 18.17 mA, mean 18.92 mA, d / W 7.547 mA/us, Z (no current) -0.48 mA
+motor id: plateaus W 2500 pair A->B P1 P2 P3 P4: X 10.76 -11.43 -29.66 -10.34, Y -4.55 15.30 35.13 11.96, Z 5.69 6.10 6.05 6.70 mA
+motor id: d per sample W 2500 pair A->B A0 20.87 A1 18.46 B0 -17.73 B1 -18.61 C0 -0.15 C1 -0.80 mA
+motor id: pulse pair A->B, W 3000 ns (effective 3000.0 ns, cc 625 + 113 / - 112), 2048 cycles, VBUS 20.05 V, BBM 168 ns
+motor id: d from X 22.91 mA, from Y 22.52 mA, mean 22.71 mA, d / W 7.571 mA/us, Z (no current) -0.05 mA
+motor id: plateaus W 3000 pair A->B P1 P2 P3 P4: X 9.72 -16.36 -37.81 -14.64, Y -16.05 7.26 31.83 4.42, Z 13.18 13.17 13.31 13.15 mA
+motor id: d per sample W 3000 pair A->B A0 23.83 A1 21.98 B0 -21.67 B1 -23.37 C0 0.01 C1 -0.12 mA
+motor id: pulse pair B->C, W 1000 ns (effective 1000.0 ns, cc 625 + 38 / - 37), 2048 cycles, VBUS 20.06 V, BBM 168 ns
+motor id: d from X 5.48 mA, from Y 7.01 mA, mean 6.24 mA, d / W 6.243 mA/us, Z (no current) -0.38 mA
+motor id: plateaus W 1000 pair B->C P1 P2 P3 P4: X 27.92 19.64 15.20 21.40, Y 31.23 39.59 46.55 38.29, Z 22.30 21.56 21.55 23.08 mA
+motor id: d per sample W 1000 pair B->C A0 -0.63 A1 -0.13 B0 2.87 B1 8.09 C0 -8.03 C1 -5.99 mA
+motor id: pulse pair B->C, W 1500 ns (effective 1493.3 ns, cc 625 + 56 / - 56), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 11.41 mA, from Y 11.26 mA, mean 11.34 mA, d / W 7.592 mA/us, Z (no current) -0.71 mA
+motor id: plateaus W 1500 pair B->C P1 P2 P3 P4: X 23.76 8.58 -2.96 12.48, Y -1.18 11.25 22.42 10.18, Z 18.79 17.40 18.69 18.92 mA
+motor id: d per sample W 1500 pair B->C A0 -4.28 A1 2.87 B0 11.50 B1 11.33 C0 -11.75 C1 -10.78 mA
+motor id: pulse pair B->C, W 2000 ns (effective 2000.0 ns, cc 625 + 75 / - 75), 2048 cycles, VBUS 20.05 V, BBM 168 ns
+motor id: d from X 12.71 mA, from Y 13.92 mA, mean 13.32 mA, d / W 6.658 mA/us, Z (no current) -2.33 mA
+motor id: plateaus W 2000 pair B->C P1 P2 P3 P4: X 19.20 2.08 -9.39 5.25, Y -0.23 16.57 30.30 13.89, Z -18.35 -19.56 -17.06 -16.20 mA
+motor id: d per sample W 2000 pair B->C A0 -5.83 A1 1.18 B0 9.60 B1 15.82 C0 -14.88 C1 -12.96 mA
+motor id: pulse pair B->C, W 2500 ns (effective 2506.7 ns, cc 625 + 94 / - 94), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 17.54 mA, from Y 17.50 mA, mean 17.52 mA, d / W 6.988 mA/us, Z (no current) -1.35 mA
+motor id: plateaus W 2500 pair B->C P1 P2 P3 P4: X 25.79 2.16 -15.68 8.56, Y -4.86 15.91 33.15 12.89, Z 9.22 7.46 9.83 9.54 mA
+motor id: d per sample W 2500 pair B->C A0 -5.88 A1 3.19 B0 17.13 B1 17.94 C0 -18.52 C1 -16.48 mA
+motor id: pulse pair B->C, W 3000 ns (effective 3000.0 ns, cc 625 + 113 / - 112), 2048 cycles, VBUS 20.05 V, BBM 168 ns
+motor id: d from X 21.26 mA, from Y 20.46 mA, mean 20.86 mA, d / W 6.953 mA/us, Z (no current) -1.06 mA
+motor id: plateaus W 3000 pair B->C P1 P2 P3 P4: X 17.29 -10.12 -31.69 -3.66, Y -1.36 22.60 43.57 18.60, Z 2.82 1.92 4.01 2.84 mA
+motor id: d per sample W 3000 pair B->C A0 -5.59 A1 3.48 B0 20.03 B1 22.48 C0 -22.02 C1 -18.90 mA
+motor id: pulse pair C->A, W 1000 ns (effective 1000.0 ns, cc 625 + 38 / - 37), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 4.26 mA, from Y 4.00 mA, mean 4.13 mA, d / W 4.129 mA/us, Z (no current) 0.01 mA
+motor id: plateaus W 1000 pair C->A P1 P2 P3 P4: X 13.51 9.23 5.04 9.19, Y 34.27 38.77 43.38 37.66, Z -2.86 -2.15 -2.66 -2.36 mA
+motor id: d per sample W 1000 pair C->A A0 -5.17 A1 -2.83 B0 -0.67 B1 0.69 C0 4.26 C1 4.25 mA
+motor id: pulse pair C->A, W 1500 ns (effective 1493.3 ns, cc 625 + 56 / - 56), 2048 cycles, VBUS 20.05 V, BBM 168 ns
+motor id: d from X 5.08 mA, from Y 5.69 mA, mean 5.39 mA, d / W 3.606 mA/us, Z (no current) -0.06 mA
+motor id: plateaus W 1500 pair C->A P1 P2 P3 P4: X -1.00 -7.44 -12.54 -6.07, Y 6.46 13.31 19.12 12.02, Z 18.86 19.29 19.00 19.26 mA
+motor id: d per sample W 1500 pair C->A A0 -3.92 A1 -7.46 B0 -0.25 B1 0.13 C0 5.54 C1 4.62 mA
+motor id: pulse pair C->A, W 2000 ns (effective 2000.0 ns, cc 625 + 75 / - 75), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 7.29 mA, from Y 7.00 mA, mean 7.15 mA, d / W 3.573 mA/us, Z (no current) 0.36 mA
+motor id: plateaus W 2000 pair C->A P1 P2 P3 P4: X 11.48 3.26 -4.09 4.24, Y 20.94 29.03 36.38 27.59, Z -2.84 -2.37 -3.27 -2.66 mA
+motor id: d per sample W 2000 pair C->A A0 -7.21 A1 -6.80 B0 -0.04 B1 0.77 C0 7.84 C1 6.74 mA
+motor id: pulse pair C->A, W 2500 ns (effective 2506.7 ns, cc 625 + 94 / - 94), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 9.11 mA, from Y 9.57 mA, mean 9.34 mA, d / W 3.725 mA/us, Z (no current) -0.04 mA
+motor id: plateaus W 2500 pair C->A P1 P2 P3 P4: X 25.10 15.04 5.84 16.09, Y 12.71 23.13 33.40 21.57, Z 6.08 6.28 6.15 6.28 mA
+motor id: d per sample W 2500 pair C->A A0 -9.35 A1 -9.79 B0 -0.03 B1 -0.05 C0 9.71 C1 8.51 mA
+motor id: pulse pair C->A, W 3000 ns (effective 3000.0 ns, cc 625 + 113 / - 112), 2048 cycles, VBUS 20.08 V, BBM 168 ns
+motor id: d from X 10.71 mA, from Y 10.89 mA, mean 10.80 mA, d / W 3.600 mA/us, Z (no current) -0.20 mA
+motor id: plateaus W 3000 pair C->A P1 P2 P3 P4: X -0.37 -12.62 -23.62 -10.79, Y 24.62 37.14 48.57 34.97, Z 1.45 2.05 1.71 2.21 mA
+motor id: d per sample W 3000 pair C->A A0 -10.90 A1 -10.88 B0 -0.43 B1 0.02 C0 11.22 C1 10.20 mA
+motor id: pair A-B d 7.25 11.46 15.05 18.92 22.71 mA, slope 7.657 mA/us, intercept -0.24 mA, residual 0.14 mA, L 2.621 mH
+motor id: pair B-C d 6.24 11.34 13.32 17.52 20.86 mA, slope 7.061 mA/us, intercept -0.27 mA, residual 0.59 mA, L 2.843 mH
+motor id: pair C-A d 4.13 5.39 7.15 9.34 10.80 mA, slope 3.450 mA/us, intercept 0.46 mA, residual 0.20 mA, L 5.817 mH
+motor id: result 2-phase, s 1.065 (2-phase > 0.80, 3-phase < 0.70), VBUS 20.07 V
+motor id: shared terminal B, coil A-B 2.621 mH, coil C-B 2.843 mH

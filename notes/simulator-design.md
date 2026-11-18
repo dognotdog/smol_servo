@@ -46,7 +46,7 @@ The simulator calls the firmware as the hardware does:
 - The trapezoidal step solves the node voltages as means of the step. For a floating terminal, this mean is not the voltage at the step end, and a step can be 1250 clocks long. Before the fix, the output of a floating terminal (for example C in an A-B pulse of the 17HS16) went slowly to the voltage of the shared terminal after its edge. Now the outputs (`sim_plant_state`: trace, ADC log, app) use `_float_out`. It solves the instantaneous winding equations at the step end (L di/dt = v − R i − e, and the sum of di/dt at each floating node is 0). The model state keeps the step mean, thus the simulation results did not change. A test with the end value as the start of a FET ramp changed only some `id_cal` table values by 0.1 mA, and L and s stayed the same.
 - The output voltage of a floating terminal (half bridge off) is a 2nd-order filter of the `_float_out` voltage (`_node_out`, section 4.3.6). The zero-current voltage copies the driven terminals with fast edges, but the board node follows them slowly. The model state and the floating tracker (4.3.2) use the zero-current voltage, thus only the outputs change.
 - DRV_EN low or L low: both FETs off.
-- `c_node` (default 680 pF) sets the dead-time behavior at small currents (section 7.1).
+- `c_node` (default 680 pF) sets the dead-time behavior at small currents (section 7.1). `board.cfg` sets `t_off_ns` 238, thus the dead time is short (section 7.1.1).
 
 ### 4.2 Motor
 
@@ -738,10 +738,56 @@ VBUS is a constant (default 20 V). A bus capacitor model is a later item.
 
 - `id_dc` at duty 0.02 (cc 25): R pair 3.06 Ω for a 1.1 Ω coil. Approx. 65 ns of high time remains after the turn-on delay.
 
+#### 7.1.1 Dead time and L of the 17HS16 against the board after the VS/VCP rework (2026-11-18)
+
+After the rework, the board gives 3 independent results (`sample0-current.md` 11 and 13):
+
+- Pulse test: A-B 2.62–2.64 mH, B-C 2.71–2.84 mH, C-A 5.81–5.82 mH (2 runs, 20 V). C-A is approx. the sum of the 2 windings (s 1.07–1.09).
+- DC test, Y static low, X 2.2–5 %: the current is 0 at a duty of −0.001 to +0.008 (−20 to +130 ns of the period). Thus the board has almost no dead-time loss, also at 0.3 A.
+- DC test, slope: 662–752 mA per V for the pair A-B (1.33–1.51 Ω).
+
+The sim with `c_node` 680 pF, `t_off_ns` 30, `l_m` 1.5 mH and `r_winding` 1.1 Ω (ideal sense mode, 20 V): A-B 2.74, B-C 3.00, C-A 4.29 mH, s 0.75 ("unclear"). DC: 162 / 624 / 213 mA at X 2.2 % / 5 % (Y static low) / X 46 %, Y 50 %. Board: 312 / 730 / 507 mA.
+
+Cause: the dead-time loss of the sim. With `c_node` 680 pF and approx. 240 ns with both FETs off, a small current swings the terminal only partly, and the pulse loses volt-seconds. The loss depends on the current. Thus it is different for a single winding and for the 2 windings in series (half the current step). The value 680 pF came from the sample-1 d of the board before the rework (section 7.1), when the board sample 0 had no current. With `l_m` 1.5 mH, the loss made the single-winding L agree with the board by chance.
+
+The inductance matrix is not the cause. The windings are at 0 and 90°, thus the mutual inductance is only the l_2 term.
+
+Tests, ideal sense mode, 20 V, `id_auto 512`:
+
+| Change | A-B | B-C | C-A | s |
+|---|---|---|---|---|
+| none (`c_node` 680 pF, `t_off_ns` 30) | 2.736 | 2.995 | 4.292 | 0.75 |
+| `c_node` 2.2 nF | 1.905 | 1.897 | 3.604 | 0.95 |
+| `c_node` 22 nF | 1.680 | 1.636 | 3.317 | 1.00 |
+| `c_node` 100 nF | 1.651 | 1.599 | 3.289 | 1.01 |
+| `t_off_ns` 238 | 1.670 | 1.622 | 3.317 | 1.00 |
+
+(mH, `l_m` 1.5 mH.) A large `c_node` and a long `t_off_ns` both remove the loss. A large `c_node` is not correct. The floating B of 4.3.7 has f0 183 kHz with 2 windings in parallel. With L 2.44 mH, this gives approx. 0.6 nF at the node. Thus the change is `t_off_ns`: the active FET conducts until 30 ns before the other FET turns on (`t_bbm_ns` + `t_on_ns` = 268 ns). A probable cause on the board is the slow turn-off with DRVSTRENGTH 2. This is not measured.
+
+Changes:
+
+- `configs/board.cfg`: `t_off_ns` 238 (default 30).
+- `configs/stepper_17hs16.cfg`: `l_m` 2.44 mH (before: 1.5 mH, the LCR value at 15 kHz, datasheet 2.6 mH). `r_winding` 1.28 Ω (before: 1.1 Ω, datasheet. LCR meter: 1.25–1.32 Ω).
+
+Results with the changes:
+
+| | Board | Sim, ideal (this worktree) | Sim, modes 1 / 2 (`claude/sim-mac-app-8f01f2`, 20 V table, as `-s` overrides) |
+|---|---|---|---|
+| A-B | 2.62–2.64 mH | 2.627 mH | 2.654 / 2.654 mH |
+| B-C | 2.71–2.84 mH | 2.616 mH | 2.511 / 2.516 mH |
+| C-A | 5.81–5.82 mH | 5.318 mH | 5.112 / 5.078 mH |
+| s, result | 1.07–1.09, 2-phase | 1.01, 2-phase | 0.99 / 0.98, 2-phase |
+| DC X 2.2 % / 5 % / 46 % (mA) | 312 / 730 / 507 | 323 / 743 / 558 | not run |
+
+- d per sample at W 3000 ns, A->B, sim mode 1: A0 22.94, A1 20.93, B0 −19.82, B1 −22.40 mA. Board: A0 23.83 / 26.73, A1 21.98 / 21.85, B0 −21.67 / −21.18, B1 −23.37 / −22.54 mA.
+- C-A of the sim is still 9–13 % below the board, and s is approx. 1.0 against 1.07–1.09. A test with `l_2` 0.2 mH and `theta0_deg` 2.7 gives A-B 2.577, B-C 2.660, C-A 5.743 mH (ideal mode). Thus the saliency at the rotor position of the board can be the cause. The rotor position of the board is not known, thus `l_2` and `theta0_deg` did not change.
+- All scenarios run. Without current, the sim edge is 40 ns before the board (section 4.3). This does not change, because the edge without current is at `t_bbm_ns` + `t_on_ns`. With current, the swing now starts at 238 ns (before: 30 ns). The scope comparison of the edges is not done again.
+
 ### 7.2 Sample 0 shows no current on the board
 
 - In all board pulse tests, sample 0 (terminal high) gives d ≈ 0. Only sample 1 shows the current (auto5 at W 3000, A->B: A1 12.05 mA, B1 −13.62 mA).
 - Probable cause (not confirmed): the TMC6200 amplifier measures the current only near 0 V common mode.
+- Update 2026-11-18 (`sample0-current.md`): the DC test gives a gain of 0.00 ± 0.02 in the high state for both samples, and the full gain for sample 0 with the terminal static low. The high-state output is approx. VOFS. Probable cause (not confirmed): VCP is tied to VBUS and VS is not connected to VBUS on the PCB.
 - Consequence: the mean of the 2 samples in motor id halves d. The table weights of `amplifier-recovery.md` that use sample 0 for the current are doubtful.
 
 ### 7.3 Comparison with the board (15.2 V, `id_auto 2048`)
@@ -765,6 +811,7 @@ d per sample at W 3000 ns, mA (the 2 terminals of the pair):
 - Sample 0 has the current in the sim, but not on the board (section 7.2). The firmware uses the mean of the 2 samples, thus the board L is approx. 2 times the sim L. The cause on the board is not known yet.
 - The sim residuals (0.08 to 0.43 mA) agree with the table noise (sd 113 mA for each loop at A1, cc 625).
 - Open items: sample 0 on the board, the C-A pair, and the c_node value.
+- Update 2026-11-18 (`sample0-current.md` 13): after the VS/VCP rework, the board gives A-B 2.621 mH, B-C 2.843 mH, C-A 5.817 mH, s 1.065, 2-phase (`id_auto 2048`, 20.07 V, new table). A-B and B-C agree with the sim. The sim C-A (4.2–4.4 mH) is approx. 25 % lower than the board, and the sim result is "unclear".
 
 ### 7.4 Firmware
 
