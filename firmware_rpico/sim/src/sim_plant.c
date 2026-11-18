@@ -1644,7 +1644,7 @@ static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double*
 // Without the floating columns: d1 instead of d1f, and the driven columns.
 // g is 1 for a commanded edge and float_tr_gain for a move of a floating terminal. A driver-off record ends the sum.
 // A floating fall has the gate _fgate (a fgate row in the file).
-// sigma: the table sd of the newest edge (commanded: at its cc, move: times g a), 0 for a level.
+// sigma: the table sd of the newest edge (commanded: at its cc, move: times a, without float_tr_gain), 0 for a level.
 double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double t, double* sigma_a) {
 	double e = 0.0;
 	double sigma = 0.0;
@@ -1679,7 +1679,8 @@ double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double 
 				if (cmd || move) {
 					double et, sd;
 					_amp_error_edge(p, rise ? EDGE_RISE : EDGE_FALL, r->t, t, &et, &sd);
-					sigma = fabs(g) * sd;
+					// the noise does not use float_tr_gain: a floating terminal has the amplifier noise also without the edge responses (section 4.3.13)
+					sigma = fabs(cmd ? 1.0 : r->a) * sd;
 				}
 			}
 			if (tau > tau_max) {
