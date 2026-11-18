@@ -1,12 +1,11 @@
 #@name Pulse A→B, W 3 µs, response model
 #@about The pulse test with the response model of the amplifier (sense mode 2): DC level of the terminal voltage plus the edge responses of all edges. C floats and follows B, thus C also shows the edge responses.
 #@config board.cfg stepper_17hs16.cfg
-#@set vbus=15.2
 #@sense 2
 #@lanes u i gates adc
 #@adc i_err
 #@view_ms 300 0.04
-# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 -s sense_mode=2 scenarios/07_pulse_ab_3us_response.scn
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s sense_mode=2 scenarios/07_pulse_ab_3us_response.scn
 start
 wait_idle
 drv_en

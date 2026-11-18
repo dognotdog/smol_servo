@@ -79,6 +79,8 @@ typedef struct {
 	double gain;			// set from smol_drv_isense_gain()
 	double zero_v;			// nominal zero (VOFS)
 	double zero_mv[SIM_TERMINALS];
+	// sense modes 1 and 2: gain of the channel with its terminal at VBUS, relative to the gain at 0 V (linear in the terminal voltage, section 4.3.13)
+	double gain_hi[SIM_TERMINALS];
 	double hold_early_ns;	// the ADC hold is this much before counter 0 and TOP
 	double hold_jitter_ns;
 	double adc_noise_lsb;

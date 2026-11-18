@@ -1,11 +1,10 @@
 #@name Pulse A→B, W 3 µs
 #@about Motor id pulse test, pair A→B, 256 cycles, measured amplifier table. Shows the dead time at small currents, the ADC holds on the current and the error of sample 0 and sample 1.
 #@config board.cfg stepper_17hs16.cfg
-#@set vbus=15.2
 #@lanes u i gates adc
 #@adc i_err
 #@view_ms 300 0.04
-# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 scenarios/01_pulse_ab_3us.scn
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg scenarios/01_pulse_ab_3us.scn
 start
 wait_idle
 drv_en

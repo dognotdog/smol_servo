@@ -701,6 +701,37 @@ Results outside the windows (rms in A; model h has the terms of model f, slow st
 - Model h in the fit, per cc: floating 0.03–0.10 A at all VBUS. Exceptions: m15 cc 625 0.21 A and f15 cc 650 0.17 A (session drift), m13 cc 250 0.14 A, n15 cc 100 0.13 A, x15 cc 25 0.20 A. Driven: 0.07–0.13 A, cc 100 and 300 at 0.22–0.28 A.
 - The PWM windows give the same error as the windows from the TB transition, and the width is almost the same (5.4 µs and 4.9 µs, against 5.0 µs). The firmware can compute the PWM windows from the cc only, without the terminal voltage.
 
+#### 4.3.13 Board after the VS/VCP rework (2026-11-18)
+
+The TMC6200 boards had a wiring error: VCP (pin 34) was on VBUS and VS (pin 33) was not connected to VBUS. The user reworked the bench board (`sample0-current.md`). After the rework, the high-state output has the channel offset and the current signal, and the large recovery dips are gone (`sample0-current.md` 10 to 12). Sections 4.3.2 to 4.3.12 describe the board before the rework.
+
+Changes in the sim:
+
+- `configs/board.cfg` is now the reworked board at 20 V. `configs/board_prerework.cfg` has the data of the board before the rework (use it after `board.cfg` or instead of it). `configs/board_15v.cfg` (after `board.cfg`) has the reworked board at 15.2 V.
+- New tables: `data/amp_cal_rework_20v.csv` and `data/amp_cal_rework_15v.csv`, from the `id_cal` logs of `sample0-current.md` 12 (`tools/export_idcal_log.py`).
+  - E is the mean of the up and the down sweep, minus the mean baseline of the sample (bridge on, duty 0). The up and the down value of a cc have the same mean time, thus this removes a linear drift of the baseline.
+  - Both samples are relative to the baseline. The table of 2026-11-16 has sample 0 relative to ZERO_CAL. The baseline of the reworked board is 0.13–0.23 A above ZERO_CAL. The sim has no bridge-on offset, thus the sim baseline is at ZERO_CAL.
+  - The 20 V log does not have the cc 169..757 (the host lost console lines). In that range, the table is linear between the knots of the `cal_show` printout of the same run (16 cc steps).
+- Hold delay of the table: the new tables are from firmware 672729b (`SMOL_SERVO_ADC_HOLD_DELAY_COUNT` 390). The table file has a line `hold,390`. Without the line, the hold is 0 (the table of 2026-11-16).
+  - With a hold delay, the last edge before the hold of sample 0 is a fall for cc < 341, and the last edge before the hold of sample 1 is a rise for cc > 909. Thus each column has rises and falls.
+  - Sense mode 1 finds the table value from the type of the last commanded edge and the time τ since its mid. For a rise: sample 1 at cc = τ + 1250 − hd + d0, then sample 0 at cc = τ − hd + d0. For a fall: sample 0 at cc = hd − d0 − τ, then sample 1 at cc = 1250 + hd − d0 − τ. hd: hold − hold_early (382.5 clocks). d0: the edge delay (41.7 clocks).
+  - At hold 390, the table has no value for τ 316..682 clocks (2.1–4.5 µs). There, the sim uses a linear interpolation between the 2 ends.
+  - `tools/fit_amp_response.py` reads the same line and puts the holds at hold − hold_early after counter 0 and TOP. The response kernels between τ 316 and 682 clocks come only from the smoothness penalty, because no table value has its last edge in that range.
+- New response models: `data/amp_resp_rework_20v.csv` and `data/amp_resp_rework_15v.csv` (`fit_amp_response.py <table> <out> --float none`). d1 is 166 / −38 / −31 mA at 20 V and −20 / −12 / −27 mA at 15.2 V (before the rework: 1736 / 3448 / 2897 mA). Residual at cc 150..1050: 4–44 mA rms.
+  - The floating kernels, d1f and the floating fall gate (4.3.3 to 4.3.6) are from the board before the rework. The new files do not have them. Thus a floating terminal uses d1 and the driven kernels (4.3.2). A floating test on the reworked board is not done.
+  - The output filter of a floating terminal (`float_node_f0`, `float_node_zeta`, `float_node_vd`) is a model of the terminal voltage, not of the amplifier. It did not change.
+- New parameter `gain_hi.0..2` (sense modes 1 and 2): the gain with the terminal at VBUS, relative to the gain at 0 V. The sim adds (k − 1) · i to the error, with k = 1 + (gain_hi − 1) · x, x = the terminal output voltage / VBUS (0..1). Default 1. `board.cfg` has 1.03 / 0.875 / 1.11 (A / B / C), from the DC test of `sample0-current.md` 11.1 (9.2–20 V, both directions). The A value is from pair A->B only (the A values of pair C->A are not reliable). The cause of the gain difference is not known.
+- The app uses the table and the response model of the configs. Before, it loaded `data/amp_cal16.csv` for sense modes 1 and 2.
+- The scenarios run at 20 V (before: 15.2 V).
+
+Checks:
+
+- With `board_prerework.cfg` and `-s vbus=15.2`, the output of the section 8 sequence is byte-identical to the output of commit 672729b, in sense mode 1 and in sense mode 2.
+  - After the dead-time fix (section 7.1.1), `board.cfg` has `t_off_ns` 238, and `stepper_17hs16.cfg` has new `l_m` and `r_winding` values. These values also apply with `board_prerework.cfg`. To get the output of commit 672729b, add `-s t_off_ns=30 -s l_m=1.5e-3 -s r_winding=1.1` (checked: byte-identical in sense modes 1 and 2, configs `board.cfg`, `stepper_17hs16.cfg`, `board_prerework.cfg`).
+- `fit_amp_response.py` on the table of 2026-11-16 gives the same `amp_resp.csv` as before.
+- Sim `id_cal` with the 20 V table against the input table (cc 25..1225, mA): mode 1 rms 28–37 mA, median −21 to +25 mA. The median is the offset of the sim baseline: the baseline is long after a fall, thus mode 1 uses the end value of the sample 1 column (cc 25). Mode 2: median −2 to +5 mA, rms 7–32 mA outside the timing-sensitive ranges (cc 150..330 and 950..1225 of A0: up to 57 mA).
+- Comparison with the board: section 7.7.
+
 ### 4.4 Supply
 
 VBUS is a constant (default 20 V). A bus capacitor model is a later item.
@@ -822,9 +853,11 @@ d per sample at W 3000 ns, mA (the 2 terminals of the pair):
 ```
 cd firmware_rpico/sim
 cmake -S . -B build && cmake --build build
-./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 \
+./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg \
     -e "start; wait_idle; drv_en; id_cal; wait_idle 120000; id_auto 2048; wait_idle 120000"
 ```
+
+- `board.cfg` is the board after the VS/VCP rework at 20 V (section 4.3.13). The results of sections 7.3 and 7.6 are from the board before the rework: `-c configs/board_prerework.cfg -s vbus=15.2` after `board.cfg`.
 
 - `-c file`: parameter file (lines "name value", and "amp_table path"). `-s name=value`: one parameter. `-p`: print all parameters.
 - `-e "cmd; cmd"` or a script file: the commands (see `sim_command` in `sim_cmd.c`). `SIM_STATS=1` prints the step count at the exit.
@@ -861,6 +894,33 @@ d per sample at W 3000 ns, mA (the 2 terminals of the pair):
 - With the old hold, the board sample 1 of A->B was A1 12.05, B1 −13.62 mA (section 7.3). Now it is 18.31 / −17.04 mA. In the sim, it changed only from 15.98 / −13.77 to 17.09 / −13.27 mA. At cc 625 ± 113, the old hold of sample 1 was 3.4 µs after the fall command, in the blackout window (4.9 µs). The new hold is outside the windows. Thus the old board value was probably low because of the amplifier recovery.
 - Sense mode 1 and mode 2 give the same result. The cc of the pulse test (512–738) is in the valid range of both samples, where the amplifier error is flat.
 - Open items: the sample 0 gain on the board (common mode near VBUS, `n17-servo-design.tex:509`: the shunts are in the phase lines), the sample 1 difference (c_node and the dead-time loss, section 7.1), and model h (4.3.12), which is not in the sim yet.
+
+### 7.7 Comparison with the board after the VS/VCP rework (2026-11-18, 20 V, `id_auto 2048`)
+
+Board: `sample0-current.md` 13 (20.07 V, the 20 V table). Sim: the section 8 sequence with `board.cfg` (20 V, the 20 V table, section 4.3.13).
+
+The sim values of this section are from before the dead-time fix (section 7.1.1). With the fix: A-B 2.654, B-C 2.511 / 2.516, C-A 5.112 / 5.078 mH, s 0.99 / 0.98, 2-phase (modes 1 / 2).
+
+| Pair | Board | Sim, mode 1 | Sim, mode 2 | Sim, mode 1, gain_hi 1 |
+|---|---|---|---|---|
+| A-B | 2.621 mH | 2.744 mH | 2.750 mH | 2.684 mH |
+| B-C | 2.843 mH | 3.032 mH | 3.030 mH | 3.013 mH |
+| C-A | 5.817 mH | 4.306 mH | 4.298 mH | 4.457 mH |
+| s, result | 1.065, 2-phase | 0.745, unclear | 0.744, unclear | 0.782, unclear |
+
+d per sample at W 3000 ns, mA:
+
+| Pair | Board | Sim, mode 1 |
+|---|---|---|
+| A->B | A0 23.83, A1 21.98, B0 −21.67, B1 −23.37 | A0 21.89, A1 23.88, B0 −17.35, B1 −18.20 |
+| B->C | B0 20.03, B1 22.48, C0 −22.02, C1 −18.90 | B0 17.04, B1 19.31, C0 −20.08, C1 −17.50 |
+| C->A | A0 −10.90, A1 −10.88, C0 11.22, C1 10.20 | A0 −13.71, A1 −14.16, C0 14.41, C1 13.38 |
+
+- With `board_15v.cfg` (15.2 V, the 15 V table, mode 1): 2.853 / 3.083 / 4.342 mH, s 0.731. A board run at 15 V with the 15 V table is not done.
+- Sample 0 now has the current on the board and in the sim. The factor of approx. 2 between the board L and the sim L (sections 7.3 and 7.6) is gone.
+- A-B and B-C: the sim L is 4–7 % above the board L. C-A: the sim L is 26 % below the board L, thus the sim s is 0.745 and the result is "unclear". The board C-A is approx. the sum of A-B and B-C (2 windings in series). This difference is not from the amplifier model, because the ideal sense mode gives approx. the same C-A (4.23 mH at 15.2 V, section 7.3). It is an open item of the motor or bridge model.
+- gain_hi moves the ratios of sample 0 to sample 1 of B in the direction of the board (B0 / B1 of A->B: board 0.93, sim 0.95, sim with gain_hi 1: 1.09). For A, the sim ratio A0 / A1 of A->B is 0.92 (board 1.08), also with gain_hi 1 (0.89).
+- Floating A in B->C: board A0 −5.59, A1 3.48 mA. Sim mode 1: A0 1.02, A1 −1.84 mA. Mode 2: A0 4.55, A1 −2.25 mA. The floating terminal model of the reworked board is not measured (section 4.3.13).
 
 ## 9. App (macOS)
 
