@@ -65,7 +65,7 @@ PWM slices (`boards/smol_servo_rpico.h`):
 |---|---|---|
 | 3 | PWMR | Brake resistor, 60 kHz up/down |
 | 4, 5, 8 | PWMA, PWMB, PWMC | Bridge phases, 60 kHz up/down. A = PWM (H input), B = EN (L input). |
-| 6 | PWM_ADC | ADC trigger, 240 kHz. Its counter starts 150 clocks early. |
+| 6 | PWM_ADC | ADC trigger, 240 kHz. Its counter starts with a preset (`ADC_PWM_COUNTER_PRESET`, `smol_servo_adc.c`). Since 2026-11-17, each trigger is 330 clocks after counter 0, TOP and the 2 slot points between them (section 3.1). |
 | 7 | PWM_SERVO_LOOP | 20 kHz |
 | 9 | PWM_DOUBLETIME | 120 kHz, not phase-correct. Not used: no pin, DMA or IRQ. Probably obsolete, kept for now (owner, 2026-11-09). |
 | 10 | PWM_MAG | AS5047D transaction trigger, 80 kHz. Its counter starts with an offset that aligns its phase with the bridge PWM. |
@@ -94,9 +94,12 @@ ADC  ... 0.0 0.1 0.2 0.3 1.0 1.1 1.2 1.3 2.0 2.1 2.2 2.3 0.0 ...
 ADC-IRQ                x               x               x
 ```
 
+- The ADC marks are the slot points: counter 0, TOP and the 2 points between them. Since 2026-11-17, each hold is 2.6 µs after its mark (section 3.1).
+- The diagram shows the ADC IRQ before the PWM wrap. With the hold delay, it comes 0.3 µs after the wrap (section 3.3).
+
 ### 3.1 Current samples
 
-- In bridge PWM period k (k = 0, 1, 2), the ADC samples the current of phase k two times. The samples are at counter 0 and at counter TOP. The two other ADC samples in that period read auxiliary channels.
+- In bridge PWM period k (k = 0, 1, 2), the ADC samples the current of phase k two times. The holds are 2.6 µs after counter 0 (sample 0) and 2.6 µs after TOP (sample 1). The two other ADC samples in that period read auxiliary channels.
 - ADC order in block k: `I_k(0)`, `aux(2k+3)`, `I_k(TOP)`, `aux(2k+4)`. The auxiliary channels are 3 VBUS, 4 VDD, 5 to 7 ADCA to ADCC, 8 chip temperature.
 - The ADC is a point sampler: it holds the input approx. 0.4 µs after the trigger (CS write with START_ONCE, `SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT` 60 clocks). The conversion then takes 2 µs.
 - Since 2026-11-17, the hold is `SMOL_SERVO_ADC_HOLD_DELAY_COUNT` (390 clocks, 2.6 µs) after counter 0 and TOP: measured at +2.54 µs (before: −0.05 µs). The trigger is then 330 clocks after counter 0 and TOP (`SMOL_SERVO_ADC_ADVANCE_COUNT` = −330). Reason: the amplifier needs approx. 5 µs after a switching edge, thus a late hold in each state is valid for more duties (`simulator-design.md` 4.3.12). The first trigger after the start is then in slot 0 (before: slot 1), so the first DMA block has 4 reads (before: 3).
@@ -104,7 +107,7 @@ ADC-IRQ                x               x               x
 - The ADC FIFO IRQ comes after each block of 4 samples. Without the hold delay, it came about half an ADC period before the next bridge PWM wrap. With the hold delay, it comes 0.3 µs after the wrap, before the PWM IRQ (section 3.3). In both cases, the ADC data is ready before the loop start.
 - Thus each phase current has 2 samples per loop, and the 3 phases are sampled at different times. They are not a simultaneous set.
 - The CS ring buffer has 4 blocks, and the pattern has 3 blocks. The DMA runs a ring slot again 4 blocks later. Thus the FIFO IRQ refills the slot that just ran with pattern `(block + 4) % 3`, and stores the samples at the index of the block that ran. Before 2026-11-09, the refill used the pattern that had just run. Phase 2 then ran two times (blocks 3 and 4), and after that the phase order was one bridge PWM period late at each loop, permanently.
-- Measured sample ages at the loop IRQ after the correction (clocks, counter 0 / TOP): phase 0 7448 / 6198, phase 1 4946 / 3696, phase 2 2446 / 1196. Phase 2 is the newest, as the startup alignment intends. Before the correction, phase 1 was the newest and phase 2 was one loop (7461 clocks) old.
+- Measured sample ages at the loop IRQ after the correction (clocks, counter 0 / TOP): phase 0 7448 / 6198, phase 1 4946 / 3696, phase 2 2446 / 1196. Phase 2 is the newest, as the startup alignment intends. Before the correction, phase 1 was the newest and phase 2 was one loop (7461 clocks) old. These ages are from before the hold delay. The holds are now 390 clocks later, so the ages should be approx. 390 clocks smaller (not measured again).
 - The TMC6200 amplifier output has a spike of 2 µs to 4 µs after each switching edge (datasheet 6.1). `smol_servo_isense.c` selects the sample that has more than `ISENSE_SETTLING_CYCLES` (600 clocks, 4 µs) of margin to an edge.
 - `smol_adc_get_isense_values()` returns the 3 × 2 samples in volts, with a timestamp (timer 1, sysclk) for each sample.
 
@@ -116,9 +119,23 @@ ADC-IRQ                x               x               x
 
 ### 3.3 Loop trigger and latency
 
-- The PWM wrap IRQ writes the CC values for the period after the next one. After the period that samples phase 2, it sets the loop IRQ pending (`smol_servo_signal_loop()`).
+- The PWM wrap IRQ at the start of period n writes the CC registers for period n + 1 (the double buffer loads them at the next wrap). The CC buffer index of a period is the phase that the ADC samples in that period. After the period that samples phase 2, the IRQ sets the loop IRQ pending (`smol_servo_signal_loop()`).
 - The loop then has the current samples of all 3 phases from the last 3 PWM periods.
-- Latency from sensor sample to PWM output: 5 bridge PWM periods (83 µs). See the comment in `smol_servo_loop_irq_handler`.
+- **Latency** (from the code, confirmed on the board 2026-11-18):
+  - Loop m computes its output. Loop m + 1 copies it to the CC buffers at its start (`smol_pwm_fill(…, 2)`). Thus output k0 of loop m starts 5 PWM periods after the loop IRQ of loop m, k1 after 6 periods and k2 after 7 periods.
+  - The value "5 periods (83 µs)" in the comment of `smol_servo_loop_irq_handler` is only the time from the loop IRQ (the end of the newest sample period) to the start of k0.
+  - Time from the ADC hold to the start of output k0:
+
+    | Sample | A0 | A1 | B0 | B1 | C0 | C1 |
+    |---|---|---|---|---|---|---|
+    | PWM periods | 7.84 | 7.34 | 6.84 | 6.34 | 5.84 | 5.34 |
+    | µs | 131 | 122 | 114 | 106 | 97 | 89 |
+
+  - Time from the loop timestamp (the wrap of the loop IRQ) to the middle of output period k: 5.5 + k periods, thus 92, 108 and 125 µs. Use these values for the angle prediction (section 6, step 5).
+  - Output k runs in the period where the ADC samples phase (k + 2) mod 3: k0 with phase 2 (C), k1 with phase 0 (A), k2 with phase 1 (B).
+  - Thus the pulse of the pulse test (k1) is in the A sample period. A1 is between the 2 pulse windows and sees approx. half of the step. The samples from B0 on see the full step.
+  - Board check (`id_pulse 0 3000 512`, 20 V, A->B): the X pulse for segment 0 shows in the samples of segment 2. There B1 is already at the P1 level (63.5 mA, P1 65.6 mA). A1 has the switching disturbance of the pulse in segments 2 and 11 (−95 and −114 mA, plateaus 42–74 mA).
+  - Possible change, not done: if loop m copies its own output at its end, the latency is 3 periods (50 µs) less. The PWM IRQ of the next wrap reads the buffer at approx. 19.7 µs (after the ADC IRQ), and the MOTOR_ID loop ends at 16.25 µs (16.46 µs max). A longer state (control) can need more time.
 - **Measured loop timing** (2026-11-10, motor id pulse test at 625 cc; t = 0 at the bridge PWM wrap (counter 0) of the loop signal; figures `scope/loop-fill-timing.png`, `scope/loop-end-sweep.png`, `scope/adc-irq-end-sweep.png`):
 
   | Event | Time |
@@ -224,7 +241,7 @@ VBUS ─────────────────────────
 2. **Angle.** Convert the 14-bit `ANGLEUNC` to radians and unwrap it to a multi-turn position. Use the age of each sample in the estimator.
 3. **Estimator.** Predict the state to the time of each measurement, then update it. The current samples come at 6 different times per loop. `notes/motor-driver-model-analysis.md` section 5.1 to 5.4 describes the model and the defects to correct first.
 4. **Controller.** It calculates the phase voltages from the state estimate and the setpoint. Section 10 lists the open decision about its type.
-5. **PWM.** Duty = U_phase / U_bus, limited to the range that keeps the valid current sample (section 3.1). Predict the rotor angle to the middle of the PWM period that applies the duty (latency 83 µs, section 3.3). Correct for the dead time (`smol_drv_bbm_ns()`, the config key `bbmclks` times 42 ns).
+5. **PWM.** Duty = U_phase / U_bus, limited to the range that keeps the valid current sample (section 3.1). Predict the rotor angle to the middle of the PWM period that applies the duty (92, 108 or 125 µs after the loop timestamp for k = 0, 1, 2, section 3.3). Correct for the dead time (`smol_drv_bbm_ns()`, the config key `bbmclks` times 42 ns).
 
 ## 7. Proposed modes and startup sequence
 

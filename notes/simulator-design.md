@@ -658,6 +658,7 @@ Fifth step: blackout windows from the PWM timing (model h).
 | same, 15 V | 1.34–1.74 µs | 1.32–1.70 µs |
 
 - Thus the A/C switching is 0.38 µs after the command (BBM 168 ns + approx. 0.21 µs), for both edges and at 15 and 20 V. The earlier estimate in `amplifier-recovery.md` section 3 (PWM edge + BBM + 0.1 µs = 0.27 µs) used the IRQ-driven GPIO 9 as the reference. That GPIO has an interrupt latency and approx. 0.1 µs of jitter.
+- Comparison with the sim (2026-11-18): the 0.38 µs is the time of the spike (the ringing just after the switching). The centre of the driven TB transition is 0.06 µs earlier, thus 0.32 µs after the command. Without current, the sim terminal ramp starts t_bbm_ns + t_on_ns = 268 ns after the command, and its centre is at 278 ns (t_slew_ns 20 ns). The sim edge is thus approx. 40 ns early. This is small compared with the blackout windows (4.9 and 5.4 µs) and the hold delay (2.6 µs). The parameters are not changed. With current, the edge can also come at the turn-off (t_off_ns) when the current swings the node (section 7.1). That case is not measured.
 - Each edge of the debug GPIO couples into all 4 analog channels (a spike at +0.02 µs). The other debug GPIOs (D0, D1) also show such spikes in the old captures. They are not switching events.
 - Times relative to the A/C switching (all sets with the amplifiers on, tol 15 mV; in brackets: tol 20 mV). Add 0.38 µs for the time after the command:
 

@@ -167,7 +167,7 @@ The mechanical angle formula `q = 2·num_phases/(num_slots·num_poles)` and `mec
 | Control loop | 16.7 kHz (`:409`) | 20 kHz, one loop per 3 PWM periods (`smol_servo_parameters.h:41-44`) |
 | ADC | STM32 ADC2, 16× oversampling (`:505`) | RP2350 ADC at 240 kHz, 2 µs per sample (`smol_servo_adc.c:8`, `smol_servo_parameters.h:49-52`) |
 | Encoder | Once per control cycle (`:534`) | 80 kHz, 4 reads per loop (`smol_servo_parameters.h:54-56`) |
-| Sensor-to-PWM delay | Not stated | 5 PWM periods = 83 µs (`smol_servo_loop.c:47-54`) |
+| Sensor-to-PWM delay | Not stated | Loop IRQ to the start of the output: 5 PWM periods (83 µs). ADC hold to the start of the output: 89–131 µs (`servo-loop-design.md` 3.3) |
 
 The model in `smol_servo_model.c` uses `U_phase[n] = U_bus · PWM[n]` (`:104`). This assumes an ideal switch.
 
@@ -296,7 +296,7 @@ The order is by impact on control quality. The highest impact is first.
 
 ### 5.3 Encoder and PWM delays are not in the model
 
-- **Problem.** Sensor delay is about 100 µs (`n17-servo-design.tex:523`). PWM output delay is 83 µs (`smol_servo_loop.c:54`). With 50 pole pairs, 180 µs is 3.2° electrical per rev/s, and 32° at 10 rev/s. Both firmwares read `ANGLEUNC`.
+- **Problem.** Sensor delay is about 100 µs (`n17-servo-design.tex:523`). PWM output delay is 92–125 µs from the loop timestamp to the middle of the output period (`servo-loop-design.md` 3.3, corrected 2026-11-18: before, 83 µs). With 50 pole pairs, approx. 210 µs (100 µs + 108 µs) is 3.8° electrical per rev/s, and 38° at 10 rev/s. Both firmwares read `ANGLEUNC`.
 - **Next step.** Choose one method. Method A: read `ANGLECOM` (the AS5047D delay compensation) and measure the remaining delay. Method B: keep `ANGLEUNC` and put the sensor delay into the measurement time of the filter. In both methods, predict the rotor angle to the middle of the PWM period that applies the new duty. Measure the delay on the bench with a constant-speed run and the zero crossings of the EMF.
 
 ### 5.4 Current-sense model and calibration
