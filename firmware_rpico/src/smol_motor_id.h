@@ -19,10 +19,10 @@ typedef enum {
  * Core 0: set the parameters and clear the sums. Call them only when the loop is not in MOTOR_ID. Return 0 on success.
  * pair: 0 = A->B, 1 = B->C, 2 = C->A.
  * Pulse test: w_ns is the pulse width, cycles is the number of 12-loop cycles to average.
- * DC test: duty is the duty of X (Y has duty 0), loops is the test duration.
+ * DC test: duty is the duty of X, duty_y the duty of Y (0: the normal test; > 0: a test option, X and Y have duty_y in the settle phase), loops is the test duration.
  */
 int smol_motor_id_prepare_pulse(uint32_t pair, uint32_t w_ns, uint32_t cycles);
-int smol_motor_id_prepare_dc(uint32_t pair, float duty, uint32_t loops);
+int smol_motor_id_prepare_dc(uint32_t pair, float duty, float duty_y, uint32_t loops);
 /**
  * Recovery test, for a disconnected motor: all 3 terminals get the same duty (0..1) for loops (18..20000) after the settle phase. The result is the amplifier error at this duty.
  */

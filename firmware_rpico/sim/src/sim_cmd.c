@@ -220,11 +220,11 @@ int sim_command(char* line) {
 	}
 	else if ((0 == strcmp(cmd, "id_pulse")) || (0 == strcmp(cmd, "id_dc"))) {
 		bool pulse = (0 == strcmp(cmd, "id_pulse"));
-		unsigned long v[3] = {0, pulse ? 500 : 20, pulse ? 64 : 2000};
-		if (_args(args, v, 3) < 0)
+		unsigned long v[4] = {0, pulse ? 500 : 20, pulse ? 64 : 2000, 0};
+		if (_args(args, v, pulse ? 3 : 4) < 0)
 			return -1;
 		int r = pulse ? smol_motor_id_prepare_pulse((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2])
-			: smol_motor_id_prepare_dc((uint32_t)v[0], (float)v[1] * 1e-3f, (uint32_t)v[2]);
+			: smol_motor_id_prepare_dc((uint32_t)v[0], (float)v[1] * 1e-3f, (float)v[3] * 1e-3f, (uint32_t)v[2]);
 		if (r == 0)
 			smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 	}

@@ -84,16 +84,16 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 	}
 	else if ((0 == strcmp("id_pulse", cmd)) || (0 == strcmp("id_dc", cmd))) {
 		// id_pulse [pair 0..2] [w_ns] [cycles], defaults 0 500 64
-		// id_dc [pair 0..2] [duty_permille] [loops], defaults 0 20 2000
+		// id_dc [pair 0..2] [duty_permille] [loops] [duty_y_permille], defaults 0 20 2000 0
 		// pair 0 = A->B, 1 = B->C, 2 = C->A
 		bool pulse = (0 == strcmp("id_pulse", cmd));
-		unsigned long v[3] = {0, pulse ? 500 : 20, pulse ? 64 : 2000};
+		unsigned long v[4] = {0, pulse ? 500 : 20, pulse ? 64 : 2000, 0};
 		char* p = args;
-		for (size_t i = 0; i < 3 && *p; ++i) {
+		for (size_t i = 0; i < (pulse ? 3u : 4u) && *p; ++i) {
 			char* end = NULL;
 			v[i] = strtoul(p, &end, 10);
 			if (end == p) {
-				warn_println("usage: id_pulse [pair 0..2] [w_ns] [cycles], id_dc [pair 0..2] [duty_permille] [loops]");
+				warn_println("usage: id_pulse [pair 0..2] [w_ns] [cycles], id_dc [pair 0..2] [duty_permille] [loops] [duty_y_permille]");
 				return;
 			}
 			p = end;
@@ -105,7 +105,7 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 			return;
 		}
 		int r = pulse ? smol_motor_id_prepare_pulse((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2])
-			: smol_motor_id_prepare_dc((uint32_t)v[0], (float)v[1] * 1e-3f, (uint32_t)v[2]);
+			: smol_motor_id_prepare_dc((uint32_t)v[0], (float)v[1] * 1e-3f, (float)v[3] * 1e-3f, (uint32_t)v[2]);
 		if (r == 0)
 			smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 	}

@@ -40,6 +40,7 @@
  * Core 0 prints the mean waveform. The output delay (5 PWM periods) moves the plateaus relative to the segments. The waveform shows the alignment on the bench.
  *
  * DC test (smol_motor_id_prepare_dc): X duty d, Y duty 0, for a number of loops. The mean voltage d * U_bus drives a DC current X->Y of d * U_bus / R_pair. Core 1 adds the samples of the second half into segment 0. This test does not depend on the pulse timing, and it checks the output path.
+ * Test option: Y duty d_y > 0. Then X and Y have the duty d_y in the settle phase (the baseline has the same common mode), and X has d, Y has d_y in the test. The current is (d - d_y) * U_bus / R_pair. With d_y, the terminal state at each sample hold (high or low) is set independently of the sample (notes/sample0-current.md).
  *
  * Recovery test (smol_motor_id_prepare_rec, id_rec): all 3 terminals get the same duty in all PWM periods, after the settle phase at duty 0 (all 3 low side on). The terminal voltages are equal, so no current flows, also with a motor. Each sample then shows only the amplifier error for this duty: the response to the own switching edges (ringing and recovery tail) and the common mode error of the terminal voltage. Core 1 adds the samples in 9 time bins of equal length, so that a slow drift is visible. The rotor must not turn. A connected, stationary motor gives the same result as a disconnected motor on the bench, because the timing differences between the phases are too small to drive a current.
  *
@@ -69,6 +70,8 @@
 #define MOTOR_ID_SETTLE_LOOPS (200u)
 // DC test: duty of X 0..0.05, 2..20000 loops (1 s)
 #define MOTOR_ID_DC_DUTY_MAX (0.05f)
+// DC test option (Y duty): max duty of X and Y (cc 1225, notes/amplifier-recovery.md 3.4)
+#define MOTOR_ID_DC_COMMON_MAX (0.98f)
 #define MOTOR_ID_DC_LOOPS_MAX (20000u)
 // recovery test: 18..20000 loops (1 s), MOTOR_ID_REC_BINS time bins
 #define MOTOR_ID_REC_LOOPS_MIN (18u)
@@ -129,6 +132,7 @@ static float _duty_pulse_up = 0.0f;
 static float _duty_pulse_dn = 0.0f;
 static float _w_eff_s = 0.0f;
 static float _duty_dc = 0.0f;
+static float _duty_dc_y = 0.0f;
 static float _duty_rec = 0.0f;
 
 // core 0 clears them, core 1 writes them in MOTOR_ID, core 0 reads them after MOTOR_ID_DONE
@@ -213,11 +217,12 @@ int smol_motor_id_prepare_pulse(uint32_t pair, uint32_t w_ns, uint32_t cycles) {
 	return 0;
 }
 
-int smol_motor_id_prepare_dc(uint32_t pair, float duty, uint32_t loops) {
+int smol_motor_id_prepare_dc(uint32_t pair, float duty, float duty_y, uint32_t loops) {
 	if (_check_pair(pair) != 0)
 		return -1;
-	if (!(duty >= 0.0f) || (duty > MOTOR_ID_DC_DUTY_MAX)) {
-		err_println("motor id: DC duty %.3f not possible (0..%.2f)", duty, MOTOR_ID_DC_DUTY_MAX);
+	if (!(duty >= 0.0f) || !(duty_y >= 0.0f) || (duty > MOTOR_ID_DC_COMMON_MAX) || (duty_y > MOTOR_ID_DC_COMMON_MAX)
+		|| (duty - duty_y > MOTOR_ID_DC_DUTY_MAX) || (duty_y - duty > MOTOR_ID_DC_DUTY_MAX)) {
+		err_println("motor id: DC duty X %.3f, Y %.3f not possible (0..%.2f, difference max %.2f)", duty, duty_y, MOTOR_ID_DC_COMMON_MAX, MOTOR_ID_DC_DUTY_MAX);
 		return -1;
 	}
 	if ((loops < 2) || (loops > MOTOR_ID_DC_LOOPS_MAX)) {
@@ -228,6 +233,7 @@ int smol_motor_id_prepare_dc(uint32_t pair, float duty, uint32_t loops) {
 	_pair = pair;
 	_count = loops;
 	_duty_dc = duty;
+	_duty_dc_y = duty_y;
 	_clear();
 	return 0;
 }
@@ -436,7 +442,7 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 	uint32_t x = _pair_x[_pair];
 	uint32_t y = _pair_y[_pair];
 	uint32_t z = _pair_z[_pair];
-	const float zero = (_mode == MOTOR_ID_MODE_PULSE) ? _duty_zero : 0.0f;
+	const float zero = (_mode == MOTOR_ID_MODE_PULSE) ? _duty_zero : _duty_dc_y;
 	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
 		out->duty[k][x] = zero;
 		out->duty[k][y] = zero;
@@ -467,8 +473,10 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 			}
 		}
 		else {
-			for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k)
+			for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
 				out->duty[k][x] = _duty_dc;
+				out->duty[k][y] = _duty_dc_y;
+			}
 		}
 	}
 
@@ -898,13 +906,13 @@ void smol_motor_id_evaluate(void) {
 	float sd[SMOL_SERVO_PHASES][2];
 
 	if (_mode == MOTOR_ID_MODE_DC) {
-		info_println("motor id: DC pair %c->%c, duty %.4f, %" PRIu32 " loops, VBUS %.2f V", _phase_names[x], _phase_names[y], _duty_dc, _count, vbus);
+		info_println("motor id: DC pair %c->%c, duty X %.4f Y %.4f, %" PRIu32 " loops, VBUS %.2f V", _phase_names[x], _phase_names[y], _duty_dc, _duty_dc_y, _count, vbus);
 		info_println("motor id: A0 A1 B0 B1 C0 C1 mean mA minus baseline (sigma mA)");
 		_segment_stats(0, n, m, sd);
 		_print_segment("dc", 0, m, sd);
 		// TOP sample: the middle of the low time of both legs, away from the edges of X near counter 0
 		float i_x = m[x][1];
-		float u = _duty_dc * vbus;
+		float u = (_duty_dc - _duty_dc_y) * vbus;
 		if (fabsf(i_x) > 0.0f)
 			info_println("motor id: I(X) %.1f mA, I(Y) %.1f mA, I(Z) %.1f mA, mean voltage %.3f V, R pair %.3f Ohm", 1e3f * i_x, 1e3f * m[y][1], 1e3f * m[_pair_z[_pair]][1], u, u / i_x);
 		else
