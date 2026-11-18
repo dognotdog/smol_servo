@@ -12,6 +12,10 @@
 #include "lfs.h"
 #include "smol_fs.h"
 #include "hardware/sync.h"
+#include "hardware/structs/qmi.h"
+#include "hardware/structs/pads_qspi.h"
+#include "hardware/xip_cache.h"
+#include "pico/bootrom.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -38,6 +42,61 @@ lfs_t* smol_lfs(void) {
 
 volatile uint32_t smol_fs_flash_op = SMOL_FS_OP_NONE;
 volatile uint32_t smol_fs_flash_seq = 0;
+
+volatile uint32_t smol_fs_flash_step = SMOL_FS_STEP_NONE;
+
+/**
+ * Flash erase or program: the same steps as the SDK flash_range_erase() / flash_range_program() (hardware_flash/flash.c, SDK 2.2.0), but without the ROM connect_internal_flash.
+ * - connect_internal_flash resets IO_QSPI and PADS_QSPI through RESETS. During this reset, APB accesses of core 1 wait up to approx. 2.2 us (PWM, ADC, also the ADC trigger DMA). This makes the realtime loop late (notes/servo-loop-design.md, section 3.4).
+ * - The step is not necessary here: boot2 connected the QSPI pads to the QMI at boot, and the firmware does not change them.
+ * - Other differences: the boot2 copy is made here, and QMI window 1 is always restored (no PSRAM on CS1).
+ * - smol_fs_flash_step marks the step, for the core 1 bus probe (DEBUG_BUS_PROBE, smol_bus_probe.c).
+ */
+#define BOOT2_WORDS (64)
+static uint32_t _boot2[BOOT2_WORDS];
+static bool _boot2_ok = false;
+
+static void __no_inline_not_in_flash_func(_rom_flash_op)(bool erase, uint32_t offs, const uint8_t* data, size_t count) {
+	rom_flash_exit_xip_fn exit_xip = (rom_flash_exit_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_EXIT_XIP);
+	rom_flash_range_erase_fn rom_erase = (rom_flash_range_erase_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_RANGE_ERASE);
+	rom_flash_range_program_fn rom_program = (rom_flash_range_program_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_RANGE_PROGRAM);
+	rom_flash_flush_cache_fn flush = (rom_flash_flush_cache_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_FLUSH_CACHE);
+	if (!_boot2_ok) {
+		const volatile uint32_t* from = (const volatile uint32_t*)BOOTRAM_BASE;
+		for (size_t i = 0; i < BOOT2_WORDS; ++i)
+			_boot2[i] = from[i];
+		_boot2_ok = true;
+	}
+	uint32_t pads[count_of(pads_qspi_hw->io)];
+	smol_fs_flash_step = SMOL_FS_STEP_CLEAN;
+	// commit pending writes to external RAM before the flush
+	xip_cache_clean_all();
+	for (size_t i = 0; i < count_of(pads_qspi_hw->io); ++i)
+		pads[i] = pads_qspi_hw->io[i];
+	uint32_t m1_timing = qmi_hw->m[1].timing, m1_rcmd = qmi_hw->m[1].rcmd, m1_rfmt = qmi_hw->m[1].rfmt;
+	// no flash access after this point
+	__compiler_memory_barrier();
+	smol_fs_flash_step = SMOL_FS_STEP_EXIT_XIP;
+	exit_xip();
+	smol_fs_flash_step = SMOL_FS_STEP_ROM_OP;
+	if (erase)
+		rom_erase(offs, count, FLASH_BLOCK_SIZE, 0xd8);
+	else
+		rom_program(offs, data, count);
+	smol_fs_flash_step = SMOL_FS_STEP_FLUSH;
+	// also removes the CSn IO force of exit_xip
+	flush();
+	smol_fs_flash_step = SMOL_FS_STEP_XIP_SETUP;
+	((void (*)(void))((intptr_t)_boot2 + 1))();
+	smol_fs_flash_step = SMOL_FS_STEP_RESTORE;
+	for (size_t i = 0; i < count_of(pads_qspi_hw->io); ++i)
+		pads_qspi_hw->io[i] = pads[i];
+	qmi_hw->m[1].timing = m1_timing;
+	qmi_hw->m[1].rcmd = m1_rcmd;
+	qmi_hw->m[1].rfmt = m1_rfmt;
+	__compiler_memory_barrier();
+	smol_fs_flash_step = SMOL_FS_STEP_NONE;
+}
 
 static void _op_begin(smol_fs_op_t op) {
 	smol_fs_flash_op = op;
@@ -66,7 +125,7 @@ typedef struct {
 
 static void _safe_prog(void* context) {
 	_program_params_t* param = context;
-	flash_range_program(param->offs, param->buffer, param->size);
+	_rom_flash_op(false, param->offs, param->buffer, param->size);
 }
 
 static int _flash_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, const void *buffer, lfs_size_t size) {
@@ -101,7 +160,8 @@ static int _flash_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t 
 
 static void _safe_erase(void* context) {
 	uintptr_t* offs = context;
-	flash_range_erase(*offs, 1);
+	// one sector (ROM: block erase only for an aligned 64 KB range)
+	_rom_flash_op(true, *offs, NULL, FLASH_SECTOR_SIZE);
 }
 
 static int _flash_erase(const struct lfs_config *c, lfs_block_t block) {

@@ -789,6 +789,31 @@ cmake -S . -B build && cmake --build build
 - Result in `id_pulse 0 3000 256`, A sample 1, plateaus only: E was 726 mA and 774 mA in P1 (+27 mA and +21 mA), and 793–806 mA in the other plateaus. This error follows the current, thus the plateau differences do not remove it. The firmware got A1 −5.56 mA for a true current of approx. +19 mA, and `id_auto 2048` gave A-B 54.5 mH (with sample 0 at zero current).
 - The table is E against the commanded cc, measured at approx. zero current, so it already holds the real edge timing. The lookup now uses the commanded edge. Then E is 805.8 mA in all plateaus, and A1 is 17.29 mA.
 
+### 7.6 Comparison with the board after the hold change (2026-11-17, 15.17 V, `id_auto 2048`)
+
+Board: new hold (+2.6 µs) and the new table (`id_cal`). Sim: `id_cal`, then `id_auto 2048`, sense mode 2 (response model) and sense mode 1 (table).
+
+| Pair | Board | Sim, mode 2 | Sim, mode 1 |
+|---|---|---|---|
+| A-B | 5.71 mH | 2.75 mH | 2.76 mH |
+| B-C | 5.33 mH | 3.02 mH | 3.03 mH |
+| C-A | 12.09 mH | 4.32 mH | 4.31 mH |
+| s, result | 1.096, 2-phase | 0.749, unclear | 0.745, unclear |
+
+d per sample at W 3000 ns, mA (the 2 terminals of the pair):
+
+| Pair | Board | Sim, mode 2 |
+|---|---|---|
+| A->B | A0 −0.31, A1 18.31, B0 −0.23, B1 −17.04 | A0 15.57, A1 17.09, B0 −14.60, B1 −13.27 |
+| B->C | B0 1.55, B1 18.96, C0 0.29, C1 −15.81 | B0 14.56, B1 14.26, C0 −13.39, C1 −12.88 |
+| C->A | A0 −1.53, A1 −8.38, C0 0.11, C1 8.11 | A0 −10.55, A1 −10.66, C0 9.72, C1 9.96 |
+
+- Sample 0 still shows no current on the board (section 7.2), also with the hold 2.6 µs later. The sim has the full current in sample 0. This is the largest difference: it gives the factor of approx. 2 in L and the different s.
+- Sample 1: on the board, d of the single-winding pairs is 7–33 % larger than in the sim, and d of the series pair C-A is 19–21 % smaller. The ratio C-A / A-B of sample 1 is 0.47 on the board and 0.68 in the sim (2 coils in series: approx. 0.5).
+- With the old hold, the board sample 1 of A->B was A1 12.05, B1 −13.62 mA (section 7.3). Now it is 18.31 / −17.04 mA. In the sim, it changed only from 15.98 / −13.77 to 17.09 / −13.27 mA. At cc 625 ± 113, the old hold of sample 1 was 3.4 µs after the fall command, in the blackout window (4.9 µs). The new hold is outside the windows. Thus the old board value was probably low because of the amplifier recovery.
+- Sense mode 1 and mode 2 give the same result. The cc of the pulse test (512–738) is in the valid range of both samples, where the amplifier error is flat.
+- Open items: the sample 0 gain on the board (common mode near VBUS, `n17-servo-design.tex:509`: the shunts are in the phase lines), the sample 1 difference (c_node and the dead-time loss, section 7.1), and model h (4.3.12), which is not in the sim yet.
+
 ## 9. App (macOS)
 
 `firmware_rpico/sim/app` is a SwiftUI app. It runs the simulator in the same process and shows the data of the run. Use it to examine the terminal voltages, the currents and the ADC samples near the pulse edges.

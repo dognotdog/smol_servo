@@ -24,5 +24,17 @@ typedef enum {
 	SMOL_FS_OP_COUNT,
 } smol_fs_op_t;
 extern volatile uint32_t smol_fs_flash_op;
+// step of the flash erase or program (smol_fs.c _rom_flash_op(), for the bus probe DEBUG_BUS_PROBE)
+typedef enum {
+	SMOL_FS_STEP_NONE = 0,
+	SMOL_FS_STEP_CLEAN,     // xip_cache_clean_all, save the pads
+	SMOL_FS_STEP_EXIT_XIP,  // ROM flash_exit_xip
+	SMOL_FS_STEP_ROM_OP,    // ROM flash_range_erase / flash_range_program
+	SMOL_FS_STEP_FLUSH,     // ROM flash_flush_cache
+	SMOL_FS_STEP_XIP_SETUP, // boot2 copy (XIP setup)
+	SMOL_FS_STEP_RESTORE,   // restore the pads and QMI window 1
+	SMOL_FS_STEP_COUNT,
+} smol_fs_step_t;
+extern volatile uint32_t smol_fs_flash_step;
 // +1 at the start and +1 at the end of each flash operation: odd while an operation runs
 extern volatile uint32_t smol_fs_flash_seq;

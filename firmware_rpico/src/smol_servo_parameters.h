@@ -137,6 +137,8 @@
 
 // DEBUG_PWMA_COPY_GPIO: GPIO 8 is channel A of the PWMA slice (4). Set, it outputs a copy of the PWMA command (exact PWM timing reference for the scope). It replaces DEBUG_LOOP_IRQ_WITH_GPIO.
 // #define DEBUG_PWMA_COPY_GPIO 8
+// DEBUG_BUS_PROBE: core 1 times single bus reads in its idle loop (smol_bus_probe.c), and the flash code marks its steps (smol_fs.c). Console: bus_probe.
+// #define DEBUG_BUS_PROBE
 #ifndef DEBUG_PWMA_COPY_GPIO
 #define DEBUG_LOOP_IRQ_WITH_GPIO 8
 #endif

@@ -17,6 +17,7 @@
 
 #include "smol_servo.h"
 #include "smol_fs.h"
+#include "smol_bus_probe.h"
 #include "smol_isense_cal.h"
 #include "smol_config.h"
 #include "smol_console.h"
@@ -112,6 +113,9 @@ static void __not_in_flash_func(_core1_init)(void) {
 
 	while (1) {
 		smol_servo_loop_idle_core1();
+#ifdef DEBUG_BUS_PROBE
+		smol_bus_probe_core1();
+#endif
 	}
 }
 

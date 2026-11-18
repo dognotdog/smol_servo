@@ -4,6 +4,8 @@
 #include "pico_debug.h"
 #include "smol_config.h"
 #include "smol_motor_id.h"
+#include "smol_bus_probe.h"
+#include "smol_servo_parameters.h"
 #include "smol_isense_cal.h"
 #include "smol_servo_usb_pd.h"
 #include "tmc6200.h"
@@ -41,6 +43,17 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		}
 		smol_adc_print_irq_timing();
 	}
+#ifdef DEBUG_BUS_PROBE
+	else if (0 == strcmp("bus_probe", cmd)) {
+		// bus_probe: print the core 1 bus probe results (smol_bus_probe.c), bus_probe 0: clear them
+		if (0 == strcmp("0", args)) {
+			smol_bus_probe_reset();
+			info_println("bus probe: cleared");
+		}
+		else
+			smol_bus_probe_print();
+	}
+#endif
 	else if (0 == strcmp("loop_end_delay", cmd)) {
 		// loop_end_delay: print, loop_end_delay <clocks>: set the test delay at the loop end
 		if (args[0] != 0) {
