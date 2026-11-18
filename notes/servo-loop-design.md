@@ -121,7 +121,7 @@ ADC-IRQ                x               x               x
 
 - The PWM wrap IRQ at the start of period n writes the CC registers for period n + 1 (the double buffer loads them at the next wrap). The CC buffer index of a period is the phase that the ADC samples in that period. After the period that samples phase 2, the IRQ sets the loop IRQ pending (`smol_servo_signal_loop()`).
 - The loop then has the current samples of all 3 phases from the last 3 PWM periods.
-- **Latency** (from the code, confirmed on the board 2026-11-18):
+- **Latency** (from the code, checked on the board 2026-11-18 with the ADC data and with the scope):
   - Loop m computes its output. Loop m + 1 copies it to the CC buffers at its start (`smol_pwm_fill(…, 2)`). Thus output k0 of loop m starts 5 PWM periods after the loop IRQ of loop m, k1 after 6 periods and k2 after 7 periods.
   - The value "5 periods (83 µs)" in the comment of `smol_servo_loop_irq_handler` is only the time from the loop IRQ (the end of the newest sample period) to the start of k0.
   - Time from the ADC hold to the start of output k0:
@@ -135,7 +135,17 @@ ADC-IRQ                x               x               x
   - Output k runs in the period where the ADC samples phase (k + 2) mod 3: k0 with phase 2 (C), k1 with phase 0 (A), k2 with phase 1 (B).
   - Thus the pulse of the pulse test (k1) is in the A sample period. A1 is between the 2 pulse windows and sees approx. half of the step. The samples from B0 on see the full step.
   - Board check (`id_pulse 0 3000 512`, 20 V, A->B): the X pulse for segment 0 shows in the samples of segment 2. There B1 is already at the P1 level (63.5 mA, P1 65.6 mA). A1 has the switching disturbance of the pulse in segments 2 and 11 (−95 and −114 mA, plateaus 42–74 mA).
-  - Possible change, not done: if loop m copies its own output at its end, the latency is 3 periods (50 µs) less. The PWM IRQ of the next wrap reads the buffer at approx. 19.7 µs (after the ADC IRQ), and the MOTOR_ID loop ends at 16.25 µs (16.46 µs max). A longer state (control) can need more time.
+  - The copy at the start of loop m + 1 is intentional (design decision). The copy is then at a fixed time after the PWM IRQ, and the run time of the state has no effect on it. Thus k0 starts 5 periods after the loop IRQ in each state, also in a state with a long loop (for example control).
+- **Timing diagrams** (2026-11-18, from the code and from the scope check below). A solid arrow is a trigger, a dashed arrow is data.
+  - `diagrams/latency-chain.svg`: the chain over 12 PWM periods, from the ADC samples of loop m to its outputs k0, k1 and k2. Period i is period 0 of loop m.
+  - `diagrams/period-timing.svg`: periods i − 1 and i to scale. It shows the ADC triggers and conversions, the 3 IRQs (ADC FIFO, PWM, loop) and the CC load at counter 0.
+  - The conversion bars are not scope signals. Their start is 0.18 µs after the trigger (from the dip on SO). Their length is 2 µs (96 ADC clocks at 48 MHz). The hold is 0.34 µs after the trigger (from the fit).
+  - The PWM wrap at counter 0 makes the PWM IRQ pending, and the bridge counter loads the CC registers at counter 0. These two triggers have no arrow.
+
+  ![PWM latency chain](diagrams/latency-chain.svg)
+
+  ![PWM, ADC and IRQ timing in two periods](diagrams/period-timing.svg)
+
 - **Measured loop timing** (2026-11-10, motor id pulse test at 625 cc; t = 0 at the bridge PWM wrap (counter 0) of the loop signal; figures `scope/loop-fill-timing.png`, `scope/loop-end-sweep.png`, `scope/adc-irq-end-sweep.png`):
 
   | Event | Time |
@@ -169,6 +179,33 @@ ADC-IRQ                x               x               x
     - Sample 0 (counter 0): E is flat from cc approx. 281 to 1225 (A0 1708–1825, B0 3357–3514, C0 2925–3074 mA). err ≤6 mA and sd 25–26 mA for cc ≥ 409. Below cc 281, E changes by up to 6 A (blackout after the rise).
     - Sample 1 (TOP): E is 157–346 mA (A1), 228–287 mA (B1), 166–192 mA (C1) for cc 409–857, with sd 67–142 mA. Above cc approx. 857, E changes by up to 2.6 A (blackout after the fall), sd up to 2.4 A at cc 921.
     - These limits agree with the windows from the PWM timing (sample 0 valid for cc ≥ 420, sample 1 for cc ≤ 860).
+- **Scope check of the PWM, ADC and loop timing with the debug GPIOs** (2026-11-18, VBUS 20 V, 17HS16 connected, 8 ns per sample). t = 0 is counter 0 of the bridge PWM. 1 clock is 6.67 ns.
+  - Debug build with 3 signals:
+    - D2: `DEBUG_PWMA_COPY_GPIO 8`, a copy of the PWMA command.
+    - D0: `DEBUG_PWM_ADC_GPIO 13`, the ADC trigger slice. It is high for 30 clocks after each wrap, so its rising edge is the DMA request of a trigger.
+    - D1: the loop IRQ on GPIO 9. A marker in `smol_motor_id.c` puts a gap of 0.54 µs into this signal. The marker is in the loop that calculates the output of segment 0 of the pulse test.
+  - Tests: idle with all low sides on (400 loops), `id_rec` at cc 300 and at cc 900 (40 loops each), and `id_pulse 0 3000 4096`. The pulse test capture has 100 loops (A->B, from 0.5 s after the start).
+  - The scope digital inputs show short pulses approx. 0.4 µs after each bridge edge (pickup of the switching). The analysis ignores pulses shorter than 40 ns.
+
+  | Item | Expected | Measured |
+  |---|---|---|
+  | PWM period | 2500 clocks | 2500.00 clocks (fit rms 2.3 ns) |
+  | High time | 2 × cc | 600.2 / 1800.2 / 1250.2 clocks at cc 300 / 900 / 625 |
+  | CC update | at counter 0 | Each cc holds from counter 0 to the next counter 0. The fall after counter 0 and the rise before the next counter 0 give the same cc (1.1 clocks max difference) |
+  | ADC triggers | 330 + 625 s clocks (s = slot 0..3) | 329.9, 954.9, 1579.9, 2204.9 clocks (2.20, 6.37, 10.53, 14.70 µs), ±1 clock |
+  | ADC phase order | phase k in period k of the loop, slots 0 and 2 | the same (see below) |
+  | Loop IRQ start | approx. 4.1 µs (table above) | 3.95–3.97 µs in all tests |
+  | Loop end | MOTOR_ID pulse test 16.25 µs mean, 16.46 µs max | pulse test 16.2–16.4 µs, `id_rec` 16.62–16.66 µs, idle 8.3 µs |
+  | Pulse latency | k1 of loop m starts 6 periods after counter 0 of loop m | up pulse at +6 periods. The next pulses are at +15 (down), +24 (down) and +33 (up), from segments 3, 6 and 9 |
+  | Pulse period | k1 is in the A sample period | pulses only in period 0 of a loop |
+  | Pulse cc | 625 + 113 / − 112 | 738 / 513 |
+
+  - A pulse in one period changes the high times at the start and at the end of that period. The high time around counter 0 is cc_old + cc_new (1363 = 625 + 738 and 1138 = 625 + 513 clocks). Thus the middle of a high time is not counter 0 when the cc changes. The analysis takes counter 0 from the ADC trigger (slot 0 trigger minus 330 clocks).
+  - ADC phase order, from the SO signals in idle: the ADC sample-and-hold takes a small charge from the line when it connects. For each period, the analysis subtracts the mean of the other 2 periods (mean over 400 loops). The result shows a dip of 20 to 29 mV approx. 0.18 µs after the trigger. The dip is on SOA only in period 0, on SOB only in period 1 and on SOC only in period 2. In each period, it is only in slots 0 and 2. No aux slot shows a dip. Period 0 is the period in which the loop IRQ starts.
+  - The scope does not show the hold itself. The fit in `amplifier-recovery.md` puts the hold at 2.54 µs, approx. 0.16 µs after the dip (2.38 µs).
+  - In `id_rec`, the loop ends 0 to 0.05 µs before the next counter 0. At cc 300, 1 loop of 40 ended at 20.45 µs. The PWM and ADC IRQs preempted it. No assert occurred. The margin is small: a loop that is longer than the `id_rec` loop can end after counter 0.
+  - The marker adds 0.54 µs. The 9 marker loops thus ended at 20.6 µs (preempted). This occurs only in the debug build.
+  - Data: the captures are in the scratchpad of the session only (not kept). The debug options are off in the default build.
 - **The loop converts the duty to cc at its end.** `smol_pwm_prepare()` converts `_bridge_out` to the CC buffer words (`smol_bridge_cc_t`, approx. 2 µs for 9 float conversions). `smol_pwm_fill()` at the start of the next loop only copies them, and `_cc_hist_push()` takes the cc for the current sense table from them. The margin from the fill to the PWM IRQ that loads k 0 is more than 13 µs. Thus the fill is not time critical.
 - **Rule 1: the ADC read must come before the ADC FIFO IRQ of the next phase A block (approx. 14.1 µs).** A later read gets the new A block in some loops. A test with a 10 µs delay before the read gave A1 a sigma of up to 226 mA and a false d of +140 / −50 mA. With the read at the loop start, this cannot occur. The read is not protected (the IRQ can write the buffer during the read). Only the timing prevents the race.
 - **Rule 2: the loop end must not meet the arrival of the ADC FIFO IRQ.** Sweep of a test delay at the loop end (`loop_end_delay`, 0..3600 clocks in steps of 30, pulse test B->C, 1024 cycles per point):

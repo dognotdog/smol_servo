@@ -135,17 +135,22 @@
 #define SMOL_PWM_IRQ_PRIORITY  (0x20)
 #define SMOL_LOOP_IRQ_PRIORITY (0x80)
 
-// DEBUG_PWMA_COPY_GPIO: GPIO 8 is channel A of the PWMA slice (4). Set, it outputs a copy of the PWMA command (exact PWM timing reference for the scope). It replaces DEBUG_LOOP_IRQ_WITH_GPIO.
+// DEBUG_PWMA_COPY_GPIO: GPIO 8 is channel A of the PWMA slice (4). Set, it outputs a copy of the PWMA command (exact PWM timing reference for the scope). The loop IRQ then goes to GPIO 9, and DEBUG_ADC_TIMING_WITH_GPIO is off.
 // #define DEBUG_PWMA_COPY_GPIO 8
+// DEBUG_PWM_ADC_GPIO: GPIO 12 or 13 (a channel of PWM_ADC_SLICE, 6). Set, it outputs the ADC trigger slice, high for 30 clocks after each wrap. The rising edge is the DMA request of an ADC trigger. It replaces DEBUG_PWM_IRQ_WITH_GPIO.
+// #define DEBUG_PWM_ADC_GPIO 13
 // DEBUG_BUS_PROBE: core 1 times single bus reads in its idle loop (smol_bus_probe.c), and the flash code marks its steps (smol_fs.c). Console: bus_probe.
 // #define DEBUG_BUS_PROBE
 #ifndef DEBUG_PWMA_COPY_GPIO
 #define DEBUG_LOOP_IRQ_WITH_GPIO 8
-#endif
 #define DEBUG_ADC_TIMING_WITH_GPIO 9
+#else
+#define DEBUG_LOOP_IRQ_WITH_GPIO 9
+#endif
+#ifndef DEBUG_PWM_ADC_GPIO
 #define DEBUG_PWM_IRQ_WITH_GPIO 13
+#endif
 // #define DEBUG_PWM_ADC_IRQ
-// #define DEBUG_PWM_ADC_GPIO 28
 // #define DEBUG_DMA_ADC
 // #define DEBUG_ADC_FIFO_THRES
 #define DEBUG_ADC_FIFO_THRES_WITH_GPIO 12

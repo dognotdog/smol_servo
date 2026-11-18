@@ -475,9 +475,10 @@ int smol_adc_pwm_init(void) {
 #endif
 
 #ifdef DEBUG_PWM_ADC_GPIO
+	_Static_assert(DEBUG_PWM_ADC_GPIO < 32 && ((DEBUG_PWM_ADC_GPIO >> 1) & 7) == PWM_ADC_SLICE, "DEBUG_PWM_ADC_GPIO must be on PWM_ADC_SLICE");
 	gpio_set_function(DEBUG_PWM_ADC_GPIO, GPIO_FUNC_PWM);
-	gpio_set_function(DEBUG_PWM_ADC_GPIO+1, GPIO_FUNC_PWM);
-	pwm_set_both_levels(PWM_ADC_SLICE, 300, 300);
+	// high from the wrap (counter 0) for 30 clocks: the rising edge is the DREQ of the trigger DMA
+	pwm_set_chan_level(PWM_ADC_SLICE, DEBUG_PWM_ADC_GPIO & 1, 30);
 #endif
 
 #ifdef DEBUG_PWM_ADC_IRQ

@@ -8,6 +8,9 @@
 #include "smol_config.h"
 
 #include "hardware/sync.h"
+#if defined(DEBUG_PWMA_COPY_GPIO) && defined(DEBUG_LOOP_IRQ_WITH_GPIO)
+#include "smol_fast.h"
+#endif
 #include "pico/platform.h"
 
 #include <inttypes.h>
@@ -445,6 +448,15 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 	if (m_next >= 0) {
 		if (_mode == MOTOR_ID_MODE_PULSE) {
 			uint32_t next_seg = (uint32_t)m_next % MOTOR_ID_PULSE_SEGMENTS;
+#if defined(DEBUG_PWMA_COPY_GPIO) && defined(DEBUG_LOOP_IRQ_WITH_GPIO)
+			// scope marker for the latency check: a gap of approx. 0.54 us (measured) in the loop IRQ signal, in the loop that calculates the output of segment 0
+			if (next_seg == 0) {
+				gpio_out_put_fast(DEBUG_LOOP_IRQ_WITH_GPIO, 0);
+				for (int i = 0; i < 20; ++i)
+					__asm volatile("nop");
+				gpio_out_put_fast(DEBUG_LOOP_IRQ_WITH_GPIO, 1);
+			}
+#endif
 			if ((next_seg == 0) || (next_seg == 9)) {
 				out->duty[MOTOR_ID_PULSE_PERIOD][x] = _duty_pulse_up;
 				out->duty[MOTOR_ID_PULSE_PERIOD][y] = _duty_pulse_dn;
