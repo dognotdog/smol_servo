@@ -719,6 +719,7 @@ Changes in the sim:
   - `tools/fit_amp_response.py` reads the same line and puts the holds at hold − hold_early after counter 0 and TOP. The response kernels between τ 316 and 682 clocks come only from the smoothness penalty, because no table value has its last edge in that range.
 - New response models: `data/amp_resp_rework_20v.csv` and `data/amp_resp_rework_15v.csv` (`fit_amp_response.py <table> <out> --float none`). d1 is 166 / −38 / −31 mA at 20 V and −20 / −12 / −27 mA at 15.2 V (before the rework: 1736 / 3448 / 2897 mA). Residual at cc 150..1050: 4–44 mA rms.
   - The floating kernels, d1f and the floating fall gate (4.3.3 to 4.3.6) are from the board before the rework. The new files do not have them. Thus a floating terminal uses d1 and the driven kernels (4.3.2). A floating test on the reworked board is not done.
+  - `board.cfg` sets `float_tr_gain` 0: a floating terminal has no edge responses (scope check, section 7.8). The noise of a move is the table sd times the move amplitude, without `float_tr_gain` (before: times `float_tr_gain` too). With `float_tr_gain` 1 (`board_prerework.cfg`), the noise does not change.
   - The output filter of a floating terminal (`float_node_f0`, `float_node_zeta`, `float_node_vd`) is a model of the terminal voltage, not of the amplifier. It did not change.
 - New parameter `gain_hi.0..2` (sense modes 1 and 2): the gain with the terminal at VBUS, relative to the gain at 0 V. The sim adds (k − 1) · i to the error, with k = 1 + (gain_hi − 1) · x, x = the terminal output voltage / VBUS (0..1). Default 1. `board.cfg` has 1.03 / 0.875 / 1.11 (A / B / C), from the DC test of `sample0-current.md` 11.1 (9.2–20 V, both directions). The A value is from pair A->B only (the A values of pair C->A are not reliable). The cause of the gain difference is not known.
 - The app uses the table and the response model of the configs. Before, it loaded `data/amp_cal16.csv` for sense modes 1 and 2.
@@ -870,7 +871,30 @@ d per sample at W 3000 ns, mA:
 - Sample 0 now has the current on the board and in the sim. The factor of approx. 2 between the board L and the sim L (sections 7.3 and 7.6) is gone.
 - A-B and B-C: the sim L is 4–7 % above the board L. C-A: the sim L is 26 % below the board L, thus the sim s is 0.745 and the result is "unclear". The board C-A is approx. the sum of A-B and B-C (2 windings in series). This difference is not from the amplifier model, because the ideal sense mode gives approx. the same C-A (4.23 mH at 15.2 V, section 7.3). It is an open item of the motor or bridge model.
 - gain_hi moves the ratios of sample 0 to sample 1 of B in the direction of the board (B0 / B1 of A->B: board 0.93, sim 0.95, sim with gain_hi 1: 1.09). For A, the sim ratio A0 / A1 of A->B is 0.92 (board 1.08), also with gain_hi 1 (0.89).
-- Floating A in B->C: board A0 −5.59, A1 3.48 mA. Sim mode 1: A0 1.02, A1 −1.84 mA. Mode 2: A0 4.55, A1 −2.25 mA. The floating terminal model of the reworked board is not measured (section 4.3.13).
+- Floating A in B->C: board A0 −5.59, A1 3.48 mA. Sim mode 1: A0 1.02, A1 −1.84 mA. Mode 2: A0 4.55, A1 −2.25 mA (with `float_tr_gain` 1, before section 7.8), A0 1.13, A1 −2.00 mA (`float_tr_gain` 0).
+
+### 7.8 Scope against the sim: pulse test A->B (2026-11-18, 19.9 V)
+
+Board: `id_pulse 0 3000 256` with the 20 V table. Scope: SOA, SOB, SOC (10:1) and terminal B, 8 ns, 5 ms, 50 ms after the first TB rise. Sim: `board.cfg`, VBUS 19.89 V, `id_cal`, then the same `id_pulse`, with a trace of each clock for 4 ms. Both are means over the 600 µs cycle (board 7 cycles, sim 5 cycles), aligned at the TB rise of the X pulse in loop 0. The current is −(SO − median) / 0.1 V/A for the board, and i + e minus the median for the sim. Figures: `scope/cmp_pulse_0_20us.svg` (0–20 µs after the X pulse) and `scope/cmp_edges_zoom.svg` (the B fall).
+
+| Item | Board | Sim |
+|---|---|---|
+| TB edge times | | within 10–20 ns of the board |
+| TB levels | 20.2 V, −0.35 V (probe offset) | 19.9 V, 0 V |
+| TB rise, dead time | stays low until the high side turns on | swing of 2–16 V in 0.2 µs before the turn-on |
+| TB fall | ringing (approx. 25 MHz), down to −3 V | no ringing |
+| B, own fall | dip −0.9 A at 1 µs, settled at approx. 2 µs | the same shape and amplitude |
+| A, own rise / fall | +0.7 A at 1.2 µs / −1.1 A at 0.8 µs | +1.4 A / −2.3 A, longer tails |
+| C, floating, after a B fall (`float_tr_gain` 1) | approx. 0 (mean 0.03 A at 8.0–9.6 µs) | dip −0.8 A |
+| C, floating (`float_tr_gain` 0) | | mean 0.02 A at 8.0–9.6 µs |
+| All channels, 0.3 µs after each edge | ringing of ±3 A or more | no ringing |
+
+- The dead-time swing of the sim is too fast at these currents (approx. 40 mA): `c_node` 680 pF is too small for the rise edges of the board. `c_node` was set from the sample-1 d of the board pulse tests before the rework (section 7.1).
+- A: the table has all 3 terminals at the same cc, thus its A error probably includes crosstalk from the B and C edges. The fit gives all of it to the A edges. When A switches alone (the pulse periods), the sim A error is approx. 2 times the board error. The model has no crosstalk between the channels (section 6).
+- C: after the rework, a floating terminal has no recovery error. Thus `board.cfg` has `float_tr_gain` 0 (section 4.3.13). The sim C noise is 29–38 mA per segment (board 27–36 mA).
+- ADC segment means: on the board, all 3 channels are 9–31 mA above the baseline during the test (mean of the 4 plateaus: A +18.6 mA, B +9 mA. C: sample 0 +16 to +20 mA, sample 1 +28 to +34 mA in all segments). The sim gives A +5.3 mA, B +1.5 mA, C −3 to +5 mA. The baseline is the freewheel before the test, with C already floating. Thus this offset is between the freewheel and the switching, and it is not an effect of the floating terminal. The cause is not known (crosstalk or the drift after the bridge enable of the file comment of `smol_motor_id.c`).
+- The board A1 is +254 / +260 mA in the 2 pulse segments (2 and 11). The sim A1 is 7–29 mA there. The cause is not known.
+- d per sample at W 3000 ns: board A0 25.58, A1 20.75, B0 −19.08, B1 −21.67, C0 1.94, C1 1.18 mA. Sim (mode 2): A0 21.96, A1 23.89, B0 −16.00, B1 −16.61, C0 −2.78, C1 −1.15 mA.
 
 ## 9. App (macOS)
 
