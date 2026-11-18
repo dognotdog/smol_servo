@@ -286,11 +286,8 @@ final class SimModel {
                 }
             }
             if senseMode == 1 || senseMode == 2 {
-                l.loadAmpTable((simDir as NSString).appendingPathComponent("data/amp_cal16.csv"))
-                if senseMode == 2 {
-                    // the response model is in board.cfg (amp_resp line). loadAmpTable sets mode 1.
-                    l.setParam("sense_mode", "2")
-                }
+                // the table and the response model are in the configs (amp_table and amp_resp lines of board.cfg)
+                l.setParam("sense_mode", String(senseMode))
             }
             else if senseMode == 0 {
                 l.setParam("sense_mode", "0")

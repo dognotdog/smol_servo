@@ -1,11 +1,10 @@
 #@name DC test A→B, duty 2 %
 #@about DC test, pair A→B, duty 0.02 for 2000 loops. Shows the current rise with L / R and the samples at a constant duty.
 #@config board.cfg stepper_17hs16.cfg
-#@set vbus=15.2
 #@lanes u i gates adc cc
 #@adc i_err
 #@view_ms -60 0.04
-# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s vbus=15.2 scenarios/05_dc_ab.scn
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg scenarios/05_dc_ab.scn
 start
 wait_idle
 drv_en

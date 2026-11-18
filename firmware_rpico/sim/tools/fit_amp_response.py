@@ -20,7 +20,10 @@ Gate of the floating fall (4.3.4, FGATE): the scope shows the dip after a floati
 The fall response is h_ff(tau) G(tau, th), G = 1 - w(tau) (1 - s(th)) (see _fgate in sim_plant.c). The fit uses G in the design,
 thus h_ff is the response at s = 1 (th = tref). In id_cal, th = 2 cc (the time from the rise mid to the fall mid).
 
-Output: data/amp_resp.csv. Usage: fit_amp_response.py [table.csv] [out.csv] [--float float.csv] [--plot file.png]
+Hold delay (4.3.13): a "hold,<count>" line in the table (SMOL_SERVO_ADC_HOLD_DELAY_COUNT of the measurement) moves the holds
+to <count> clocks after counter 0 and TOP. Without the line, the hold is at counter 0 and TOP (the table of 2026-11-16).
+
+Output: data/amp_resp.csv. Usage: fit_amp_response.py [table.csv] [out.csv] [--float float.csv | --float none] [--plot file.png]
 """
 import os
 import sys
@@ -30,6 +33,7 @@ T = 2500.0						# PWM period, clocks
 CLK_NS = 1e9 / 150e6
 DELAY0 = (168.0 + 100.0 + 0.5 * 20.0) / CLK_NS		# H change to the mid of the edge (sim defaults), clocks
 HOLD_EARLY = 50.0 / CLK_NS		# the ADC hold is this much before counter 0 and TOP
+HOLD = 0.0						# hold delay of the table (the "hold" line), clocks after counter 0 and TOP
 TAU_MAX = 7500.0				# length of h (3 PWM periods, 50 us)
 TAU_MIN = -48.0				# h starts at the H change (DELAY0 before the mid)
 D1_STATIC = [760.0, 1350.0, 1400.0]		# mA, static high at D = 1 (no edges), A B C
@@ -98,7 +102,7 @@ def design(cc_list, kn, gate=None):
 	nk = len(kn)
 	rows = []
 	for s in (0, 1):
-		th = -HOLD_EARLY if s == 0 else 0.5 * T - HOLD_EARLY
+		th = HOLD - HOLD_EARLY + (0.0 if s == 0 else 0.5 * T)
 		for cc in cc_list:
 			e = edges_before(th, cc)
 			row = np.zeros(1 + 2 * nk)
@@ -202,7 +206,13 @@ def main():
 			args.remove(plot)
 	src = args[0] if len(args) > 0 else "data/amp_cal16.csv"
 	dst = args[1] if len(args) > 1 else "data/amp_resp.csv"
-	data = np.loadtxt(src, delimiter=",", comments="#", skiprows=2)
+	global HOLD
+	for line in open(src):
+		if line.startswith("hold,"):
+			HOLD = float(line.split(",")[1])
+	data = np.loadtxt(src, delimiter=",", comments=("#", "hold", "cc"))
+	if fl_path == "none":
+		fl_path = None
 	cc = data[:, 0]
 	E = data[:, 1:7]
 	S = data[:, 7:13]
@@ -225,7 +235,7 @@ def main():
 			% (src, (" and " + fl_path) if fout else ""))
 		f.write("# e = d(x) + sum a_k h_dir(t - t_k). d0 = 0, d1 below. tau: clocks (150 MHz) after the mid of the edge. h: mA.\n")
 		f.write("# d1f, hrf, hff: a floating terminal (its moves follow the driven terminals)\n")
-		f.write("# fit: delay0 %.2f clk, hold_early %.2f clk, tau_max %.0f clk\n" % (DELAY0, HOLD_EARLY, TAU_MAX))
+		f.write("# fit: delay0 %.2f clk, hold_early %.2f clk, hold %.0f clk, tau_max %.0f clk\n" % (DELAY0, HOLD_EARLY, HOLD, TAU_MAX))
 		f.write("d1,%s\n" % ",".join("%.1f" % o[0] for o in out))
 		if fout:
 			f.write("d1f,%s\n" % ",".join("%.1f" % o[0] for o in fout))

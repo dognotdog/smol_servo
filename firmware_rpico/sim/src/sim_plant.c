@@ -98,6 +98,7 @@ static const sim_param_t _params[] = {
 	P(gain, "amplifier gain (set from the driver)"),
 	P(zero_v, "nominal amplifier zero, V"),
 	P3(zero_mv, "zero offset of the channel, mV"),
+	P3(gain_hi, "sense modes 1 and 2: gain with the terminal at VBUS / gain at 0 V (linear in the terminal voltage)"),
 	P(hold_early_ns, "ADC hold before counter 0 and TOP"),
 	P(hold_jitter_ns, "sigma of the ADC hold time"),
 	P(adc_noise_lsb, "ADC noise sigma, LSB"),
@@ -154,6 +155,8 @@ void sim_plant_defaults(void) {
 	c->zero_mv[0] = 6.0;
 	c->zero_mv[1] = -9.0;
 	c->zero_mv[2] = 3.0;
+	for (int p = 0; p < SIM_TERMINALS; ++p)
+		c->gain_hi[p] = 1.0;
 	c->hold_early_ns = 50.0;
 	c->hold_jitter_ns = 1.0;
 	c->adc_noise_lsb = 1.0;
@@ -198,6 +201,8 @@ void sim_plant_print_params(FILE* f) {
 static bool _amp_table_ok = false;
 static float _amp_e[SIM_AMP_TABLE_N][6];
 static float _amp_sd[SIM_AMP_TABLE_N][6];
+// SMOL_SERVO_ADC_HOLD_DELAY_COUNT of the measurement (a "hold,<count>" line, default 0): the hold of sample 0 was this much after counter 0
+static double _amp_hold = 0.0;
 
 int sim_plant_load_amp_table(const char* path) {
 	FILE* f = fopen(path, "r");
@@ -205,9 +210,14 @@ int sim_plant_load_amp_table(const char* path) {
 		return -1;
 	char line[512];
 	int n = 0;
+	_amp_hold = 0.0;
 	while (fgets(line, sizeof(line), f)) {
 		if ((line[0] == '#') || (line[0] == 'c'))
 			continue;
+		if (0 == strncmp(line, "hold,", 5)) {
+			_amp_hold = atof(line + 5);
+			continue;
+		}
 		double v[13];
 		int k = sscanf(line, "%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf",
 			&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12]);
@@ -1517,7 +1527,19 @@ static double _edge_delay0_clk(void) {
 // Ideal: none. Table: E and sd of the measured table at the cc of the last commanded edge.
 static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double* e_a, double* sigma_a);
 
+static void _amp_error_mode(int p, double t, double* e_a, double* sigma_a);
+
+// the error of the mode, plus the gain change with the terminal voltage (gain_hi, section 4.3.13): (k - 1) i, k = 1 + (gain_hi - 1) x, x = u / VBUS (0..1)
 static void _amp_error(int p, double t, double* e_a, double* sigma_a) {
+	_amp_error_mode(p, t, e_a, sigma_a);
+	int m = (int)sim_cfg.sense_mode;
+	if (((m == SIM_SENSE_TABLE) || (m == SIM_SENSE_RESPONSE)) && (sim_cfg.gain_hi[p] != 1.0) && (sim_cfg.vbus > 0.0)) {
+		double x = fmin(1.0, fmax(0.0, _s.u_node[p] / sim_cfg.vbus));
+		*e_a += (sim_cfg.gain_hi[p] - 1.0) * x * _s.i_term[p];
+	}
+}
+
+static void _amp_error_mode(int p, double t, double* e_a, double* sigma_a) {
 	*e_a = 0.0;
 	*sigma_a = 0.0;
 	if ((int)sim_cfg.sense_mode == SIM_SENSE_RESPONSE) {
@@ -1560,15 +1582,60 @@ double sim_plant_adc_sigma_a(void) {
 	return lsb * ADC_LSB_V / (sim_cfg.gain * sim_cfg.r_shunt);
 }
 
+// interpolation between the table values at (cc_a, col_a) and (cc_b, col_b), at the fraction f
+static void _amp_table_mix(double cc_a, int col_a, double cc_b, int col_b, double f, double* e_a, double* sd_a) {
+	double ea, sa, eb, sb;
+	_amp_table(cc_a, col_a, &ea, &sa);
+	_amp_table(cc_b, col_b, &eb, &sb);
+	*e_a = (1.0 - f) * ea + f * eb;
+	*sd_a = (1.0 - f) * sa + f * sb;
+}
+
 static void _amp_error_edge(int p, edge_t edge, double t_edge, double t, double* e_a, double* sigma_a) {
-	// the table cc: a rise (H change at the counter cc, counting down) is cc - hold_early before the hold of sample 0;
-	// a fall (counting up) is 1250 - cc - hold_early before the hold of sample 1. t_edge is the H change + the edge delay.
-	// The table (data/amp_resp.csv) was measured with the hold at counter 0 / TOP - hold_early (SMOL_SERVO_ADC_HOLD_DELAY_COUNT 0). The time from the edge gives the table cc for any hold time; a time beyond the table end uses the last row.
-	double cc = (t - t_edge) + _ns_to_clk(sim_cfg.hold_early_ns) + _edge_delay0_clk();
-	if (edge == EDGE_RISE)
-		_amp_table(cc, 2 * p, e_a, sigma_a);
+	// The table value at cc is the error at the hold of a sample, in the steady state with all terminals at cc (simulator-design.md 4.3, 4.3.13).
+	// The hold of sample 0 is hd = hold - hold_early after counter 0, the hold of sample 1 is hd after TOP. The H changes are at -cc (rise)
+	// and +cc (fall) around counter 0, and at -(1250 - cc) (fall) and +(1250 - cc) (rise) around TOP. t_edge is the H change + d0 (the edge mid).
+	// Thus for tau = t - t_edge after the last commanded edge:
+	//   rise: sample 1 at cc = tau + 1250 - hd + d0 (if the rise mid is before the hold), sample 0 at cc = tau - hd + d0 (if the fall mid is after the hold)
+	//   fall: sample 0 at cc = hd - d0 - tau (if the fall mid is before the hold), sample 1 at cc = 1250 + hd - d0 - tau (if the rise mid is after the hold)
+	// With hold 0, only sample 0 has rises and only sample 1 has falls. With a hold delay, a time range has no table value
+	// (390 counts: tau 316..682 clocks): there, linear between the 2 ends. Before the first and after the last range: the end value.
+	const double lo = SIM_AMP_TABLE_LO;
+	const double hi = SIM_AMP_TABLE_LO + SIM_AMP_TABLE_N - 1;
+	const double hd = _amp_hold - _ns_to_clk(sim_cfg.hold_early_ns);
+	const double d0 = _edge_delay0_clk();
+	const double tau = t - t_edge;
+	int c0 = 2 * p;
+	int c1 = 2 * p + 1;
+	// the first range in tau (col_a, cc from a0 to a1) and the second (col_b, cc from b0 to b1); cc(tau) = sa * tau + oa
+	int col_a, col_b;
+	double a0, a1, sa, oa, b0, b1, sb, ob;
+	if (edge == EDGE_RISE) {
+		col_a = c1; sa = 1.0; oa = PWM_CC_FULL - hd + d0; a0 = fmax(lo, oa); a1 = hi;
+		col_b = c0; sb = 1.0; ob = d0 - hd; b0 = fmax(lo, hd - d0); b1 = hi;
+	}
+	else {
+		col_a = c0; sa = -1.0; oa = hd - d0; a0 = fmin(hi, hd - d0); a1 = lo;
+		col_b = c1; sb = -1.0; ob = PWM_CC_FULL + hd - d0; b0 = fmin(hi, PWM_CC_FULL - hd + d0); b1 = lo;
+	}
+	// a range is empty if it has no cc in lo..hi in its direction
+	bool a_ok = (sa > 0.0) ? (a0 <= a1) : (a0 >= a1);
+	double ca = sa * tau + oa;
+	double cb = sb * tau + ob;
+	double ta0 = (a0 - oa) / sa, ta1 = (a1 - oa) / sa;	// tau at the ends of the ranges
+	double tb0 = (b0 - ob) / sb, tb1 = (b1 - ob) / sb;
+	if (a_ok && (tau <= ta0))
+		_amp_table(a0, col_a, e_a, sigma_a);
+	else if (a_ok && (tau <= ta1))
+		_amp_table(ca, col_a, e_a, sigma_a);
+	else if (tau >= tb1)
+		_amp_table(b1, col_b, e_a, sigma_a);
+	else if (tau >= tb0)
+		_amp_table(cb, col_b, e_a, sigma_a);
+	else if (a_ok)
+		_amp_table_mix(a1, col_a, b0, col_b, (tau - ta1) / (tb0 - ta1), e_a, sigma_a);
 	else
-		_amp_table(PWM_CC_FULL - cc, 2 * p + 1, e_a, sigma_a);
+		_amp_table(b0, col_b, e_a, sigma_a);
 }
 
 // response model (simulator-design.md 4.3.2, 4.3.3): e = d(state) + sum of g a h_dir(t - t_k) over the records (newest first).
