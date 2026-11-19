@@ -14,7 +14,7 @@
 
 /**
  * Loop states. Core 0 requests a state with smol_servo_loop_request_state(). Core 1 executes the state in each loop IRQ (the switch in smol_servo_loop_irq_handler()).
- * A bounded state (ZERO_CAL) advances itself to its DONE state. Core 0 and core 1 code can check the state with smol_servo_loop_state().
+ * A bounded state (ZERO_CAL, MOTOR_ID) advances itself to its DONE state. Core 0 and core 1 code can check the state with smol_servo_loop_state().
  * To add a state: add it here, to _state_names[] and to the switch, and add its preconditions to smol_servo_loop_request_state().
  */
 typedef enum {
@@ -24,9 +24,9 @@ typedef enum {
 	SMOL_LOOP_ZERO_CAL,
 	// the zero calibration sums are complete, bridge off. Core 0 evaluates them and requests OFF.
 	SMOL_LOOP_ZERO_CAL_DONE,
-	// motor identification: inductance pulse test of one terminal pair (smol_motor_id.c). Next: MOTOR_ID_DONE.
+	// motor identification: one run of a smol_motor_id.c test (pulse, DC, square wave, recovery or calibration sweep, set by the smol_motor_id_prepare_* call). Next: MOTOR_ID_DONE.
 	SMOL_LOOP_MOTOR_ID,
-	// the pulse test is complete or aborted, bridge off. Core 0 prints the result and requests OFF.
+	// the motor id run is complete or aborted, bridge off. Core 0 evaluates and prints the result and requests OFF.
 	SMOL_LOOP_MOTOR_ID_DONE,
 	// closed loop control (not implemented, bridge off)
 	SMOL_LOOP_CONTROL,

@@ -104,6 +104,7 @@ smol_motor_class_t smol_motor_id_classify(const float pair_l_h[SMOL_MOTOR_ID_PAI
 
 const char* smol_motor_type_name(smol_motor_type_t type) {
 	switch (type) {
+		case SMOL_MOTOR_TYPE_UNKNOWN: return "unknown (not identified)";
 		case SMOL_MOTOR_TYPE_2PH: return "2-phase";
 		case SMOL_MOTOR_TYPE_3PH: return "3-phase";
 		case SMOL_MOTOR_TYPE_NO_MOTOR: return "no motor (all pairs open)";
