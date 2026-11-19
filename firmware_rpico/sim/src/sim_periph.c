@@ -127,7 +127,21 @@ void smol_mag_get_reading_values(uint32_t values[2]) {
 	sim_plant_state(&s);
 	double turns = s.theta_m / (2.0 * M_PI);
 	turns -= floor(turns);
-	uint32_t a = (uint32_t)(turns * 16384.0) & 0x3fff;
+	double c = turns * 16384.0;
+	if (sim_cfg.mag_noise_counts > 0.0) {
+		// Gaussian noise (Box-Muller) from a fixed-seed xorshift generator, so that runs repeat
+		static uint64_t x = 0x9e3779b97f4a7c15ull;
+		double r[2];
+		for (int k = 0; k < 2; ++k) {
+			x ^= x << 13;
+			x ^= x >> 7;
+			x ^= x << 17;
+			r[k] = ((double)(x >> 11) + 0.5) / 9007199254740992.0;
+		}
+		c += sim_cfg.mag_noise_counts * sqrt(-2.0 * log(r[0])) * cos(2.0 * M_PI * r[1]);
+		c = fmod(c + 16384.0, 16384.0);
+	}
+	uint32_t a = (uint32_t)c & 0x3fff;
 	uint32_t par = (uint32_t)__builtin_popcount(a) & 1u;
 	values[0] = values[1] = a | (par << 15);
 }

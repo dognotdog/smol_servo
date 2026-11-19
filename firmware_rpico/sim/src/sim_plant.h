@@ -66,12 +66,14 @@ typedef struct {
 	double pole_pairs;
 	double cog_nm;			// cogging torque amplitude
 	double cog_harmonic;	// cogging periods per electrical revolution
+	double cog_offset_deg;	// electrical angle of a cogging equilibrium, deg (0: on the axis of winding 0)
 	double inertia;
 	double b_visc;
 	double tau_coulomb;
 	double tau_load;
 	double locked;			// 1: rotor does not turn
 	double theta0_deg;		// initial mechanical angle
+	double mag_noise_counts;	// encoder noise, rms counts
 	double omega0;			// initial speed, rad/s
 
 	// current sense

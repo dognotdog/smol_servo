@@ -87,12 +87,14 @@ static const sim_param_t _params[] = {
 	P(pole_pairs, "pole pairs"),
 	P(cog_nm, "cogging torque amplitude, N m"),
 	P(cog_harmonic, "cogging periods per electrical revolution"),
+	P(cog_offset_deg, "electrical angle of a cogging equilibrium (0: on the axis of winding 0), deg"),
 	P(inertia, "rotor and load inertia, kg m^2"),
 	P(b_visc, "viscous friction, N m s"),
 	P(tau_coulomb, "Coulomb friction, N m"),
 	P(tau_load, "load torque, N m"),
 	P(locked, "1: the rotor does not turn"),
 	P(theta0_deg, "initial mechanical angle, deg"),
+	P(mag_noise_counts, "encoder noise, rms counts (Gaussian, 16384 counts per turn)"),
 	P(omega0, "initial speed, rad/s"),
 	P(sense_mode, "0 ideal, 1 table (needs the amplifier table), 2 response model (needs the table and amp_resp)"),
 	P(gain, "amplifier gain (set from the driver)"),
@@ -141,12 +143,14 @@ void sim_plant_defaults(void) {
 	c->pole_pairs = 50;
 	c->cog_nm = 0.01;
 	c->cog_harmonic = 4;
+	c->cog_offset_deg = 0.0;
 	c->inertia = 54e-7;
 	c->b_visc = 1e-4;
 	c->tau_coulomb = 2e-3;
 	c->tau_load = 0.0;
 	c->locked = 1;
 	c->theta0_deg = 0.0;
+	c->mag_noise_counts = 0.0;
 	c->omega0 = 0.0;
 
 	c->sense_mode = SIM_SENSE_IDEAL;
@@ -1005,7 +1009,7 @@ static void _solve4(double a[NODES][NODES], double b[NODES], double x[NODES]) {
  */
 typedef struct {
 	double theta;
-	double l_ls, l_m, l_2, pole_pairs, motor_type, cog_harmonic, shared_terminal;
+	double l_ls, l_m, l_2, pole_pairs, motor_type, cog_harmonic, cog_offset_deg, shared_terminal;
 	double nw;
 } rotor_key_t;
 
@@ -1033,7 +1037,7 @@ static void _mat_update(double h_clk) {
 	const rotor_key_t rk = {
 		.theta = _s.theta,
 		.l_ls = sim_cfg.l_ls, .l_m = sim_cfg.l_m, .l_2 = sim_cfg.l_2, .pole_pairs = sim_cfg.pole_pairs,
-		.motor_type = sim_cfg.motor_type, .cog_harmonic = sim_cfg.cog_harmonic, .shared_terminal = sim_cfg.shared_terminal,
+		.motor_type = sim_cfg.motor_type, .cog_harmonic = sim_cfg.cog_harmonic, .cog_offset_deg = sim_cfg.cog_offset_deg, .shared_terminal = sim_cfg.shared_terminal,
 		.nw = _s.nw,
 	};
 	const int nw = _s.nw;
@@ -1046,7 +1050,7 @@ static void _mat_update(double h_clk) {
 		memset(_mat.dL, 0, sizeof(_mat.dL));
 		for (int j = 0; j < nw; ++j)
 			_mat.sin_e[j] = sin(te - _s.w[j].phi);
-		_mat.sin_cog = sin(sim_cfg.cog_harmonic * te);
+		_mat.sin_cog = sin(sim_cfg.cog_harmonic * (te - sim_cfg.cog_offset_deg * M_PI / 180.0));
 		_motor_l(_mat.L, _mat.dL);
 	}
 
