@@ -131,7 +131,7 @@ static void _wait_idle(double max_ms) {
 	while (t < max_ms) {
 		sim_run_ms(1.0);
 		t += 1.0;
-		bool off = (smol_servo_loop_state() == SMOL_LOOP_OFF) && !smol_servo_loop_isense_zero_is_busy();
+		bool off = (smol_servo_loop_state() == SMOL_LOOP_OFF) && !smol_servo_loop_isense_zero_is_busy() && !smol_motor_id_sequence_active();
 		if (off && (sim_now - sim_last_log_clocks > 30 * 150000))
 			return;
 	}
@@ -228,11 +228,22 @@ int sim_command(char* line) {
 		if (r == 0)
 			smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 	}
-	else if (0 == strcmp(cmd, "id_auto")) {
-		unsigned long v[1] = {2048};
-		if (_args(args, v, 1) < 0)
+	else if (0 == strcmp(cmd, "id_sq")) {
+		unsigned long v[6] = {0, 12, 6, 160, 256, 0};
+		if (_args(args, v, 6) < 0)
 			return -1;
-		smol_motor_id_auto_start((uint32_t)v[0]);
+		if (smol_motor_id_prepare_sq((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], 1e-4f * (float)v[5]) == 0)
+			smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
+	}
+	else if (0 == strcmp(cmd, "id_sq_dump")) {
+		smol_motor_id_sq_dump();
+	}
+	else if (0 == strcmp(cmd, "id_auto")) {
+		// id_auto [cycles per run] [max blocks]
+		unsigned long v[2] = {64, 32};
+		if (_args(args, v, 2) < 0)
+			return -1;
+		smol_motor_id_auto_start((uint32_t)v[0], (uint32_t)v[1]);
 	}
 	else if (0 == strcmp(cmd, "id_rec")) {
 		unsigned long v[4] = {0, 1250, 1, 1000};

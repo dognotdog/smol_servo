@@ -229,11 +229,63 @@ Board, mode 4c (shift 2.5 loops, with EMF):
 - The rms increases by 0.4–1.2 mA, mostly in B0 and C0 (the channels with the largest measured ratio, 0.88 and 1.11).
 - The channel ratios around the 3 pairs are nearer to a closed loop than in mode 4: A/B · B/C · C/A = 1.026 · 1.080 · 0.964 = 1.068 (with the 20 ms A-B run: 1.117). In mode 4 it was 1.11–1.16.
 
+### 6.6 Incremental estimator in the servo loop (2026-11-19)
+
+Code: `firmware_rpico/src/smol_motor_id_kf.c`, `.h`. Plan: `servo-motor-model.md`, sections 5 and 6.
+
+**Command:** `id_sq [pair] [n1] [n2] [half_loops] [cycles] [stop]`. stop is the limit of the relative standard deviation of R and L in 0.01 % units (for example 200 = 2 %). 0 = no early stop. cycles is the hard limit.
+
+**Model:** the same as `bemffit.py` mode 1 without the back-EMF. One loop step: `i[s+1] = a i[s] + b u + c`.
+- Drive: `a_d = exp(−(R + R_dt) dt / L)`, `u = V1` or `V2`, `c = −b V_e`.
+- Freewheel: `a_f = exp(−R dt / L)`, `u = 0`, `c = 0`. `b = (1 − a_d) / (R + R_dt)` (zero-order hold, exact).
+- Measurements: `y_j = (X_j − Y_j) / 2` minus the baseline. `y0 = i[s] + o`, `y1 = i[s] + (1/6)(i[s+1] − i[s]) + o`. One offset o for the drive and one for the freewheel.
+- The first 3 loops of each part give no update.
+
+**Filter:** an EKF with 7 states: the current, A_d, A_f, B, C_d and the 2 offsets. The states use `a = 1 − κ A`, `b = β0 B` and `c = β0 C_d`. Thus all are approx. 1, and float32 is sufficient.
+- The products a · i and the sample-1 term make it an EKF. Only the current has process noise. The parameters are constants.
+- Each sample is a scalar update. There is no matrix inverse.
+- The prediction changes only row and column 0 of P.
+- The measurement noise r is the variance of y in the second half of the settle phase.
+- Start values: L 3 mH, R 1.5 Ω, relative sd 50 %.
+
+**Execution:**
+- Core 1 runs `sqkf_step` in the servo loop, from cycle 1 on (in RAM, float only, no libm). `tools/check_core1_ram.py`: no flash references.
+- At the end of each cycle, core 1 copies x and P into a snapshot (sequence counter).
+- Core 0 reads the snapshot and calculates R, R_dt, L, V_e and their standard deviations (delta method, multiplied by √max(1, NIS)). It sets the stop request when both relative standard deviations are below the limit (from cycle 4 on). Core 1 then stops at the end of its current cycle.
+- The old evaluation (section 3) still runs after the test, on the same cycles.
+- The time per loop on the board is not measured (estimate approx. 300 flops, 4–7 µs).
+
+**Sim, locked rotor** (`board.cfg`, `stepper_17hs16.cfg`, 20 V). The values of the sim pair A-B are approx. R 1.30 Ω, L 2.49 mH, R_dt 0.15 Ω.
+
+| Run | Cycles | R | R_dt | L | NIS |
+|---|---|---|---|---|---|
+| A-B, no stop | 64 | 1.3265 (sd 0.020) Ω | 0.137 (sd 0.022) Ω | 2.499 (sd 0.028) mH | 0.81 |
+| A-B, stop 2 % | 37 (stop at 36) | 1.3251 (sd 0.026) Ω | 0.140 (sd 0.029) Ω | 2.473 (sd 0.035) mH | 0.81 |
+| B-C, stop 2 % | 8 (stop at 7) | 1.3011 (sd 0.024) Ω | 0.162 (sd 0.027) Ω | 2.406 (sd 0.033) mH | 1.05 |
+| C-A, stop 2 % | 126 (stop at 125) | 2.511 (sd 0.050) Ω | 0.205 (sd 0.056) Ω | 4.745 (sd 0.069) mH | 0.91 |
+
+- The old evaluation of the same A-B run (64 cycles) gives R 1.388 Ω and L 2.591 mH.
+- The measurement noise from the settle phase is 55 mA (A-B, C-A) and 24 mA (B-C) for one sample. Thus B-C stops after 8 cycles, and C-A (half the current, twice R and L) needs 126 cycles.
+
+**Check of the standard deviation:** A-B, 32 cycles, 9 noise seeds (`-s seed=1..9`):
+
+| | Mean | Scatter (sd) of the 9 results | Reported sd |
+|---|---|---|---|
+| R | 1.2996 Ω | 0.0247 Ω | 0.025–0.029 Ω |
+| L | 2.474 mH | 0.035 mH | 0.035–0.041 mH |
+| R_dt | 0.159 Ω | 0.028 Ω | 0.028–0.033 Ω |
+
+The reported standard deviation agrees with the scatter. Thus the stop limit is a valid limit for the noise. The mean has no bias with the locked rotor.
+
+**Sim, free rotor** (`locked=0 cog_offset_deg=20 mag_noise_counts=1.5`, A-B, 64 cycles): R 1.816 Ω, R_dt −0.442 Ω, L 3.493 mH, NIS 0.82. This is the same bias as the fit without EMF in 6.3 (1.803 / −0.437 Ω / 3.576 mH). The NIS does not show the model error, because the noise of one sample (55 mA) is much larger than the model error. Thus the standard deviation does not include a model error, and the stop can come with a biased result. On the board the rotor moves (6.2). The board results of the estimator are not correct until it has the back-EMF term.
+
 ## 7. Not done
 
 - The absolute gain of the current channels is not calibrated (6.1). A DMM calibration is not planned.
 - Remove the rotor motion from the test (6.2). Possible: keep a minimum current so that the rotor does not go to the detent position (for example the freewheel replaced by a low level; then R_dt is not separated). Or a mechanical rotor lock. The back-EMF fit (6.3) works offline; it is not in the firmware.
 - The back-EMF fit (6.3) in the firmware (core 0, after the run). The data is already in the firmware (segment sums and the mean angle).
+- The back-EMF term in the incremental estimator (6.6). The angle of one loop has 1.5 counts of noise, thus the regressor needs a mean (for example the mean angle of each segment over the cycles so far).
+- The incremental estimator on the board: the time per loop (`loop_end_delay`), and the results against 6.5.
 - `stepper_17hs16.cfg` still has `locked 1` and no cogging offset. A free rotor with `cog_offset_deg` and `mag_noise_counts` is not the default.
 - The multi-exponential decay: the rotor motion is the main cause (6.2, 6.3: with the EMF term, R_dt and L are consistent between the pairs). The remaining A-B residual is not explained.
 - The gain of A: different in the A-B and the C-A tests.

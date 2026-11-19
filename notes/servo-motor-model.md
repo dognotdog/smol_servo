@@ -159,15 +159,15 @@ Condition: the rotor can turn by a few electrical degrees. It does not turn at s
 |---|---|---|---|---|
 | 0 | zero_cal, bridge off | Yes | V0_T | 0.25 s |
 | 1 | id_cal at this VBUS, or a stored table for this VBUS | Yes | e_amp table | 22 s |
-| 2 | id_auto (µs pulses) | Yes | Topology, shared terminal, L for each pair | 19 s |
-| 3 | id_sq on A-B, B-C, C-A with the encoder record, EMF fit on core 0 | Test yes, fit offline only (`bemffit.py`) | R, R_dt, L, g_T ratio, ψ_m (if the motion is large), θ_w | 27 s |
+| 2 | id_auto (µs pulses), incremental, with a stop at 3 standard deviations (`motor-id-auto.md`) | Yes | Topology, shared terminal, L for each pair | 1–4 s in the sim (limit 9.3 s) |
+| 3 | id_sq on A-B, B-C, C-A with the encoder record, EMF fit on core 0 | Test yes. EMF fit offline only (`bemffit.py`). Incremental estimator in the servo loop without EMF, with a stop at a variance limit (`motor-id-square-wave.md` 6.6). | R, R_dt, L, g_T ratio, ψ_m (if the motion is large), θ_w | 27 s |
 | 4 | id_pulse at 2 rotor positions (after 2 alignments 45° el. apart) | Test yes, sequence no | L_0, L_2 | approx. 5 s |
 | 5 | Vector steps of ±10° el. around the alignment, current at 2 levels and at 0 | No | θ_0 (rough, one position), ring frequency and decay (total stiffness / J, damping) | approx. 2 s |
 | 6 | Consistency checks | No | R and L of C-A against A-B + B-C, gain ratios around the 3 pairs, stored fingerprint of the motor | — |
 
 Output: a parameter set with variances, without the detent table and the INL table. If ψ_m is not determined, the set uses the datasheet value (4.5 mWb, from 0.45 N·m at 2 A) with a large variance. Stage 2 then finds it.
 
-Total time: approx. 75 s. Most of it is id_cal and id_auto. A stored table and a stored parameter set make a shorter start possible (section 9.3). Then a short check (steps 0, 3 on one pair, 6) can replace the full stage.
+Total time: approx. 58 s. Most of it is id_cal and id_sq. A stored table and a stored parameter set make a shorter start possible (section 9.3). Then a short check (steps 0, 3 on one pair, 6) can replace the full stage.
 
 ## 7. Stage 2: identification with motion
 

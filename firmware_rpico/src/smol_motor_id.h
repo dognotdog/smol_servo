@@ -24,6 +24,13 @@ typedef enum {
 int smol_motor_id_prepare_pulse(uint32_t pair, uint32_t w_ns, uint32_t cycles);
 int smol_motor_id_prepare_dc(uint32_t pair, float duty, float duty_y, uint32_t loops);
 /**
+ * Square-wave test (R, L and the dead-time loss): X at cc 625 + n, Y at cc 625 - n, one current direction. 0.5 s alignment at n1, then 4 parts per cycle: drive n1, freewheel (X and Y at cc 0), drive n2, freewheel. half_loops (20..400) per part, cycles (1..1024) to average. n1, n2: 1..31 compare counts, different.
+ * The incremental estimator (smol_motor_id_kf.h) runs in the servo loop. stop_rel_sd > 0: the test stops at the end of the cycle after the relative standard deviations of R and L are below this value. cycles is then the hard limit. 0: no early stop.
+ */
+int smol_motor_id_prepare_sq(uint32_t pair, uint32_t n1, uint32_t n2, uint32_t half_loops, uint32_t cycles, float stop_rel_sd);
+// core 0: print the segment means of the last square-wave test (all 6 samples, minus the baseline), some lines in each smol_motor_id_core0_run()
+int smol_motor_id_sq_dump(void);
+/**
  * Recovery test, for a disconnected motor: all 3 terminals get the same duty (0..1) for loops (18..20000) after the settle phase. The result is the amplifier error at this duty.
  */
 int smol_motor_id_prepare_rec(float duty, uint32_t loops);
@@ -31,6 +38,10 @@ int smol_motor_id_prepare_rec(float duty, uint32_t loops);
 /**
  * Core 1: one loop of MOTOR_ID. amps are the phase currents of this loop (calibrated, positive into the motor terminal). out is the bridge output for the next loop.
  */
+/**
+ * Core 1, before smol_motor_id_step(): the newest raw AS5047D reading (ANGLEUNC response with parity and error flag). The square-wave test records the rotor angle from it.
+ */
+void smol_motor_id_set_mag(uint32_t raw);
 smol_motor_id_step_t smol_motor_id_step(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out);
 
 // Core 1: true if the loop subtracts the current sense offset table (smol_isense_cal.h) from the currents of this test. Not in the calibration sweep: it measures the table.
@@ -42,9 +53,9 @@ bool smol_motor_id_uses_isense_cal(void);
 void smol_motor_id_evaluate(void);
 
 /**
- * Core 0: automatic sequence of the pulse test for all 3 pairs and 3 widths, then the fit and the 2-phase / 3-phase classification. Returns 0 if the first run started.
+ * Core 0: incremental 2-phase / 3-phase classification with the pulse test. Blocks of 6 runs (3 pairs, 2 widths) of `cycles` cycles each. After each block, core 0 calculates s and its standard deviation. The sequence stops when the result is clear by 3 standard deviations (from 3 blocks on), or after max_blocks (3..256) with the result UNCLEAR. Returns 0 if the first run started.
  */
-int smol_motor_id_auto_start(uint32_t cycles);
+int smol_motor_id_auto_start(uint32_t cycles, uint32_t max_blocks);
 /**
  * Core 0: recovery sweep over the PWM compare values lo..hi in steps (0..1250, duty = cc / 1250), loops per value. Not automatic. The rotor must not turn (a connected, stationary motor gives the same result).
  */
@@ -56,5 +67,7 @@ int smol_motor_id_rec_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t step_cc, ui
 int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t warm_s, uint32_t warm_cc, uint32_t off_phase);
 // cancels the automatic sequence and the recovery sweep
 void smol_motor_id_auto_cancel(void);
+// true while the automatic sequence or the recovery sweep runs (also between 2 runs, when the loop is OFF)
+bool smol_motor_id_sequence_active(void);
 // call it in the core 0 main loop
 void smol_motor_id_core0_run(void);

@@ -1,9 +1,12 @@
 #include "smol_motor_id.h"
 
+#include <string.h>
+
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "pico_debug.h"
 #include "smol_motor_id_math.h"
+#include "smol_motor_id_kf.h"
 #include "smol_isense_cal.h"
 #include "smol_config.h"
 
@@ -41,6 +44,17 @@
  *
  * DC test (smol_motor_id_prepare_dc): X duty d, Y duty 0, for a number of loops. The mean voltage d * U_bus drives a DC current X->Y of d * U_bus / R_pair. Core 1 adds the samples of the second half into segment 0. This test does not depend on the pulse timing, and it checks the output path.
  * Test option: Y duty d_y > 0. Then X and Y have the duty d_y in the settle phase (the baseline has the same common mode), and X has d, Y has d_y in the test. The current is (d - d_y) * U_bus / R_pair. With d_y, the terminal state at each sample hold (high or low) is set independently of the sample (notes/sample0-current.md).
+ *
+ * Square-wave test (smol_motor_id_prepare_sq, id_sq): R and L from one test, and the dead-time loss without a dead-time value (notes/motor-id-square-wave.md).
+ * After the settle phase, an alignment phase (MOTOR_ID_SQ_ALIGN_LOOPS) drives level 1. The rotor goes to the position where the current of the pair gives no torque. All drive parts have the same current direction, so the rotor stays there. (A test with both directions moved a stepper rotor by 180 electrical degrees at each sign change, and the back-EMF changed the current.)
+ * One cycle has 4 parts of H loops: drive V1, freewheel, drive V2, freewheel (levels n1, n2).
+ * - Drive: the common mode stays at the zero point (cc 625). X gets cc 625 + n and Y cc 625 - n, thus the pair has the mean voltage V = 2 n / CC_FULL * U_bus. The current goes from approx. 0 to I_f = (V - V_e) / R_eff with tau_sw = L / R_eff. R_eff = R + R_dt: below the full-swing current, the dead-time loss is proportional to the current (a series resistance R_dt). V_e is a constant dead-time voltage error.
+ * - Freewheel: X and Y at cc 0 (both low sides on, no edges). The current decays with tau_0 = L / R, without the dead-time loss.
+ * Core 1 adds the samples of each loop of the cycle (4 H segments x 3 phases x 2 samples). The first cycle is not added.
+ * Core 0: for each part, the mean of X0, X1, -Y0, -Y1 (the 4 time offsets give the same tau). Each part: fit c + a exp(-t / tau) with a free offset (the amplifier offset depends on the state and drifts). R_eff = (V1 - V2) / (I_f1 - I_f2): the difference of the levels cancels the offset and V_e. L = tau_sw R_eff. Freewheel: R = L / tau_0, R_dt = R_eff - R.
+ * In the drive, sample 0 is in the high state and sample 1 in the low state. In the freewheel, both are in the low state. The ratio of sample 0 to sample 1 in the drive (level difference), divided by the ratio in the freewheel (difference of the fit amplitudes), is the gain of the high state relative to the low state. Core 0 prints it as a check only: the gains of the high and the low state are assumed equal and constant, thus no sample is corrected.
+ * Check: after the start of a drive part, L di/dt = V - R_eff (i - c), with c the constant of the R_eff fit, gives L from the initial slope.
+ * Incremental estimator (smol_motor_id_kf.h): core 1 runs a Kalman filter with the current and the pair parameters as states in each loop from cycle 1 on. Core 0 reads a copy of its state at the end of each cycle and can stop the test when the standard deviations of R and L are below a limit (notes/motor-id-square-wave.md 6.6). It has no back-EMF term yet.
  *
  * Recovery test (smol_motor_id_prepare_rec, id_rec): all 3 terminals get the same duty in all PWM periods, after the settle phase at duty 0 (all 3 low side on). The terminal voltages are equal, so no current flows, also with a motor. Each sample then shows only the amplifier error for this duty: the response to the own switching edges (ringing and recovery tail) and the common mode error of the terminal voltage. Core 1 adds the samples in 9 time bins of equal length, so that a slow drift is visible. The rotor must not turn. A connected, stationary motor gives the same result as a disconnected motor on the bench, because the timing differences between the phases are too small to drive a current.
  *
@@ -84,7 +98,47 @@ typedef enum {
 	MOTOR_ID_MODE_DC,
 	MOTOR_ID_MODE_REC,
 	MOTOR_ID_MODE_CAL,
+	MOTOR_ID_MODE_SQ,
 } motor_id_mode_t;
+
+// square-wave test: 2 drive parts (V1, V2, the same current direction), each followed by a freewheel part (no edges), H loops per part
+#define MOTOR_ID_SQ_LEVELS (2u)
+#define MOTOR_ID_SQ_PARTS (2u * MOTOR_ID_SQ_LEVELS)
+// alignment phase at level 1 before the cycles (0.5 s)
+#define MOTOR_ID_SQ_ALIGN_LOOPS (10000u)
+#define MOTOR_ID_SQ_HALF_LOOPS_MIN (20u)
+#define MOTOR_ID_SQ_HALF_LOOPS_MAX (400u)
+#define MOTOR_ID_SQ_SEGMENTS_MAX (MOTOR_ID_SQ_PARTS * MOTOR_ID_SQ_HALF_LOOPS_MAX)
+// freewheel fit: first k (the common mode step of the change and the output delay)
+#define MOTOR_ID_SQ_FREE_K0 (3u)
+// time of sample 1 after sample 0 in one PWM period (counter 0 and TOP)
+#define MOTOR_ID_SQ_SAMPLE1_S (0.5f / (float)SMOL_SERVO_BRIDGE_PWM_FREQ_HZ)
+#define MOTOR_ID_SQ_CYCLES_MAX (1024u)
+// duty difference 2 n / CC_FULL max MOTOR_ID_DC_DUTY_MAX (0.05): n max 31
+#define MOTOR_ID_SQ_N_MAX (31u)
+// the output that loop m computes shows in the samples of loop m + 2 (see the plateaus of the pulse test)
+#define MOTOR_ID_SQ_DELAY_LOOPS (2u)
+// minimum number of points in the exponential fit and in the slope fit
+#define MOTOR_ID_SQ_FIT_MIN (10u)
+#define MOTOR_ID_SQ_SLOPE_MIN (3u)
+#define MOTOR_ID_SQ_SLOPE_MAX (8u)
+/**
+ * Square-wave test, incremental estimator (smol_motor_id_kf.h). Core 1 runs it in the servo loop from cycle 1 on.
+ * - SKIP: loops after each part change without an update (as notes/motor-id-scripts/bemffit.py).
+ * - Q_I: process noise of the current per loop (A^2). It allows a small model error.
+ * - L0, R0, REL_SD0: start values and their relative standard deviation.
+ * - R_MIN: floor of the measurement variance (A^2), if the noise of the settle phase is very small (the sim without noise).
+ * - STOP_MIN_CYCLES: cycles before an early stop is possible.
+ * - TRACE: result lines at the cycles 1, 2, 4, ... (powers of 2).
+ */
+#define MOTOR_ID_SQ_KF_SKIP (3u)
+#define MOTOR_ID_SQ_KF_Q_I (1e-8f)
+#define MOTOR_ID_SQ_KF_L0 (3e-3f)
+#define MOTOR_ID_SQ_KF_R0 (1.5f)
+#define MOTOR_ID_SQ_KF_REL_SD0 (0.5f)
+#define MOTOR_ID_SQ_KF_R_MIN (1e-8f)
+#define MOTOR_ID_SQ_KF_STOP_MIN_CYCLES (4u)
+#define MOTOR_ID_SQ_KF_TRACE (11u)
 
 // calibration sweep: loops after each cc change that core 1 does not add, the limits of the parameters
 #define MOTOR_ID_CAL_SKIP_LOOPS (3u)
@@ -134,6 +188,61 @@ static float _w_eff_s = 0.0f;
 static float _duty_dc = 0.0f;
 static float _duty_dc_y = 0.0f;
 static float _duty_rec = 0.0f;
+// square-wave test: n1, n2 in compare counts, H loops per half
+static uint32_t _sq_n[2] = {0, 0};
+static uint32_t _sq_half = 0;
+// core 0 clears it, core 1 adds the samples minus the baseline, for each loop of the cycle
+static float _sq_sum[MOTOR_ID_SQ_SEGMENTS_MAX][SMOL_SERVO_PHASES][2];
+/**
+ * Square-wave test, encoder (AS5047D, 14 bits per turn): core 1 gives the newest raw reading before each step (smol_motor_id_set_mag).
+ * The angle is unwrapped and relative to the first valid reading of the test (counts). Core 0 clears it, core 1 writes it, core 0 reads it after MOTOR_ID_DONE.
+ */
+static struct {
+	uint32_t raw;
+	bool have_ref;
+	uint32_t last;
+	int32_t ang;
+	uint32_t bad;
+	uint32_t good;
+	// angle at the end of the settle phase and at the end of the alignment
+	int32_t ang_settle;
+	int32_t ang_align;
+	// min and max in the alignment and in the added cycles
+	int32_t align_min, align_max;
+	int32_t cyc_min, cyc_max;
+	// sum for each loop of the cycle (added cycles), and for each cycle (all cycles)
+	int32_t seg_sum[MOTOR_ID_SQ_SEGMENTS_MAX];
+	int32_t cyc_sum[MOTOR_ID_SQ_CYCLES_MAX + 1u];
+} _sq_mag;
+
+/**
+ * Square-wave test, incremental estimator. Core 0 initializes _sq_kf before the MOTOR_ID request. Core 1 sets the measurement noise at the end of the settle phase and runs sqkf_step in each loop from cycle 1 on.
+ * At the end of each cycle, core 1 copies the state into _sq_kf_snap (seq is odd during the copy). Core 0 reads the copy, calculates the result and sets _sq_kf_stop when the relative standard deviations of R and L are below _sq_kf_stop_rel. Core 1 then stops at the end of the current cycle.
+ * Core 0 reads _sq_kf directly after MOTOR_ID_DONE.
+ */
+static sqkf_t _sq_kf;
+// volatile: the compiler must not replace the copy loops of core 1 with a memcpy call (flash)
+static struct {
+	volatile uint32_t seq;
+	volatile float x[SQKF_N];
+	volatile float P[SQKF_N][SQKF_N];
+	uint32_t updates;
+	float nis_sum;
+	uint32_t cycles;
+} _sq_kf_snap;
+static volatile bool _sq_kf_stop = false;
+// core 0: stop limit (relative standard deviation, 0 = no early stop), last snapshot read, result trace
+static float _sq_kf_stop_rel = 0.0f;
+static uint32_t _sq_kf_seq_read = 0;
+static uint32_t _sq_kf_stop_cycle = 0;
+static uint32_t _sq_kf_trace_n = 0;
+static struct {
+	uint32_t cycles;
+	sqkf_result_t res;
+} _sq_kf_trace[MOTOR_ID_SQ_KF_TRACE];
+// core 1: noise of y = (X - Y) / 2 in the settle phase (second half), both samples
+static float _sq_noise_sum = 0.0f;
+static float _sq_noise_sq = 0.0f;
 
 // core 0 clears them, core 1 writes them in MOTOR_ID, core 0 reads them after MOTOR_ID_DONE
 static float _sum[MOTOR_ID_SEGMENTS][SMOL_SERVO_PHASES][2];
@@ -255,6 +364,61 @@ int smol_motor_id_prepare_rec(float duty, uint32_t loops) {
 	return 0;
 }
 
+int smol_motor_id_prepare_sq(uint32_t pair, uint32_t n1, uint32_t n2, uint32_t half_loops, uint32_t cycles, float stop_rel_sd) {
+	if (_check_pair(pair) != 0)
+		return -1;
+	if ((n1 < 1u) || (n2 < 1u) || (n1 > MOTOR_ID_SQ_N_MAX) || (n2 > MOTOR_ID_SQ_N_MAX) || (n1 == n2)) {
+		err_println("motor id: square wave n1 %" PRIu32 ", n2 %" PRIu32 " cc not possible (1..%u, n1 and n2 different)", n1, n2, MOTOR_ID_SQ_N_MAX);
+		return -1;
+	}
+	if ((half_loops < MOTOR_ID_SQ_HALF_LOOPS_MIN) || (half_loops > MOTOR_ID_SQ_HALF_LOOPS_MAX)) {
+		err_println("motor id: square wave half %" PRIu32 " loops not possible (%u..%u)", half_loops, MOTOR_ID_SQ_HALF_LOOPS_MIN, MOTOR_ID_SQ_HALF_LOOPS_MAX);
+		return -1;
+	}
+	if ((cycles < 1u) || (cycles > MOTOR_ID_SQ_CYCLES_MAX)) {
+		err_println("motor id: square wave %" PRIu32 " cycles not possible (1..%u)", cycles, MOTOR_ID_SQ_CYCLES_MAX);
+		return -1;
+	}
+	if (!(stop_rel_sd >= 0.0f) || (stop_rel_sd > 1.0f)) {
+		err_println("motor id: square wave stop limit %.4f not possible (0..1)", stop_rel_sd);
+		return -1;
+	}
+	_mode = MOTOR_ID_MODE_SQ;
+	_pair = pair;
+	_count = cycles;
+	_sq_n[0] = n1;
+	_sq_n[1] = n2;
+	_sq_half = half_loops;
+	{
+		const float vbus = smol_adc_vbus();
+		const float v1 = 2.0f * (float)n1 / (float)MOTOR_ID_REC_CC_FULL * vbus;
+		const float v2 = 2.0f * (float)n2 / (float)MOTOR_ID_REC_CC_FULL * vbus;
+		const float dt = 1.0f / (float)SMOL_SERVO_LOOP_FREQ_HZ;
+		sqkf_init(&_sq_kf, half_loops, v1, v2, dt, MOTOR_ID_SQ_DELAY_LOOPS, MOTOR_ID_SQ_KF_SKIP, MOTOR_ID_SQ_SAMPLE1_S / dt,
+			MOTOR_ID_SQ_KF_R_MIN, MOTOR_ID_SQ_KF_Q_I, MOTOR_ID_SQ_KF_L0, MOTOR_ID_SQ_KF_R0, MOTOR_ID_SQ_KF_REL_SD0);
+	}
+	_sq_kf_snap.seq = 0;
+	_sq_kf_snap.cycles = 0;
+	_sq_kf_stop = false;
+	_sq_kf_stop_rel = stop_rel_sd;
+	_sq_kf_seq_read = 0;
+	_sq_kf_stop_cycle = 0;
+	_sq_kf_trace_n = 0;
+	_sq_noise_sum = 0.0f;
+	_sq_noise_sq = 0.0f;
+	for (size_t s = 0; s < MOTOR_ID_SQ_SEGMENTS_MAX; ++s)
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+			for (size_t j = 0; j < 2; ++j)
+				_sq_sum[s][p][j] = 0.0f;
+	memset(&_sq_mag, 0, sizeof(_sq_mag));
+	_sq_mag.align_min = INT32_MAX;
+	_sq_mag.align_max = INT32_MIN;
+	_sq_mag.cyc_min = INT32_MAX;
+	_sq_mag.cyc_max = INT32_MIN;
+	_clear();
+	return 0;
+}
+
 bool __not_in_flash_func(smol_motor_id_uses_isense_cal)(void) {
 	return _mode != MOTOR_ID_MODE_CAL;
 }
@@ -340,6 +504,36 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 	return SMOL_MOTOR_ID_RUN;
 }
 
+void __not_in_flash_func(smol_motor_id_set_mag)(uint32_t raw) {
+	_sq_mag.raw = raw;
+}
+
+/**
+ * Square-wave test: update the unwrapped encoder angle from the raw reading. A reading is valid with even parity (bit 15) and no error flag (bit 14). An invalid reading keeps the last angle.
+ */
+static void __not_in_flash_func(_sq_mag_update)(void) {
+	uint32_t raw = _sq_mag.raw & 0xffffu;
+	if ((__builtin_popcount(raw) & 1) || (raw & 0x4000u)) {
+		_sq_mag.bad += 1u;
+		return;
+	}
+	_sq_mag.good += 1u;
+	uint32_t a = raw & 0x3fffu;
+	if (!_sq_mag.have_ref) {
+		_sq_mag.have_ref = true;
+		_sq_mag.last = a;
+		_sq_mag.ang = 0;
+		return;
+	}
+	int32_t d = (int32_t)a - (int32_t)_sq_mag.last;
+	if (d > 8192)
+		d -= 16384;
+	else if (d < -8192)
+		d += 16384;
+	_sq_mag.ang += d;
+	_sq_mag.last = a;
+}
+
 smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out) {
 	if (_mode == MOTOR_ID_MODE_CAL)
 		return _cal_step(amps, out);
@@ -353,12 +547,26 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 				for (size_t j = 0; j < 2; ++j)
 					_base_sum[p][j] += amps[p][j];
+			if (_mode == MOTOR_ID_MODE_SQ) {
+				for (size_t j = 0; j < 2; ++j) {
+					const float yv = 0.5f * (amps[_pair_x[_pair]][j] - amps[_pair_y[_pair]][j]);
+					_sq_noise_sum += yv;
+					_sq_noise_sq += yv * yv;
+				}
+			}
 		}
 		if (n == MOTOR_ID_SETTLE_LOOPS - 1) {
 			const float k = 1.0f / (float)(MOTOR_ID_SETTLE_LOOPS - MOTOR_ID_SETTLE_LOOPS / 2);
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 				for (size_t j = 0; j < 2; ++j)
 					_base[p][j] = _base_sum[p][j] * k;
+			if (_mode == MOTOR_ID_MODE_SQ) {
+				// variance of one y value, the measurement noise of the estimator
+				const float kn = 0.5f * k;
+				const float mean = _sq_noise_sum * kn;
+				float var = _sq_noise_sq * kn - mean * mean;
+				_sq_kf.r = (var > MOTOR_ID_SQ_KF_R_MIN) ? var : MOTOR_ID_SQ_KF_R_MIN;
+			}
 		}
 	}
 	else if (_mode != MOTOR_ID_MODE_REC) {
@@ -404,6 +612,66 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 			}
 		}
 	}
+	else if (_mode == MOTOR_ID_MODE_SQ) {
+		_sq_mag_update();
+		const int32_t ang = _sq_mag.ang;
+		if (m == -1)
+			_sq_mag.ang_settle = ang;
+		if ((m >= 0) && (m < (int32_t)MOTOR_ID_SQ_ALIGN_LOOPS)) {
+			if (ang < _sq_mag.align_min)
+				_sq_mag.align_min = ang;
+			if (ang > _sq_mag.align_max)
+				_sq_mag.align_max = ang;
+			if (m == (int32_t)MOTOR_ID_SQ_ALIGN_LOOPS - 1)
+				_sq_mag.ang_align = ang;
+		}
+		if (m >= (int32_t)MOTOR_ID_SQ_ALIGN_LOOPS) {
+			const uint32_t period = MOTOR_ID_SQ_PARTS * _sq_half;
+			const uint32_t mc = (uint32_t)m - MOTOR_ID_SQ_ALIGN_LOOPS;
+			uint32_t cycle = mc / period;
+			uint32_t seg = mc - cycle * period;
+			if (cycle <= MOTOR_ID_SQ_CYCLES_MAX)
+				_sq_mag.cyc_sum[cycle] += ang;
+			// cycle 0 is not added: it starts at the alignment current
+			if (cycle >= 1) {
+				for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+					for (size_t j = 0; j < 2; ++j)
+						_sq_sum[seg][p][j] += amps[p][j] - _base[p][j];
+				_sq_mag.seg_sum[seg] += ang;
+				{
+					const uint32_t px = _pair_x[_pair];
+					const uint32_t py = _pair_y[_pair];
+					const float y0 = 0.5f * ((amps[px][0] - _base[px][0]) - (amps[py][0] - _base[py][0]));
+					const float y1 = 0.5f * ((amps[px][1] - _base[px][1]) - (amps[py][1] - _base[py][1]));
+					if (sqkf_step(&_sq_kf, seg, y0, y1)) {
+						// end of a cycle: copy the state for core 0
+						_sq_kf_snap.seq += 1u;
+						__dmb();
+						for (size_t a = 0; a < SQKF_N; ++a) {
+							_sq_kf_snap.x[a] = _sq_kf.x[a];
+							for (size_t b = 0; b < SQKF_N; ++b)
+								_sq_kf_snap.P[a][b] = _sq_kf.P[a][b];
+						}
+						_sq_kf_snap.updates = _sq_kf.updates;
+						_sq_kf_snap.nis_sum = _sq_kf.nis_sum;
+						_sq_kf_snap.cycles = _sq_kf.cycles;
+						__dmb();
+						_sq_kf_snap.seq += 1u;
+					}
+				}
+				if (ang < _sq_mag.cyc_min)
+					_sq_mag.cyc_min = ang;
+				if (ang > _sq_mag.cyc_max)
+					_sq_mag.cyc_max = ang;
+				if (seg == period - 1u)
+					_added = cycle;
+			}
+			if (((cycle >= _count) || ((cycle >= 1u) && _sq_kf_stop)) && (seg == period - 1u)) {
+				smol_bridge_out_off(out);
+				return SMOL_MOTOR_ID_DONE;
+			}
+		}
+	}
 	else if (_mode == MOTOR_ID_MODE_REC) {
 		if (m >= 0) {
 			uint32_t bin = ((uint32_t)m * MOTOR_ID_REC_BINS) / _count;
@@ -442,7 +710,7 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 	uint32_t x = _pair_x[_pair];
 	uint32_t y = _pair_y[_pair];
 	uint32_t z = _pair_z[_pair];
-	const float zero = (_mode == MOTOR_ID_MODE_PULSE) ? _duty_zero : _duty_dc_y;
+	const float zero = ((_mode == MOTOR_ID_MODE_PULSE) || (_mode == MOTOR_ID_MODE_SQ)) ? _duty_zero : _duty_dc_y;
 	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
 		out->duty[k][x] = zero;
 		out->duty[k][y] = zero;
@@ -470,6 +738,24 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 			else if ((next_seg == 3) || (next_seg == 6)) {
 				out->duty[MOTOR_ID_PULSE_PERIOD][x] = _duty_pulse_dn;
 				out->duty[MOTOR_ID_PULSE_PERIOD][y] = _duty_pulse_up;
+			}
+		}
+		else if (_mode == MOTOR_ID_MODE_SQ) {
+			// alignment: level 1. Then part q of the cycle: even = drive at level q / 2, odd = freewheel.
+			uint32_t q = 0;
+			if ((uint32_t)m_next >= MOTOR_ID_SQ_ALIGN_LOOPS)
+				q = (((uint32_t)m_next - MOTOR_ID_SQ_ALIGN_LOOPS) % (MOTOR_ID_SQ_PARTS * _sq_half)) / _sq_half;
+			uint32_t nh = _sq_n[q / 2u];
+			uint32_t cc_x = MOTOR_ID_PULSE_ZERO_CC + nh;
+			uint32_t cc_y = MOTOR_ID_PULSE_ZERO_CC - nh;
+			// freewheel: both low sides on
+			if (q & 1u) {
+				cc_x = 0u;
+				cc_y = 0u;
+			}
+			for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
+				out->duty[k][x] = (float)cc_x / (float)MOTOR_ID_REC_CC_FULL;
+				out->duty[k][y] = (float)cc_y / (float)MOTOR_ID_REC_CC_FULL;
 			}
 		}
 		else {
@@ -500,23 +786,38 @@ static void _print_segment(const char* label, unsigned s, float m[SMOL_SERVO_PHA
 }
 
 /**
- * Automatic sequence (id_auto), core 0: the pulse test for the 3 pairs at the widths of _auto_w_ns. A line fit of d over W gives the slope U_bus / L of each pair. Then smol_motor_id_classify() gives 2-phase or 3-phase.
+ * Automatic sequence (id_auto), core 0: incremental 2-phase / 3-phase classification with the pulse test.
+ * One block is 6 runs: the 3 pairs, each at the 2 widths of _auto_w_ns. Each run gives one value of d. Core 0 keeps the mean and the variance of d over the blocks for each pair and width.
+ * After each block: slope g = (d(W2) - d(W1)) / (W2 - W1) for each pair (the difference cancels the intercept), L = U_bus / g, s = L_max / (L_mid + L_min), and the standard deviations of g and s from the scatter of d (delta method).
+ * Stop (from AUTO_MIN_BLOCKS on), when all of these are true with a margin of AUTO_K_SD standard deviations:
+ *  - each pair is open (g below U_bus / SMOL_MOTOR_ID_L_OPEN_H) or closed (g above it)
+ *  - if all 3 pairs are closed: s is above SMOL_MOTOR_ID_S_2PH or below SMOL_MOTOR_ID_S_3PH
+ * At the block limit without a stop, the result is UNCLEAR, with the value of s.
  * Each run ends in MOTOR_ID_DONE. smol_motor_id_evaluate() stores d, and core 0 requests OFF. smol_motor_id_core0_run() then starts the next run.
  * A run that ends without a result (stop, fault, abort) cancels the sequence.
  */
-#define AUTO_WIDTHS (5u)
+#define AUTO_WIDTHS (2u)
 #define AUTO_RUNS (SMOL_MOTOR_ID_PAIRS * AUTO_WIDTHS)
-static const uint32_t _auto_w_ns[AUTO_WIDTHS] = {1000, 1500, 2000, 2500, 3000};
+#define AUTO_MIN_BLOCKS (3u)
+#define AUTO_MAX_BLOCKS (256u)
+#define AUTO_K_SD (3.0f)
+static const uint32_t _auto_w_ns[AUTO_WIDTHS] = {1000, 8000};
 static struct {
 	bool active;
 	bool seen_running;
 	bool have_result;
+	// run in the block (0..AUTO_RUNS - 1): pair = run / AUTO_WIDTHS, width = run % AUTO_WIDTHS
 	uint32_t run;
+	uint32_t blocks;
+	uint32_t max_blocks;
 	uint32_t cycles;
-	float d[SMOL_MOTOR_ID_PAIRS][AUTO_WIDTHS];
+	// Welford: mean and sum of the squared deviations of d over the blocks
+	float d_mean[SMOL_MOTOR_ID_PAIRS][AUTO_WIDTHS];
+	float d_m2[SMOL_MOTOR_ID_PAIRS][AUTO_WIDTHS];
 	// effective pulse width of each width step (the same for all pairs)
 	float w_s[AUTO_WIDTHS];
 	float vbus_sum;
+	uint32_t vbus_n;
 } _auto;
 
 static int _auto_start_run(void) {
@@ -529,17 +830,26 @@ static int _auto_start_run(void) {
 	return smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 }
 
-int smol_motor_id_auto_start(uint32_t cycles) {
+int smol_motor_id_auto_start(uint32_t cycles, uint32_t max_blocks) {
 	if (_auto.active) {
 		warn_println("motor id: the automatic sequence runs");
 		return -1;
 	}
-	_auto.run = 0;
+	if ((cycles < 1u) || (cycles > MOTOR_ID_CYCLES_MAX)) {
+		err_println("motor id: %" PRIu32 " cycles not possible (1..%u)", cycles, MOTOR_ID_CYCLES_MAX);
+		return -1;
+	}
+	if ((max_blocks < AUTO_MIN_BLOCKS) || (max_blocks > AUTO_MAX_BLOCKS)) {
+		err_println("motor id: %" PRIu32 " blocks not possible (%u..%u)", max_blocks, AUTO_MIN_BLOCKS, AUTO_MAX_BLOCKS);
+		return -1;
+	}
+	memset(&_auto, 0, sizeof(_auto));
 	_auto.cycles = cycles;
-	_auto.vbus_sum = 0.0f;
+	_auto.max_blocks = max_blocks;
 	_auto.active = true;
-	info_println("motor id: automatic sequence, %u runs of %" PRIu32 " cycles (approx. %.1f s), current sense table %s",
-		AUTO_RUNS, cycles, (float)AUTO_RUNS * ((float)cycles * MOTOR_ID_PULSE_SEGMENTS + MOTOR_ID_SETTLE_LOOPS) / (float)SMOL_SERVO_LOOP_FREQ_HZ,
+	const float block_s = (float)AUTO_RUNS * ((float)cycles * MOTOR_ID_PULSE_SEGMENTS + MOTOR_ID_SETTLE_LOOPS) / (float)SMOL_SERVO_LOOP_FREQ_HZ;
+	info_println("motor id: automatic sequence, blocks of %u runs of %" PRIu32 " cycles (approx. %.2f s each), %u..%" PRIu32 " blocks, W %" PRIu32 " and %" PRIu32 " ns, current sense table %s",
+		AUTO_RUNS, cycles, block_s, AUTO_MIN_BLOCKS, max_blocks, _auto_w_ns[0], _auto_w_ns[1],
 		smol_isense_cal_valid() ? "in use" : "not in use");
 	if (_auto_start_run() != 0) {
 		_auto.active = false;
@@ -561,10 +871,14 @@ static struct {
 	uint32_t loops;
 } _rec;
 
+bool smol_motor_id_sequence_active(void) {
+	return _auto.active || _rec.active;
+}
+
 void smol_motor_id_auto_cancel(void) {
 	if (_auto.active) {
 		_auto.active = false;
-		warn_println("motor id: automatic sequence cancelled in run %" PRIu32, _auto.run);
+		warn_println("motor id: automatic sequence cancelled in block %" PRIu32 ", run %" PRIu32, _auto.blocks + 1u, _auto.run);
 	}
 	if (_rec.active) {
 		_rec.active = false;
@@ -770,36 +1084,94 @@ static void _cal_print_lines(void) {
 	}
 }
 
-static void _auto_finish(void) {
-	float vbus = _auto.vbus_sum / (float)AUTO_RUNS;
-	float x[AUTO_WIDTHS];
-	for (size_t i = 0; i < AUTO_WIDTHS; ++i)
-		x[i] = _auto.w_s[i];
-	float pair_l[SMOL_MOTOR_ID_PAIRS];
+typedef struct {
+	float vbus;
+	// per pair: slope U_bus / L (A/s) and its standard deviation, L (H, 0 if g <= 0) and its standard deviation
+	float g[SMOL_MOTOR_ID_PAIRS];
+	float sd_g[SMOL_MOTOR_ID_PAIRS];
+	float l[SMOL_MOTOR_ID_PAIRS];
+	float sd_l[SMOL_MOTOR_ID_PAIRS];
+	// the pair is open or closed with a margin of AUTO_K_SD standard deviations
+	bool decided[SMOL_MOTOR_ID_PAIRS];
+	bool any_open;
+	bool all_decided;
+	bool s_decided;
+	float sd_s;
+	smol_motor_class_t c;
+} auto_stat_t;
+
+// statistics of the blocks until now (_auto.blocks >= 1)
+static void _auto_stats(auto_stat_t* st) {
+	memset(st, 0, sizeof(*st));
+	const float n = (float)_auto.blocks;
+	st->vbus = _auto.vbus_sum / (float)_auto.vbus_n;
+	const float dw = _auto.w_s[1] - _auto.w_s[0];
+	const float g_open = st->vbus / SMOL_MOTOR_ID_L_OPEN_H;
+	st->all_decided = true;
 	for (size_t k = 0; k < SMOL_MOTOR_ID_PAIRS; ++k) {
-		float slope = 0.0f;
-		float intercept = 0.0f;
-		pair_l[k] = 0.0f;
-		bool ok = smol_motor_id_fit_line(x, _auto.d[k], AUTO_WIDTHS, &slope, &intercept);
-		float res = 0.0f;
-		for (size_t i = 0; i < AUTO_WIDTHS; ++i) {
-			float e = _auto.d[k][i] - (slope * x[i] + intercept);
-			res += e * e;
+		// variance of the mean of d: sample variance / n
+		float var = 0.0f;
+		if (_auto.blocks > 1u)
+			for (size_t j = 0; j < AUTO_WIDTHS; ++j)
+				var += _auto.d_m2[k][j] / ((n - 1.0f) * n);
+		const float g = (_auto.d_mean[k][1] - _auto.d_mean[k][0]) / dw;
+		const float sd_g = sqrtf(var) / dw;
+		st->g[k] = g;
+		st->sd_g[k] = sd_g;
+		if (g > 0.0f) {
+			st->l[k] = st->vbus / g;
+			st->sd_l[k] = st->l[k] * sd_g / g;
 		}
-		res = sqrtf(res / (float)AUTO_WIDTHS);
-		if (ok && (slope > 0.0f))
-			pair_l[k] = vbus / slope;
-		char dbuf[16 * AUTO_WIDTHS];
-		size_t dlen = 0;
-		for (size_t i = 0; i < AUTO_WIDTHS; ++i)
-			dlen += (size_t)snprintf(dbuf + dlen, sizeof(dbuf) - dlen, "%s%.2f", i ? " " : "", 1e3f * _auto.d[k][i]);
-		info_println("motor id: pair %c-%c d %s mA, slope %.3f mA/us, intercept %.2f mA, residual %.2f mA, L %.3f mH",
-			_phase_names[_pair_x[k]], _phase_names[_pair_y[k]], dbuf,
-			1e-3f * slope, 1e3f * intercept, 1e3f * res, 1e3f * pair_l[k]);
+		st->decided[k] = fabsf(g - g_open) > AUTO_K_SD * sd_g;
+		st->all_decided = st->all_decided && st->decided[k];
+		st->any_open = st->any_open || (g < g_open);
 	}
-	smol_motor_class_t c = smol_motor_id_classify(pair_l);
-	info_println("motor id: result %s, s %.3f (2-phase > %.2f, 3-phase < %.2f), VBUS %.2f V",
-		smol_motor_type_name(c.type), c.s, SMOL_MOTOR_ID_S_2PH, SMOL_MOTOR_ID_S_3PH, vbus);
+	st->c = smol_motor_id_classify(st->l);
+	if (st->c.s > 0.0f) {
+		// s = L1 / (L2 + L3) with L1 the largest: ds/dL1 = 1 / (L2 + L3), ds/dL2 = ds/dL3 = -L1 / (L2 + L3)^2
+		size_t kmax = 0;
+		for (size_t k = 1; k < SMOL_MOTOR_ID_PAIRS; ++k)
+			if (st->l[k] > st->l[kmax])
+				kmax = k;
+		float den = 0.0f;
+		float var_den = 0.0f;
+		for (size_t k = 0; k < SMOL_MOTOR_ID_PAIRS; ++k) {
+			if (k == kmax)
+				continue;
+			den += st->l[k];
+			var_den += st->sd_l[k] * st->sd_l[k];
+		}
+		const float a = st->sd_l[kmax] / den;
+		const float b = st->l[kmax] / (den * den);
+		st->sd_s = sqrtf(a * a + b * b * var_den);
+	}
+	st->s_decided = (st->c.s - AUTO_K_SD * st->sd_s > SMOL_MOTOR_ID_S_2PH) || (st->c.s + AUTO_K_SD * st->sd_s < SMOL_MOTOR_ID_S_3PH);
+}
+
+// test time of the blocks until now, without the time between 2 runs
+static float _auto_elapsed_s(void) {
+	return (float)(_auto.blocks * AUTO_RUNS) * ((float)_auto.cycles * MOTOR_ID_PULSE_SEGMENTS + MOTOR_ID_SETTLE_LOOPS) / (float)SMOL_SERVO_LOOP_FREQ_HZ;
+}
+
+static void _auto_print_result(const auto_stat_t* st, bool stop) {
+	for (size_t k = 0; k < SMOL_MOTOR_ID_PAIRS; ++k) {
+		info_println("motor id: pair %c-%c d %.2f %.2f mA, slope %.3f +- %.3f mA/us, L %.3f +- %.3f mH, %s",
+			_phase_names[_pair_x[k]], _phase_names[_pair_y[k]], 1e3f * _auto.d_mean[k][0], 1e3f * _auto.d_mean[k][1],
+			1e-3f * st->g[k], 1e-3f * st->sd_g[k], 1e3f * st->l[k], 1e3f * st->sd_l[k],
+			!st->decided[k] ? "open or closed not clear" : (st->l[k] > 0.0f) && (st->l[k] <= SMOL_MOTOR_ID_L_OPEN_H) ? "closed" : "open");
+	}
+	if (!stop) {
+		if (!st->all_decided)
+			info_println("motor id: result unclear, no decision after %" PRIu32 " blocks (%.2f s): open or closed not clear for a pair (L limit %.0f mH), point estimate %s, VBUS %.2f V",
+				_auto.blocks, _auto_elapsed_s(), 1e3f * SMOL_MOTOR_ID_L_OPEN_H, smol_motor_type_name(st->c.type), st->vbus);
+		else
+			info_println("motor id: result unclear, no decision after %" PRIu32 " blocks (%.2f s): s %.3f +- %.3f (s - %.0f sd must be above %.2f or s + %.0f sd below %.2f), VBUS %.2f V",
+				_auto.blocks, _auto_elapsed_s(), st->c.s, st->sd_s, AUTO_K_SD, SMOL_MOTOR_ID_S_2PH, AUTO_K_SD, SMOL_MOTOR_ID_S_3PH, st->vbus);
+		return;
+	}
+	const smol_motor_class_t c = st->c;
+	info_println("motor id: result %s after %" PRIu32 " blocks (%.2f s), s %.3f +- %.3f (2-phase > %.2f, 3-phase < %.2f), VBUS %.2f V",
+		smol_motor_type_name(c.type), _auto.blocks, _auto_elapsed_s(), c.s, st->sd_s, SMOL_MOTOR_ID_S_2PH, SMOL_MOTOR_ID_S_3PH, st->vbus);
 	if (c.type == SMOL_MOTOR_TYPE_2PH) {
 		// not t: the log macros use a local variable t
 		int ts = c.shared_terminal;
@@ -811,6 +1183,20 @@ static void _auto_finish(void) {
 	else if (c.type == SMOL_MOTOR_TYPE_3PH) {
 		info_println("motor id: wye equivalent L-M: A %.3f mH, B %.3f mH, C %.3f mH", 1e3f * c.coil_h[0], 1e3f * c.coil_h[1], 1e3f * c.coil_h[2]);
 	}
+}
+
+// after each block: returns true if the sequence is done (stop or block limit)
+static bool _auto_block_done(void) {
+	auto_stat_t st;
+	_auto_stats(&st);
+	info_println("motor id: block %" PRIu32 " L A-B %.3f +- %.3f, B-C %.3f +- %.3f, C-A %.3f +- %.3f mH, s %.3f +- %.3f",
+		_auto.blocks, 1e3f * st.l[0], 1e3f * st.sd_l[0], 1e3f * st.l[1], 1e3f * st.sd_l[1], 1e3f * st.l[2], 1e3f * st.sd_l[2], st.c.s, st.sd_s);
+	const bool stop = (_auto.blocks >= AUTO_MIN_BLOCKS) && st.all_decided && (st.any_open || st.s_decided);
+	if (stop || (_auto.blocks >= _auto.max_blocks)) {
+		_auto_print_result(&st, stop);
+		return true;
+	}
+	return false;
 }
 
 typedef enum {
@@ -834,9 +1220,83 @@ static seq_poll_t _seq_poll(bool* seen_running, bool have_result) {
 	return have_result ? SEQ_NEXT : SEQ_CANCEL;
 }
 
+// square-wave test: raw dump of the segment means (id_sq_dump), MOTOR_ID_CAL_PRINT_LINES lines per call of smol_motor_id_core0_run()
+static struct {
+	bool printing;
+	uint32_t i;
+} _sq_dump;
+
+int smol_motor_id_sq_dump(void) {
+	if ((_mode != MOTOR_ID_MODE_SQ) || (_added == 0)) {
+		warn_println("motor id: no square wave data");
+		return -1;
+	}
+	info_println("motor id: sqd lines: segment (part = segment / %" PRIu32 ": drive V1, freewheel, drive V2, freewheel; loop k + %u in the part), A0 A1 B0 B1 C0 C1 mean minus baseline, mA, then the mean encoder angle relative to the end of the alignment (counts, 16384 per turn), %" PRIu32 " cycles", _sq_half, MOTOR_ID_SQ_DELAY_LOOPS, _added);
+	_sq_dump.i = 0;
+	_sq_dump.printing = true;
+	return 0;
+}
+
+static void _sq_dump_lines(void) {
+	const uint32_t period = MOTOR_ID_SQ_PARTS * _sq_half;
+	const float kn = 1e3f / (float)_added;
+	for (uint32_t l = 0; (l < MOTOR_ID_CAL_PRINT_LINES) && (_sq_dump.i < period); ++l) {
+		const float (*v)[2] = _sq_sum[_sq_dump.i];
+		float ang = (float)_sq_mag.seg_sum[_sq_dump.i] / (float)_added - (float)_sq_mag.ang_align;
+		info_println("motor id: sqd %" PRIu32 " %.1f %.1f %.1f %.1f %.1f %.1f %.2f", _sq_dump.i,
+			kn * v[0][0], kn * v[0][1], kn * v[1][0], kn * v[1][1], kn * v[2][0], kn * v[2][1], ang);
+		_sq_dump.i += 1u;
+	}
+	if (_sq_dump.i >= period) {
+		_sq_dump.printing = false;
+		info_println("motor id: sqd done");
+	}
+}
+
+/**
+ * Square-wave test, core 0: read a new snapshot of the estimator (end of a cycle), keep the trace, set the stop request.
+ */
+static void _sq_kf_poll(void) {
+	if ((_mode != MOTOR_ID_MODE_SQ) || (smol_servo_loop_state() != SMOL_LOOP_MOTOR_ID))
+		return;
+	const uint32_t s1 = _sq_kf_snap.seq;
+	if ((s1 & 1u) || (s1 == _sq_kf_seq_read))
+		return;
+	__dmb();
+	sqkf_t f = _sq_kf;
+	for (size_t a = 0; a < SQKF_N; ++a) {
+		f.x[a] = _sq_kf_snap.x[a];
+		for (size_t b = 0; b < SQKF_N; ++b)
+			f.P[a][b] = _sq_kf_snap.P[a][b];
+	}
+	f.updates = _sq_kf_snap.updates;
+	f.nis_sum = _sq_kf_snap.nis_sum;
+	f.cycles = _sq_kf_snap.cycles;
+	__dmb();
+	if (_sq_kf_snap.seq != s1)
+		return; // core 1 wrote during the copy: read the next snapshot
+	_sq_kf_seq_read = s1;
+	sqkf_result_t res;
+	sqkf_result(&f, &res);
+	// trace at the cycles 1, 2, 4, ...
+	if ((_sq_kf_trace_n < MOTOR_ID_SQ_KF_TRACE) && (f.cycles >= (1u << _sq_kf_trace_n))) {
+		_sq_kf_trace[_sq_kf_trace_n].cycles = f.cycles;
+		_sq_kf_trace[_sq_kf_trace_n].res = res;
+		_sq_kf_trace_n += 1;
+	}
+	if ((_sq_kf_stop_rel > 0.0f) && !_sq_kf_stop && res.valid && (f.cycles >= MOTOR_ID_SQ_KF_STOP_MIN_CYCLES)
+		&& (res.sd_r < _sq_kf_stop_rel * res.r) && (res.sd_l < _sq_kf_stop_rel * res.l)) {
+		_sq_kf_stop_cycle = f.cycles;
+		_sq_kf_stop = true;
+	}
+}
+
 void smol_motor_id_core0_run(void) {
+	_sq_kf_poll();
 	if (_cal.printing)
 		_cal_print_lines();
+	if (_sq_dump.printing)
+		_sq_dump_lines();
 	if (_auto.active) {
 		seq_poll_t r = _seq_poll(&_auto.seen_running, _auto.have_result);
 		if (r == SEQ_CANCEL) {
@@ -844,13 +1304,16 @@ void smol_motor_id_core0_run(void) {
 		}
 		else if (r == SEQ_NEXT) {
 			_auto.run += 1;
+			bool done = false;
 			if (_auto.run >= AUTO_RUNS) {
+				_auto.run = 0;
+				_auto.blocks += 1;
+				done = _auto_block_done();
+			}
+			if (done)
 				_auto.active = false;
-				_auto_finish();
-			}
-			else if (_auto_start_run() != 0) {
+			else if (_auto_start_run() != 0)
 				smol_motor_id_auto_cancel();
-			}
 		}
 	}
 	if (_rec.active) {
@@ -870,6 +1333,303 @@ void smol_motor_id_core0_run(void) {
 			}
 		}
 	}
+}
+
+/**
+ * Square-wave test, core 0: the mean current of part q (0..3) at loop k (k = 0 is MOTOR_ID_SQ_DELAY_LOOPS loops after the output change). Sample j of terminal t (0 X, 1 Y, 2 Z), or with j = 2 the mean of X0, X1, -Y0, -Y1 (t is then not used). In the mean value of a drive part, X0 and Y0 (high state) are divided by _sq_gain_hi. It is 1: the gains of the 2 states are assumed equal.
+ */
+// core 0: gain of sample 0 of X and Y in the high state relative to the low state. _sq_value divides sample 0 of a drive part by it in the mean value (j = 2).
+static float _sq_gain_hi[2] = {1.0f, 1.0f};
+
+static float _sq_value(uint32_t q, uint32_t k, uint32_t t, uint32_t j) {
+	const uint32_t period = MOTOR_ID_SQ_PARTS * _sq_half;
+	const uint32_t seg = (q * _sq_half + MOTOR_ID_SQ_DELAY_LOOPS + k) % period;
+	const float kn = 1.0f / (float)_added;
+	const uint32_t xyz[3] = {_pair_x[_pair], _pair_y[_pair], _pair_z[_pair]};
+	if (j < 2u)
+		return kn * _sq_sum[seg][xyz[t]][j];
+	const float (*v)[2] = _sq_sum[seg];
+	const float gx = (q & 1u) ? 1.0f : _sq_gain_hi[0];
+	const float gy = (q & 1u) ? 1.0f : _sq_gain_hi[1];
+	return 0.25f * kn * (v[xyz[0]][0] / gx + v[xyz[0]][1] - v[xyz[1]][0] / gy - v[xyz[1]][1]);
+}
+
+/**
+ * Least squares of y_k = c + a exp(-t_k / tau), t_k = (k - k0) dt, k = k0..k1 - 1, for a fixed tau. y is _sq_value(q, k, t, j). Returns the sum of the squared residuals.
+ */
+static float _sq_fit_fixed_tau(uint32_t q, uint32_t t, uint32_t j, uint32_t k0, uint32_t k1, float dt, float tau, float* c, float* a) {
+	float n = 0.0f, sb = 0.0f, sbb = 0.0f, sy = 0.0f, sby = 0.0f, syy = 0.0f;
+	for (uint32_t k = k0; k < k1; ++k) {
+		float b = expf(-(float)(k - k0) * dt / tau);
+		float y = _sq_value(q, k, t, j);
+		n += 1.0f;
+		sb += b;
+		sbb += b * b;
+		sy += y;
+		sby += b * y;
+		syy += y * y;
+	}
+	float det = n * sbb - sb * sb;
+	if (!(fabsf(det) > 0.0f)) {
+		*c = sy / n;
+		*a = 0.0f;
+		return syy - sy * sy / n;
+	}
+	*c = (sbb * sy - sb * sby) / det;
+	*a = (n * sby - sb * sy) / det;
+	// residual: sum (y - c - a b)^2
+	return syy - *c * sy - *a * sby;
+}
+
+/**
+ * Exponential fit of the mean value (j = 2) of part q over k0..k1 - 1: golden-section search for tau (log scale, 0.1..50 ms) with the linear fit of c and a at each tau.
+ */
+static void _sq_fit(uint32_t q, uint32_t k0, uint32_t k1, float dt, float* tau, float* c, float* a, float* rms) {
+	const float gr = 0.618034f;
+	float lo = logf(1e-4f);
+	float hi = logf(5e-2f);
+	float x1 = hi - gr * (hi - lo);
+	float x2 = lo + gr * (hi - lo);
+	float f1 = _sq_fit_fixed_tau(q, 0, 2, k0, k1, dt, expf(x1), c, a);
+	float f2 = _sq_fit_fixed_tau(q, 0, 2, k0, k1, dt, expf(x2), c, a);
+	for (int i = 0; i < 40; ++i) {
+		if (f1 < f2) {
+			hi = x2;
+			x2 = x1;
+			f2 = f1;
+			x1 = hi - gr * (hi - lo);
+			f1 = _sq_fit_fixed_tau(q, 0, 2, k0, k1, dt, expf(x1), c, a);
+		}
+		else {
+			lo = x1;
+			x1 = x2;
+			f1 = f2;
+			x2 = lo + gr * (hi - lo);
+			f2 = _sq_fit_fixed_tau(q, 0, 2, k0, k1, dt, expf(x2), c, a);
+		}
+	}
+	*tau = expf(0.5f * (lo + hi));
+	float sse = _sq_fit_fixed_tau(q, 0, 2, k0, k1, dt, *tau, c, a);
+	*rms = sqrtf(fmaxf(sse, 0.0f) / (float)(k1 - k0));
+}
+
+// waveform line of part q: the mean value at some k
+static void _sq_print_wave(uint32_t q) {
+	static const uint32_t kw[] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160, 199};
+	char buf[256];
+	size_t len = 0;
+	for (size_t i = 0; i < sizeof(kw) / sizeof(kw[0]); ++i) {
+		if (kw[i] >= _sq_half)
+			break;
+		len += (size_t)snprintf(buf + len, sizeof(buf) - len, " %" PRIu32 ":%.1f", kw[i], 1e3f * _sq_value(q, kw[i], 0, 2));
+		if (len >= sizeof(buf))
+			break;
+	}
+	info_println("motor id: sq part %" PRIu32 " (%s) k:mA%s", q, (q & 1u) ? "freewheel" : "drive", buf);
+}
+
+/**
+ * Square-wave test, core 0: rotor motion from the encoder. 1 count = 360 / 16384 degrees mechanical = 50 x that electrical (17HS16, 50 pole pairs).
+ */
+#define MOTOR_ID_SQ_MAG_EL_DEG (360.0f * 50.0f / 16384.0f)
+static void _sq_print_mag(void) {
+	if (_sq_mag.good == 0u) {
+		warn_println("motor id: sq encoder: no valid reading (%" PRIu32 " not valid)", _sq_mag.bad);
+		return;
+	}
+	const uint32_t H = _sq_half;
+	const uint32_t period = MOTOR_ID_SQ_PARTS * H;
+	const float c2e = MOTOR_ID_SQ_MAG_EL_DEG;
+	info_println("motor id: sq encoder: %" PRIu32 " valid, %" PRIu32 " not valid readings. Counts (16384 per turn; 1 count = %.3f deg electrical), relative to the start of the test:",
+		_sq_mag.good, _sq_mag.bad, c2e);
+	info_println("motor id: sq encoder: end of settle %" PRId32 ", alignment min %" PRId32 " max %" PRId32 ", end of alignment %" PRId32 " (%.1f deg el. from settle), added cycles min %" PRId32 " max %" PRId32 " (%.1f deg el. peak-peak)",
+		_sq_mag.ang_settle, _sq_mag.align_min, _sq_mag.align_max, _sq_mag.ang_align, c2e * (float)(_sq_mag.ang_align - _sq_mag.ang_settle),
+		_sq_mag.cyc_min, _sq_mag.cyc_max, c2e * (float)(_sq_mag.cyc_max - _sq_mag.cyc_min));
+	// mean angle of each part (synchronous motion): first 10 % and last 10 % of each part
+	if (_added > 0u) {
+		float pm[MOTOR_ID_SQ_PARTS][2];
+		const uint32_t w = (H / 10u) ? (H / 10u) : 1u;
+		float smin = 1e9f, smax = -1e9f;
+		for (uint32_t s = 0; s < period; ++s) {
+			float a = (float)_sq_mag.seg_sum[s] / (float)_added;
+			smin = (a < smin) ? a : smin;
+			smax = (a > smax) ? a : smax;
+		}
+		for (uint32_t q = 0; q < MOTOR_ID_SQ_PARTS; ++q) {
+			float a0 = 0.0f, a1 = 0.0f;
+			for (uint32_t k = 0; k < w; ++k) {
+				a0 += (float)_sq_mag.seg_sum[q * H + k];
+				a1 += (float)_sq_mag.seg_sum[q * H + H - 1u - k];
+			}
+			pm[q][0] = a0 / (float)(w * _added) - (float)_sq_mag.ang_align;
+			pm[q][1] = a1 / (float)(w * _added) - (float)_sq_mag.ang_align;
+		}
+		info_println("motor id: sq encoder: mean over the cycles, relative to the end of the alignment (counts): drive V1 %+.2f..%+.2f, freewheel %+.2f..%+.2f, drive V2 %+.2f..%+.2f, freewheel %+.2f..%+.2f (start..end of part), peak-peak of the mean %.2f counts (%.2f deg el.)",
+			pm[0][0], pm[0][1], pm[1][0], pm[1][1], pm[2][0], pm[2][1], pm[3][0], pm[3][1], smax - smin, c2e * (smax - smin));
+	}
+	// drift: mean angle of each cycle
+	const uint32_t nc = (_count < MOTOR_ID_SQ_CYCLES_MAX) ? _count : MOTOR_ID_SQ_CYCLES_MAX;
+	float cmin = 1e9f, cmax = -1e9f;
+	for (uint32_t c = 0; c <= nc; ++c) {
+		float a = (float)_sq_mag.cyc_sum[c] / (float)period - (float)_sq_mag.ang_align;
+		cmin = (a < cmin) ? a : cmin;
+		cmax = (a > cmax) ? a : cmax;
+	}
+	info_println("motor id: sq encoder: mean of each cycle relative to the end of the alignment: cycle 0 %+.2f, cycle 1 %+.2f, last %+.2f, min %+.2f, max %+.2f counts",
+		(float)_sq_mag.cyc_sum[0] / (float)period - (float)_sq_mag.ang_align, (float)_sq_mag.cyc_sum[1] / (float)period - (float)_sq_mag.ang_align,
+		(float)_sq_mag.cyc_sum[nc] / (float)period - (float)_sq_mag.ang_align, cmin, cmax);
+}
+
+static void _sq_kf_print_res(const char* label, uint32_t cycles, const sqkf_result_t* r) {
+	if (!r->valid) {
+		info_println("motor id: sq kf %s %" PRIu32 " cycles: no valid result", label, cycles);
+		return;
+	}
+	info_println("motor id: sq kf %s %" PRIu32 " cycles: R %.4f (sd %.4f) Ohm, R_dt %.4f (sd %.4f) Ohm, L %.4f (sd %.4f) mH, V_e %.1f (sd %.1f) mV, offsets drive %.2f, freewheel %.2f mA, NIS %.2f",
+		label, cycles, r->r, r->sd_r, r->r_dt, r->sd_r_dt, 1e3f * r->l, 1e3f * r->sd_l, 1e3f * r->v_e, 1e3f * r->sd_v_e, 1e3f * r->o_d, 1e3f * r->o_f, r->nis);
+}
+
+// core 0, after MOTOR_ID_DONE: the trace and the final result of the incremental estimator
+static void _sq_kf_print(void) {
+	info_println("motor id: sq kf: incremental estimator in the servo loop, measurement noise sd %.2f mA (settle phase), %" PRIu32 " updates", 1e3f * sqrtf(_sq_kf.r), _sq_kf.updates);
+	for (uint32_t k = 0; k < _sq_kf_trace_n; ++k)
+		_sq_kf_print_res("trace", _sq_kf_trace[k].cycles, &_sq_kf_trace[k].res);
+	sqkf_result_t res;
+	sqkf_result(&_sq_kf, &res);
+	_sq_kf_print_res("result", _sq_kf.cycles, &res);
+	if (_sq_kf_stop)
+		info_println("motor id: sq kf stop: sd of R and L below %.3f %% at cycle %" PRIu32 ", test end at cycle %" PRIu32 " (limit %" PRIu32 ")",
+			100.0f * _sq_kf_stop_rel, _sq_kf_stop_cycle, _sq_kf.cycles, _count);
+	else
+		info_println("motor id: sq kf stop: cycle limit %" PRIu32 " (stop limit %.3f %%%s)", _count, 100.0f * _sq_kf_stop_rel, (_sq_kf_stop_rel > 0.0f) ? ", not reached" : ", off");
+}
+
+static void _evaluate_sq(float vbus) {
+	const uint32_t x = _pair_x[_pair];
+	const uint32_t y = _pair_y[_pair];
+	const uint32_t H = _sq_half;
+	const float dt = 1.0f / (float)SMOL_SERVO_LOOP_FREQ_HZ;
+	float v[MOTOR_ID_SQ_LEVELS];
+	float i_f[MOTOR_ID_SQ_LEVELS];
+	float tau[MOTOR_ID_SQ_LEVELS];
+	float tau0[MOTOR_ID_SQ_LEVELS];
+	// freewheel: amplitude of the mean value, and the amplitude of each sample of X and Y at the fixed tau0
+	float a0[MOTOR_ID_SQ_LEVELS];
+	float a0s[MOTOR_ID_SQ_LEVELS][2][2];
+	// drive: end value of each sample of X, Y, Z (mean of the last quarter)
+	float tail[MOTOR_ID_SQ_LEVELS][3][2];
+	// initial slope (A/s) and the current at the middle of the slope window, valid if slope_n > 0
+	float slope[MOTOR_ID_SQ_LEVELS];
+	float i_mid[MOTOR_ID_SQ_LEVELS];
+	uint32_t slope_n[MOTOR_ID_SQ_LEVELS];
+	info_println("motor id: square wave pair %c->%c, n1 %" PRIu32 " n2 %" PRIu32 " cc (V1 %.3f V, V2 %.3f V), %" PRIu32 " loops per part (%.1f ms), drive and freewheel, one current direction, %" PRIu32 " cycles, VBUS %.2f V, BBM %" PRId32 " ns",
+		_phase_names[x], _phase_names[y], _sq_n[0], _sq_n[1], 2.0f * (float)_sq_n[0] / (float)MOTOR_ID_REC_CC_FULL * vbus, 2.0f * (float)_sq_n[1] / (float)MOTOR_ID_REC_CC_FULL * vbus,
+		H, 1e3f * (float)H * dt, _added, vbus, smol_drv_bbm_ns());
+	_sq_print_mag();
+	_sq_kf_print();
+	// pass 1: the freewheel fits and the end values of the drive parts (raw samples), then the gain of the high state
+	_sq_gain_hi[0] = 1.0f;
+	_sq_gain_hi[1] = 1.0f;
+	for (uint32_t lv = 0; lv < MOTOR_ID_SQ_LEVELS; ++lv) {
+		const uint32_t qd = 2u * lv;
+		const uint32_t qf = qd + 1u;
+		v[lv] = 2.0f * (float)_sq_n[lv] / (float)MOTOR_ID_REC_CC_FULL * vbus;
+		const uint32_t kt = H - H / 4u;
+		for (uint32_t ti = 0; ti < 3u; ++ti)
+			for (uint32_t j = 0; j < 2u; ++j)
+				tail[lv][ti][j] = 0.0f;
+		for (uint32_t k = kt; k < H; ++k)
+			for (uint32_t ti = 0; ti < 3u; ++ti)
+				for (uint32_t j = 0; j < 2u; ++j)
+					tail[lv][ti][j] += _sq_value(qd, k, ti, j) / (float)(H - kt);
+		float c0 = 0.0f, rms0 = 0.0f;
+		_sq_fit(qf, MOTOR_ID_SQ_FREE_K0, H, dt, &tau0[lv], &c0, &a0[lv], &rms0);
+		for (uint32_t ti = 0; ti < 2u; ++ti) {
+			for (uint32_t j = 0; j < 2u; ++j) {
+				float cs = 0.0f;
+				_sq_fit_fixed_tau(qf, ti, j, MOTOR_ID_SQ_FREE_K0, H, dt, tau0[lv], &cs, &a0s[lv][ti][j]);
+			}
+		}
+		info_println("motor id: sq freewheel %" PRIu32 ": tau %.3f ms, a %+.2f mA (at k %u), offset %+.2f mA, rms %.2f mA, a per sample X0 %+.2f X1 %+.2f Y0 %+.2f Y1 %+.2f mA",
+			lv + 1u, 1e3f * tau0[lv], 1e3f * a0[lv], MOTOR_ID_SQ_FREE_K0, 1e3f * c0, 1e3f * rms0,
+			1e3f * a0s[lv][0][0], 1e3f * a0s[lv][0][1], 1e3f * a0s[lv][1][0], 1e3f * a0s[lv][1][1]);
+		info_println("motor id: sq drive %" PRIu32 " end values X0 %+.2f X1 %+.2f Y0 %+.2f Y1 %+.2f Z0 %+.2f Z1 %+.2f mA", lv + 1u,
+			1e3f * tail[lv][0][0], 1e3f * tail[lv][0][1], 1e3f * tail[lv][1][0], 1e3f * tail[lv][1][1], 1e3f * tail[lv][2][0], 1e3f * tail[lv][2][1]);
+	}
+	/**
+	 * Gain of the high state relative to the low state, for each terminal: sample 0 / sample 1 in the drive (high / low) divided by sample 0 / sample 1 in the freewheel (low / low).
+	 * Level 1 minus level 2, so that the offsets cancel. Sample 1 is MOTOR_ID_SQ_SAMPLE1_S after sample 0: in the freewheel, the current decays by exp(-dt1 / tau_0) between them.
+	 */
+	const char* tn[2] = {"X", "Y"};
+	const float tau0_mean = 0.5f * (tau0[0] + tau0[1]);
+	for (uint32_t ti = 0; ti < 2u; ++ti) {
+		float dd[2], df[2];
+		for (uint32_t j = 0; j < 2u; ++j) {
+			dd[j] = tail[0][ti][j] - tail[1][ti][j];
+			df[j] = a0s[0][ti][j] - a0s[1][ti][j];
+		}
+		if (tau0_mean > 0.0f)
+			df[1] *= expf(MOTOR_ID_SQ_SAMPLE1_S / tau0_mean);
+		float rd = (fabsf(dd[1]) > 0.0f) ? dd[0] / dd[1] : 0.0f;
+		float rf = (fabsf(df[1]) > 0.0f) ? df[0] / df[1] : 0.0f;
+		float gh = (fabsf(rf) > 0.0f) ? rd / rf : 0.0f;
+		// a check only: the gains of the high and the low state are assumed equal, thus _sq_gain_hi stays 1
+		info_println("motor id: sq terminal %s (%c): sample 0 / sample 1, drive %.4f, freewheel %.4f, gain high / low state %.4f (check only, not used)",
+			tn[ti], _phase_names[ti ? y : x], rd, rf, gh);
+	}
+	// pass 2: the drive fits. The drive starts near 0 A, thus the fit starts at k 2.
+	for (uint32_t lv = 0; lv < MOTOR_ID_SQ_LEVELS; ++lv) {
+		const uint32_t qd = 2u * lv;
+		const uint32_t k0 = 2u;
+		float c = 0.0f, a = 0.0f, rms = 0.0f;
+		_sq_fit(qd, k0, H, dt, &tau[lv], &c, &a, &rms);
+		i_f[lv] = c;
+		slope_n[lv] = 0;
+		{
+			float xs[MOTOR_ID_SQ_SLOPE_MAX];
+			float ys[MOTOR_ID_SQ_SLOPE_MAX];
+			uint32_t ns = 0;
+			for (uint32_t k = k0; (k < H) && (ns < MOTOR_ID_SQ_SLOPE_MAX); ++k) {
+				xs[ns] = (float)k * dt;
+				ys[ns] = _sq_value(qd, k, 0, 2);
+				ns += 1u;
+			}
+			float b = 0.0f, i0 = 0.0f;
+			if ((ns >= MOTOR_ID_SQ_SLOPE_MIN) && smol_motor_id_fit_line(xs, ys, ns, &b, &i0)) {
+				slope[lv] = b;
+				i_mid[lv] = i0 + b * 0.5f * (xs[0] + xs[ns - 1u]);
+				slope_n[lv] = ns;
+			}
+		}
+		info_println("motor id: sq drive %" PRIu32 " V %.3f V: I_f %+.2f mA, tau %.3f ms, a %+.1f mA, fit k %" PRIu32 "..%" PRIu32 ", rms %.2f mA, slope %.1f A/s (%" PRIu32 " points)",
+			lv + 1u, v[lv], 1e3f * i_f[lv], 1e3f * tau[lv], 1e3f * a, k0, H - 1u, 1e3f * rms, slope_n[lv] ? slope[lv] : 0.0f, slope_n[lv]);
+		_sq_print_wave(qd);
+		_sq_print_wave(qd + 1u);
+	}
+	// I_f = V / R_eff + c: the difference of the 2 levels gives R_eff, c = offset - V_e / R_eff
+	if (!((i_f[0] - i_f[1]) * (v[0] - v[1]) > 0.0f)) {
+		err_println("motor id: sq no positive conductance (I_f %.2f / %.2f mA)", 1e3f * i_f[0], 1e3f * i_f[1]);
+		return;
+	}
+	float r = (v[0] - v[1]) / (i_f[0] - i_f[1]);
+	float c_off = 0.5f * ((i_f[0] - v[0] / r) + (i_f[1] - v[1] / r));
+	info_println("motor id: sq R_eff %.4f Ohm (switching), constant (offset - V_e / R_eff) %.2f mA", r, 1e3f * c_off);
+	float l_tau[MOTOR_ID_SQ_LEVELS];
+	float l_slope[MOTOR_ID_SQ_LEVELS];
+	float r0[MOTOR_ID_SQ_LEVELS];
+	for (uint32_t lv = 0; lv < MOTOR_ID_SQ_LEVELS; ++lv) {
+		l_tau[lv] = tau[lv] * r;
+		r0[lv] = (tau0[lv] > 0.0f) ? l_tau[lv] / tau0[lv] : 0.0f;
+		l_slope[lv] = (slope_n[lv] && (fabsf(slope[lv]) > 0.0f)) ? (v[lv] - r * (i_mid[lv] - c_off)) / slope[lv] : 0.0f;
+	}
+	float l_mean = 0.5f * (l_tau[0] + l_tau[1]);
+	float r0_mean = 0.5f * (r0[0] + r0[1]);
+	info_println("motor id: sq L from tau V1 %.3f, V2 %.3f mH, from the initial slope V1 %.3f, V2 %.3f mH",
+		1e3f * l_tau[0], 1e3f * l_tau[1], 1e3f * l_slope[0], 1e3f * l_slope[1]);
+	info_println("motor id: sq R without edges (L / tau_0) V1 %.4f, V2 %.4f Ohm, R_dt = R_eff - R: V1 %.4f, V2 %.4f Ohm",
+		r0[0], r0[1], r - r0[0], r - r0[1]);
+	info_println("motor id: sq result pair %c-%c R %.4f Ohm (without edges), R_eff %.4f Ohm (switching), L %.3f mH",
+		_phase_names[x], _phase_names[y], r0_mean, r, 1e3f * l_mean);
 }
 
 void smol_motor_id_evaluate(void) {
@@ -905,6 +1665,11 @@ void smol_motor_id_evaluate(void) {
 	float m[SMOL_SERVO_PHASES][2];
 	float sd[SMOL_SERVO_PHASES][2];
 
+	if (_mode == MOTOR_ID_MODE_SQ) {
+		_evaluate_sq(vbus);
+		return;
+	}
+
 	if (_mode == MOTOR_ID_MODE_DC) {
 		info_println("motor id: DC pair %c->%c, duty X %.4f Y %.4f, %" PRIu32 " loops, VBUS %.2f V", _phase_names[x], _phase_names[y], _duty_dc, _duty_dc_y, _count, vbus);
 		info_println("motor id: A0 A1 B0 B1 C0 C1 mean mA minus baseline (sigma mA)");
@@ -920,7 +1685,8 @@ void smol_motor_id_evaluate(void) {
 		return;
 	}
 
-	info_println("motor id: pulse pair %c->%c, W %" PRIu32 " ns (effective %.1f ns, cc %u + %.0f / - %.0f), %" PRIu32 " cycles, VBUS %.2f V, BBM %" PRId32 " ns",
+	if (!_auto.active)
+		info_println("motor id: pulse pair %c->%c, W %" PRIu32 " ns (effective %.1f ns, cc %u + %.0f / - %.0f), %" PRIu32 " cycles, VBUS %.2f V, BBM %" PRId32 " ns",
 		_phase_names[x], _phase_names[y], _w_ns, 1e9f * _w_eff_s, MOTOR_ID_PULSE_ZERO_CC,
 		_duty_pulse_up * (float)MOTOR_ID_REC_CC_FULL - (float)MOTOR_ID_PULSE_ZERO_CC, (float)MOTOR_ID_PULSE_ZERO_CC - _duty_pulse_dn * (float)MOTOR_ID_REC_CC_FULL, _added, vbus, smol_drv_bbm_ns());
 	if (!_auto.active)
@@ -955,16 +1721,25 @@ void smol_motor_id_evaluate(void) {
 	float d = 0.5f * (dx + dy);
 	// at the zero point, each edge has a BBM time also without the pulse. The pulse only moves the edges, so the effective width has no BBM loss.
 	float w = _w_eff_s;
-	info_println("motor id: d from X %.2f mA, from Y %.2f mA, mean %.2f mA, d / W %.3f mA/us, Z (no current) %.2f mA", 1e3f * dx, 1e3f * dy, 1e3f * d, 1e3f * d / (w * 1e6f), 1e3f * dz);
-	info_println("motor id: plateaus W %" PRIu32 " pair %c->%c P1 P2 P3 P4: X %.2f %.2f %.2f %.2f, Y %.2f %.2f %.2f %.2f, Z %.2f %.2f %.2f %.2f mA", _w_ns, _phase_names[x], _phase_names[y],
+	if (!_auto.active)
+		info_println("motor id: d from X %.2f mA, from Y %.2f mA, mean %.2f mA, d / W %.3f mA/us, Z (no current) %.2f mA", 1e3f * dx, 1e3f * dy, 1e3f * d, 1e3f * d / (w * 1e6f), 1e3f * dz);
+	if (!_auto.active)
+		info_println("motor id: plateaus W %" PRIu32 " pair %c->%c P1 P2 P3 P4: X %.2f %.2f %.2f %.2f, Y %.2f %.2f %.2f %.2f, Z %.2f %.2f %.2f %.2f mA", _w_ns, _phase_names[x], _phase_names[y],
 		1e3f * pl[0][1], 1e3f * pl[0][2], 1e3f * pl[0][3], 1e3f * pl[0][4], 1e3f * pl[1][1], 1e3f * pl[1][2], 1e3f * pl[1][3], 1e3f * pl[1][4],
 		1e3f * pl[2][1], 1e3f * pl[2][2], 1e3f * pl[2][3], 1e3f * pl[2][4]);
-	info_println("motor id: d per sample W %" PRIu32 " pair %c->%c A0 %.2f A1 %.2f B0 %.2f B1 %.2f C0 %.2f C1 %.2f mA",
+	if (!_auto.active)
+		info_println("motor id: d per sample W %" PRIu32 " pair %c->%c A0 %.2f A1 %.2f B0 %.2f B1 %.2f C0 %.2f C1 %.2f mA",
 		_w_ns, _phase_names[x], _phase_names[y], 1e3f * dps[0][0], 1e3f * dps[0][1], 1e3f * dps[1][0], 1e3f * dps[1][1], 1e3f * dps[2][0], 1e3f * dps[2][1]);
 	if (_auto.active) {
-		_auto.d[_pair][_auto.run % AUTO_WIDTHS] = d;
-		_auto.w_s[_auto.run % AUTO_WIDTHS] = w;
+		// Welford update with the block in progress as sample n
+		const uint32_t j = _auto.run % AUTO_WIDTHS;
+		const float nb = (float)(_auto.blocks + 1u);
+		const float delta = d - _auto.d_mean[_pair][j];
+		_auto.d_mean[_pair][j] += delta / nb;
+		_auto.d_m2[_pair][j] += delta * (d - _auto.d_mean[_pair][j]);
+		_auto.w_s[j] = w;
 		_auto.vbus_sum += vbus;
+		_auto.vbus_n += 1u;
 		_auto.have_result = true;
 		return;
 	}

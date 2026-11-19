@@ -109,18 +109,54 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		if (r == 0)
 			smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 	}
+	else if (0 == strcmp("id_sq", cmd)) {
+		// id_sq [pair 0..2] [n1_cc] [n2_cc] [half_loops] [cycles] [stop], defaults 0 12 6 160 256 0: square-wave test, R, L and the dead-time loss of the pair. X at cc 625 + n, Y at 625 - n, one current direction: alignment, then drive n1, freewheel at cc 0 (no edges), drive n2, freewheel.
+		// stop: early stop when the standard deviations of R and L of the incremental estimator are below stop * 0.01 % (0 = no early stop, cycles is then the only limit)
+		unsigned long v[6] = {0, 12, 6, 160, 256, 0};
+		char* p = args;
+		for (size_t i = 0; i < 6 && *p; ++i) {
+			char* end = NULL;
+			v[i] = strtoul(p, &end, 10);
+			if (end == p) {
+				warn_println("usage: id_sq [pair 0..2] [n1_cc 1..31] [n2_cc 1..31] [half_loops 20..400] [cycles 1..1024] [stop, 0.01 %% units, 0 = off]");
+				return;
+			}
+			p = end;
+			while (*p == ' ')
+				++p;
+		}
+		if (smol_servo_loop_state() == SMOL_LOOP_MOTOR_ID) {
+			warn_println("%s: a motor id test runs", cmd);
+			return;
+		}
+		if (smol_motor_id_prepare_sq((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], 1e-4f * (float)v[5]) == 0)
+			smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
+	}
+	else if (0 == strcmp("id_sq_dump", cmd)) {
+		// id_sq_dump: the segment means of the last id_sq run
+		smol_motor_id_sq_dump();
+	}
 	else if (0 == strcmp("id_auto", cmd)) {
-		// id_auto [cycles], default 2048: pulse test of all pairs, fit and 2-phase / 3-phase classification
-		unsigned long cycles = 2048;
+		// id_auto [cycles] [max blocks], default 64 32: incremental pulse test of all pairs and 2-phase / 3-phase classification
+		unsigned long cycles = 64;
+		unsigned long blocks = 32;
 		if (args[0]) {
 			char* end = NULL;
 			cycles = strtoul(args, &end, 10);
 			if (end == args) {
-				warn_println("usage: id_auto [cycles]");
+				warn_println("usage: id_auto [cycles per run] [max blocks]");
 				return;
 			}
+			if (end[0]) {
+				const char* rest = end;
+				blocks = strtoul(rest, &end, 10);
+				if (end == rest) {
+					warn_println("usage: id_auto [cycles per run] [max blocks]");
+					return;
+				}
+			}
 		}
-		smol_motor_id_auto_start((uint32_t)cycles);
+		smol_motor_id_auto_start((uint32_t)cycles, (uint32_t)blocks);
 	}
 	else if (0 == strcmp("id_rec", cmd)) {
 		// id_rec [lo_cc] [hi_cc] [step_cc] [loops], defaults 0 1250 1 1000: amplifier recovery sweep over the PWM compare values (duty = cc / 1250), all 3 terminals at the same duty. The rotor must not turn.

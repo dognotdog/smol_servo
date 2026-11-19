@@ -250,6 +250,8 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 						amps[p][j] -= _isense_table_a(p, j);
 				}
 			}
+			// [1] is the newer angle reading (approx. 25 us before the loop start, see smol_servo_mag.c)
+			smol_motor_id_set_mag(mag_reading_values[1]);
 			smol_motor_id_step_t r = smol_motor_id_step(amps, &_bridge_out);
 			if (r != SMOL_MOTOR_ID_RUN) {
 				// an abort switches the bridge off at once, a normal end in the next loop
