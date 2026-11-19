@@ -253,7 +253,7 @@ Code: `firmware_rpico/src/smol_motor_id_kf.c`, `.h`. Plan: `servo-motor-model.md
 - At the end of each cycle, core 1 copies x and P into a snapshot (sequence counter).
 - Core 0 reads the snapshot and calculates R, R_dt, L, V_e and their standard deviations (delta method, multiplied by √max(1, NIS)). It sets the stop request when both relative standard deviations are below the limit (from cycle 4 on). Core 1 then stops at the end of its current cycle.
 - The old evaluation (section 3) still runs after the test, on the same cycles.
-- The time per loop on the board is not measured (estimate approx. 300 flops, 4–7 µs).
+- The time per loop on the board is approx. 30 µs, not the estimate of 4–7 µs (6.7).
 
 **Sim, locked rotor** (`board.cfg`, `stepper_17hs16.cfg`, 20 V). The values of the sim pair A-B are approx. R 1.30 Ω, L 2.49 mH, R_dt 0.15 Ω.
 
@@ -279,13 +279,55 @@ The reported standard deviation agrees with the scatter. Thus the stop limit is 
 
 **Sim, free rotor** (`locked=0 cog_offset_deg=20 mag_noise_counts=1.5`, A-B, 64 cycles): R 1.816 Ω, R_dt −0.442 Ω, L 3.493 mH, NIS 0.82. This is the same bias as the fit without EMF in 6.3 (1.803 / −0.437 Ω / 3.576 mH). The NIS does not show the model error, because the noise of one sample (55 mA) is much larger than the model error. Thus the standard deviation does not include a model error, and the stop can come with a biased result. On the board the rotor moves (6.2). The board results of the estimator are not correct until it has the back-EMF term.
 
+### 6.7 Incremental estimator on the board (2026-11-19)
+
+Firmware 7901bfa, 20 V, stored current sense table, stop at 2 % (`id_sq <pair> <n1> <n2> 160 256 200`). The rotor is free. The estimator has no back-EMF term.
+
+| Pair, n1 / n2 | Cycles (stop) | R | R_dt | L | NIS | Noise of one sample |
+|---|---|---|---|---|---|---|
+| A-B, 12 / 6 | 43 (42) | 1.175 ± 0.023 Ω | 0.356 ± 0.028 Ω | 3.176 ± 0.043 mH | 1.03 | 49.4 mA |
+| B-C, 12 / 6 | 16 (15) | 1.097 ± 0.021 Ω | 0.552 ± 0.024 Ω | 2.767 ± 0.037 mH | 1.48 | 23.9 mA |
+| C-A, 24 / 12 | 40 (39) | 2.216 ± 0.044 Ω | 0.457 ± 0.054 Ω | 7.011 ± 0.087 mH | 1.15 | 47.0 mA |
+| C-A, 12 / 6 | 233 (232) | 2.427 ± 0.048 Ω | −0.348 ± 0.076 Ω | 11.83 ± 0.14 mH | 0.93 | 51.1 mA |
+
+Comparison with the old evaluation of the same run (section 3) and with the offline fit with EMF (6.5, mode 4c):
+
+| Pair | Estimator R_eff / L | Old evaluation R_eff / L | Fit with EMF R_eff / L |
+|---|---|---|---|
+| A-B | 1.531 Ω / 3.176 mH | 1.490 Ω / 3.273 mH | 1.583 Ω / 2.642 mH |
+| B-C | 1.649 Ω / 2.767 mH | 1.630 Ω / 2.804 mH | 1.594 Ω / 2.806 mH |
+| C-A, 24 / 12 | 2.673 Ω / 7.011 mH | 2.599 Ω / 6.821 mH | 2.638 Ω / 5.339 mH |
+
+- **The estimator runs and stops on the board.** A-B and C-A (24 / 12) stop after approx. 40 cycles, B-C after 16 cycles. B-C has half the noise of one sample.
+- **R_eff = R + R_dt agrees within 3.5 %** with the 2 other methods. The level difference determines R_eff, and the rotor motion has a small effect on it.
+- **L and the split of R_eff into R and R_dt have the bias of a model without EMF.** A-B L is 20 % above the fit with EMF, C-A L 31 %. B-C L agrees (−1.4 %): the B-C motion is small (6.2). This agrees with the sim with a free rotor (6.6).
+- **The standard deviation does not include this model error.** In the A-B trace, L goes from 2.92 mH (4 cycles) to 3.18 mH (43 cycles). In the C-A trace, R goes from 3.28 Ω (4 cycles) to 2.22 Ω (40 cycles) and R_dt from −0.72 to +0.46 Ω. These changes are much larger than the reported sd. Thus a stop at 2 % does not give a result within 2 %.
+- **C-A needs n1 / n2 24 / 12** (the earlier C-A runs used these values). With 12 / 6, the old evaluation also fails ("no positive conductance", I_f 211 / 224 mA, tau 7.3 / 38 ms). The estimator then gives L 11.8 mH and a negative R_dt. The loop time is not the cause: the 24 / 12 run has the same loop time and a good result.
+- **B-C has NIS 1.48.** The noise of one sample is 24 mA. Thus a model error of the same size is more visible than on A-B and C-A (NIS 1.03–1.15).
+
+**Loop time.** `loop_end_delay 0` before each run clears the statistics. `loop_end_delay` after the run prints the loop end after the PWM wrap, for all loops of the run (settle, alignment and the test cycles):
+
+| Run | Loops | Loop end min / mean / max |
+|---|---|---|
+| B-C, 16 cycles | 21080 | 12.6 / 29.8 / 47.8 µs |
+| C-A 12 / 6, 233 cycles | 159960 | 12.6 / 42.2 / 47.9 µs |
+| C-A 24 / 12, 40 cycles | 36440 | 12.6 / 35.8 / 47.8 µs |
+
+- Without the estimator, the loop ends at approx. 13.5 µs (`servo-loop-design.md` 3.3). The run with the most estimator loops has a mean of 42.2 µs. Thus a loop with the estimator ends at approx. 42–47 µs. The estimator takes approx. 30 µs of the 50 µs loop. The margin to the next loop is approx. 2 µs. No assert occurred.
+- The code uses the FPU (`vfma.f32`, -Os). Each scalar update calculates the full H P (49 products) and changes 28 elements of P. The prediction calculates P F0ᵀ (49 products).
+- The loop end goes through the windows of rules 2 and 3 (`servo-loop-design.md` 3.3: 13.9, 24.5, 30.4–30.7 and 41.0–41.3 µs). The effect on the samples is not examined.
+- Possible reductions, not done:
+  - Sparse H and F0: H of sample 0 has 2 elements that are not zero, H of sample 1 has 3–5, F0 has 2–4. This removes most of the 147 products of H P and P F0ᵀ.
+  - -O2 for `smol_motor_id_kf.c` (unrolled loops).
+  - The test needs no control. But a tracking estimator in the control state cannot use 30 µs.
+
 ## 7. Not done
 
 - The absolute gain of the current channels is not calibrated (6.1). A DMM calibration is not planned.
 - Remove the rotor motion from the test (6.2). Possible: keep a minimum current so that the rotor does not go to the detent position (for example the freewheel replaced by a low level; then R_dt is not separated). Or a mechanical rotor lock. The back-EMF fit (6.3) works offline; it is not in the firmware.
 - The back-EMF fit (6.3) in the firmware (core 0, after the run). The data is already in the firmware (segment sums and the mean angle).
-- The back-EMF term in the incremental estimator (6.6). The angle of one loop has 1.5 counts of noise, thus the regressor needs a mean (for example the mean angle of each segment over the cycles so far).
-- The incremental estimator on the board: the time per loop (`loop_end_delay`), and the results against 6.5.
+- The back-EMF term in the incremental estimator (6.6). The angle of one loop has 1.5 counts of noise. Thus the regressor needs a mean, for example the mean angle of each segment over the cycles so far.
+- A shorter loop time of the incremental estimator (6.7: approx. 30 µs of the 50 µs loop).
 - `stepper_17hs16.cfg` still has `locked 1` and no cogging offset. A free rotor with `cog_offset_deg` and `mag_noise_counts` is not the default.
 - The multi-exponential decay: the rotor motion is the main cause (6.2, 6.3: with the EMF term, R_dt and L are consistent between the pairs). The remaining A-B residual is not explained.
 - The gain of A: different in the A-B and the C-A tests.
