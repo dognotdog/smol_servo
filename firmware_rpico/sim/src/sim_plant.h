@@ -74,7 +74,18 @@ typedef struct {
 	double locked;			// 1: rotor does not turn
 	double theta0_deg;		// initial mechanical angle
 	double mag_noise_counts;	// encoder noise, rms counts
+	double mag_offset_deg;	// encoder reading at theta_m = 0 (the axis of winding 0), mechanical deg
+	double mag_inl1_counts;	// encoder INL: amplitude of the harmonic at 1 period per turn, counts
+	double mag_inl1_deg;	// phase of that harmonic, deg
+	double mag_inl2_counts;	// encoder INL: 2 periods per turn
+	double mag_inl2_deg;
+	double mag_delay_us;	// the reading is the angle of this much earlier, us
 	double omega0;			// initial speed, rad/s
+	// winding temperature (off if th_c is 0): C dT/dt = sum R i^2 - T / R_th, T is the rise above the start
+	double th_c;			// heat capacity, J/K
+	double th_r;			// thermal resistance to the ambient, K/W
+	double th_alpha_r;		// R = R_0 (1 + alpha_r T)
+	double th_alpha_psi;	// psi_m = psi_0 (1 - alpha_psi T), rotor at the winding temperature
 
 	// current sense
 	double sense_mode;		// sim_sense_mode_t
@@ -130,6 +141,8 @@ void sim_plant_advance(double t);
 // at a bridge PWM wrap: the latched CC values (A: PWM, B: enable) of the 3 half bridges for the period that starts at t
 void sim_plant_period(double t, const uint32_t cc_a[SIM_TERMINALS], const uint32_t cc_b[SIM_TERMINALS]);
 void sim_plant_set_driver(bool enabled);
+// debug: time means of the true winding currents in the rotor frame (2-phase motor, axis of winding 0) and of the speed since the last call, then clear
+void sim_plant_iq_stats(double* t, double* id, double* iq, double* w);
 
 /**
  * Sample of current sense channel p at the time of the plant (call sim_plant_advance(t) first).
@@ -150,6 +163,7 @@ typedef struct {
 	bool hs[SIM_TERMINALS];
 	bool ls[SIM_TERMINALS];
 	double i_winding[SIM_MAX_WINDINGS];
+	double t_w;						// winding temperature rise, K
 } sim_plant_state_t;
 
 void sim_plant_state(sim_plant_state_t* s);

@@ -1,0 +1,37 @@
+#pragma once
+
+/**
+ * Stage 2 of the motor identification: tests with motion (notes/servo-motor-model.md 7, notes/motor-id-dynamic.md).
+ * The tests run in the loop state MOTOR_ID (smol_motor_id.c selects this module with smol_motor_id_select_dyn()).
+ * Modes:
+ *  - SPIN (step 2a): open-loop voltage vector at a slow constant speed, one or more turns forward and back. Result: the electrical offset theta0 of the encoder, the encoder INL, the detent torque, the friction.
+ *  - RUN (steps 2b, 2c): current loop (dq) and speed loop on the encoder angle.
+ *    Speed levels: psi_m, the angle error (theta0, delay t_d), the friction from the measured current (tau_ci, B_i, with the current sense error at speed).
+ *    Speed ramps: J (from the current friction, thus the current sense error cancels).
+ *    Coast: the bridge goes off at a constant speed. A model fit of the angle (J fixed, detent from 2a) gives the mechanical friction tau_c and B.
+ *  - HEAT (step 2d): d-axis current square wave in a fixed frame at standstill. Result: the resistance ratio against the time, the thermal time constant and resistance. A RUN at speed after it gives psi_m hot.
+ * Each test starts with a settle phase at the zero duty: the rotor must be still (encoder), then the current baseline. If the rotor does not stop in 2 s, the test stops.
+ * 2-phase motor on 3 terminals only (shared terminal from id_auto). The rotor must turn freely. Core 1: smol_motor_dyn_step(). Core 0: the rest.
+ */
+
+#include "smol_motor_id.h"
+#include "smol_servo_loop.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// core 1: one loop of the test. mag_raw is the newest raw AS5047D reading.
+smol_motor_id_step_t smol_motor_dyn_step(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out, uint32_t mag_raw);
+
+// core 0: after MOTOR_ID_DONE in a dyn test (smol_motor_id_evaluate() calls it)
+void smol_motor_dyn_evaluate(void);
+// core 0: in each main loop (smol_motor_id_core0_run() calls it): the sequence and the heat log
+void smol_motor_dyn_core0_run(void);
+// true while a dyn sequence runs (also between 2 runs)
+bool smol_motor_dyn_sequence_active(void);
+void smol_motor_dyn_cancel(void);
+/**
+ * Console commands (also the sim): id_spin, id_speed, id_ramps, id_coast, id_heat, id_dyn (spin, speed, ramps, coasts), dyn_dump, dyn_param, dyn_set.
+ * Returns false if cmd is not a dyn command.
+ */
+bool smol_motor_dyn_command(const char* cmd, const char* args);

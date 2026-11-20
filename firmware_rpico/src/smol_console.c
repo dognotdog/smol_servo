@@ -4,6 +4,7 @@
 #include "pico_debug.h"
 #include "smol_config.h"
 #include "smol_motor_id.h"
+#include "smol_motor_dyn.h"
 #include "smol_bus_probe.h"
 #include "smol_servo_parameters.h"
 #include "smol_isense_cal.h"
@@ -135,6 +136,9 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 	else if (0 == strcmp("id_sq_dump", cmd)) {
 		// id_sq_dump: the segment means of the last id_sq run
 		smol_motor_id_sq_dump();
+	}
+	else if (smol_motor_dyn_command(cmd, args)) {
+		// stage 2 (smol_motor_dyn.h): id_spin, id_speed, id_ramps, id_heat, id_dyn, dyn_param, dyn_set
 	}
 	else if (0 == strcmp("id_auto", cmd)) {
 		// id_auto [cycles] [max blocks], default 64 32: incremental pulse test of all pairs and 2-phase / 3-phase classification

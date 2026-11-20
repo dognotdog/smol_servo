@@ -7,6 +7,7 @@
 #include "pico_debug.h"
 #include "smol_motor_id_math.h"
 #include "smol_motor_id_kf.h"
+#include "smol_motor_dyn.h"
 #include "smol_isense_cal.h"
 #include "smol_config.h"
 
@@ -99,6 +100,8 @@ typedef enum {
 	MOTOR_ID_MODE_REC,
 	MOTOR_ID_MODE_CAL,
 	MOTOR_ID_MODE_SQ,
+	// stage 2 tests with motion (smol_motor_dyn.c)
+	MOTOR_ID_MODE_DYN,
 } motor_id_mode_t;
 
 // square-wave test: 2 drive parts (V1, V2, the same current direction), each followed by a freewheel part (no edges), H loops per part
@@ -419,6 +422,10 @@ int smol_motor_id_prepare_sq(uint32_t pair, uint32_t n1, uint32_t n2, uint32_t h
 	return 0;
 }
 
+void smol_motor_id_select_dyn(void) {
+	_mode = MOTOR_ID_MODE_DYN;
+}
+
 bool __not_in_flash_func(smol_motor_id_uses_isense_cal)(void) {
 	return _mode != MOTOR_ID_MODE_CAL;
 }
@@ -537,6 +544,8 @@ static void __not_in_flash_func(_sq_mag_update)(void) {
 smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out) {
 	if (_mode == MOTOR_ID_MODE_CAL)
 		return _cal_step(amps, out);
+	if (_mode == MOTOR_ID_MODE_DYN)
+		return smol_motor_dyn_step(amps, out, _sq_mag.raw);
 
 	uint32_t n = _loops;
 	_loops = n + 1;
@@ -872,10 +881,11 @@ static struct {
 } _rec;
 
 bool smol_motor_id_sequence_active(void) {
-	return _auto.active || _rec.active;
+	return _auto.active || _rec.active || smol_motor_dyn_sequence_active();
 }
 
 void smol_motor_id_auto_cancel(void) {
+	smol_motor_dyn_cancel();
 	if (_auto.active) {
 		_auto.active = false;
 		warn_println("motor id: automatic sequence cancelled in block %" PRIu32 ", run %" PRIu32, _auto.blocks + 1u, _auto.run);
@@ -1293,6 +1303,7 @@ static void _sq_kf_poll(void) {
 
 void smol_motor_id_core0_run(void) {
 	_sq_kf_poll();
+	smol_motor_dyn_core0_run();
 	if (_cal.printing)
 		_cal_print_lines();
 	if (_sq_dump.printing)
@@ -1634,6 +1645,10 @@ static void _evaluate_sq(float vbus) {
 
 void smol_motor_id_evaluate(void) {
 	__dmb(); // read the sums after the MOTOR_ID_DONE read
+	if (_mode == MOTOR_ID_MODE_DYN) {
+		smol_motor_dyn_evaluate();
+		return;
+	}
 	uint32_t x = _pair_x[_pair];
 	uint32_t y = _pair_y[_pair];
 	if (_aborted) {

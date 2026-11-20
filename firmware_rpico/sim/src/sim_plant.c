@@ -95,7 +95,17 @@ static const sim_param_t _params[] = {
 	P(locked, "1: the rotor does not turn"),
 	P(theta0_deg, "initial mechanical angle, deg"),
 	P(mag_noise_counts, "encoder noise, rms counts (Gaussian, 16384 counts per turn)"),
+	P(mag_offset_deg, "encoder reading at theta_m = 0 (axis of winding 0), mechanical deg"),
+	P(mag_inl1_counts, "encoder INL, 1 period per turn, amplitude in counts"),
+	P(mag_inl1_deg, "phase of the 1/turn INL, deg"),
+	P(mag_inl2_counts, "encoder INL, 2 periods per turn, amplitude in counts"),
+	P(mag_inl2_deg, "phase of the 2/turn INL, deg"),
+	P(mag_delay_us, "encoder delay: the reading is the angle of this much earlier, us"),
 	P(omega0, "initial speed, rad/s"),
+	P(th_c, "winding heat capacity, J/K (0: no thermal model)"),
+	P(th_r, "winding thermal resistance to the ambient, K/W"),
+	P(th_alpha_r, "R = R_0 (1 + alpha_r T), 1/K"),
+	P(th_alpha_psi, "psi_m = psi_0 (1 - alpha_psi T), 1/K"),
 	P(sense_mode, "0 ideal, 1 table (needs the amplifier table), 2 response model (needs the table and amp_resp)"),
 	P(gain, "amplifier gain (set from the driver)"),
 	P(zero_v, "nominal amplifier zero, V"),
@@ -152,6 +162,10 @@ void sim_plant_defaults(void) {
 	c->theta0_deg = 0.0;
 	c->mag_noise_counts = 0.0;
 	c->omega0 = 0.0;
+	c->th_c = 0.0;
+	c->th_r = 5.0;
+	c->th_alpha_r = 0.00393;
+	c->th_alpha_psi = 0.0011;
 
 	c->sense_mode = SIM_SENSE_IDEAL;
 	c->gain = 20.0;
@@ -493,6 +507,12 @@ static struct {
 	double theta;
 	double omega;
 	double torque;
+	// thermal model: temperature rise, energy since the last update, time of the last update, R and psi_m at T = 0
+	double t_w;
+	double th_e;
+	double th_t;
+	double th_r0;
+	double th_psi0;
 } _s;
 
 static void _build_network(void) {
@@ -542,6 +562,9 @@ void sim_plant_init(double t) {
 	}
 	_s.theta = sim_cfg.theta0_deg * M_PI / 180.0;
 	_s.omega = sim_cfg.locked ? 0.0 : sim_cfg.omega0;
+	_s.th_t = t;
+	_s.th_r0 = sim_cfg.r_winding;
+	_s.th_psi0 = sim_cfg.psi_m;
 	_build_network();
 }
 
@@ -1237,6 +1260,10 @@ static void _node_out(double t0, double t1, const double gs[SIM_TERMINALS], cons
 }
 
 #define DIODE_ITERATIONS (4)
+static struct {
+	double t, id, iq, w;
+} _iq_acc;
+
 static double _step(double h_clk, bool allow_split) {
 	const double t0 = _s.t;
 	const double t1 = _s.t + h_clk;
@@ -1415,12 +1442,44 @@ static double _step(double h_clk, bool allow_split) {
 	else {
 		_s.omega = 0.0;
 	}
+	if (nw == 2) {
+		// time means of the true winding currents in the rotor frame (sim_plant_iq_stats)
+		const double te = sim_cfg.pole_pairs * _s.theta;
+		const double c = cos(te - _s.w[0].phi), sn = sin(te - _s.w[0].phi);
+		_iq_acc.t += h;
+		_iq_acc.id += h * (_s.i[0] * c + _s.i[1] * sn);
+		_iq_acc.iq += h * (-_s.i[0] * sn + _s.i[1] * c);
+		_iq_acc.w += h * _s.omega;
+	}
+	if (sim_cfg.th_c > 0.0) {
+		// thermal model: energy of this step, update each 1 ms. R and psi_m change in steps (the step matrices are calculated again only then).
+		double p = 0.0;
+		for (int j = 0; j < nw; ++j)
+			p += sim_cfg.r_winding * _s.i[j] * _s.i[j];
+		_s.th_e += p * h;
+		const double dt_th = (t1 - _s.th_t) / SIM_CLK_HZ;
+		if (dt_th >= 1e-3) {
+			_s.t_w += (_s.th_e - _s.t_w / sim_cfg.th_r * dt_th) / sim_cfg.th_c;
+			_s.th_e = 0.0;
+			_s.th_t = t1;
+			sim_cfg.r_winding = _s.th_r0 * (1.0 + sim_cfg.th_alpha_r * _s.t_w);
+			sim_cfg.psi_m = _s.th_psi0 * (1.0 - sim_cfg.th_alpha_psi * _s.t_w);
+		}
+	}
 	_s.t = t1;
 	return 1.0;
 }
 
 // max. change of the electrical angle in one step
 #define MAX_STEP_RAD (0.02)
+
+void sim_plant_iq_stats(double* t, double* id, double* iq, double* w) {
+	*t = _iq_acc.t;
+	*id = (_iq_acc.t > 0.0) ? _iq_acc.id / _iq_acc.t : 0.0;
+	*iq = (_iq_acc.t > 0.0) ? _iq_acc.iq / _iq_acc.t : 0.0;
+	*w = (_iq_acc.t > 0.0) ? _iq_acc.w / _iq_acc.t : 0.0;
+	_iq_acc.t = _iq_acc.id = _iq_acc.iq = _iq_acc.w = 0.0;
+}
 
 void sim_plant_advance(double t_end) {
 	while (_s.t < t_end) {
@@ -1741,4 +1800,5 @@ void sim_plant_state(sim_plant_state_t* st) {
 	st->theta_m = _s.theta;
 	st->omega_m = _s.omega;
 	st->torque = _s.torque;
+	st->t_w = _s.t_w;
 }

@@ -43,6 +43,8 @@ int smol_motor_id_prepare_rec(float duty, uint32_t loops);
  */
 void smol_motor_id_set_mag(uint32_t raw);
 smol_motor_id_step_t smol_motor_id_step(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out);
+// core 0: the next MOTOR_ID run is a stage 2 test of smol_motor_dyn.c (its prepare function sets the test)
+void smol_motor_id_select_dyn(void);
 
 // Core 1: true if the loop subtracts the current sense offset table (smol_isense_cal.h) from the currents of this test. Not in the calibration sweep: it measures the table.
 bool smol_motor_id_uses_isense_cal(void);

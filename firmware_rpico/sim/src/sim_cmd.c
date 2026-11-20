@@ -9,6 +9,7 @@
 #include "sim_sdk.h"
 #include "smol_servo.h"
 #include "smol_motor_id.h"
+#include "smol_motor_dyn.h"
 #include "smol_isense_cal.h"
 #include "smol_fs.h"
 #include "pico_debug.h"
@@ -238,6 +239,9 @@ int sim_command(char* line) {
 	else if (0 == strcmp(cmd, "id_sq_dump")) {
 		smol_motor_id_sq_dump();
 	}
+	else if (smol_motor_dyn_command(cmd, args)) {
+		// stage 2: id_spin, id_speed, id_ramps, id_heat, id_dyn, dyn_param, dyn_set
+	}
 	else if (0 == strcmp(cmd, "id_auto")) {
 		// id_auto [cycles per run] [max blocks]
 		unsigned long v[2] = {64, 32};
@@ -297,6 +301,12 @@ int sim_command(char* line) {
 		unsigned codes = 0;
 		if (sscanf(args, "%255s %u", path, &codes) < 1 || sim_replay_open(path, codes != 0) != 0)
 			return -1;
+	}
+	else if (0 == strcmp(cmd, "plant_iq")) {
+		// debug: true i_d, i_q (rotor frame) and speed, time means since the last plant_iq
+		double tt, id, iq, w;
+		sim_plant_iq_stats(&tt, &id, &iq, &w);
+		info_println("sim: plant_iq: %.3f s, i_d %.3f mA, i_q %.3f mA, speed %.4f rev/s", tt, 1e3 * id, 1e3 * iq, w / 6.283185307179586);
 	}
 	else if (0 == strcmp(cmd, "echo")) {
 		info_println("%s", args);
