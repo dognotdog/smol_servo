@@ -756,10 +756,15 @@ static struct {
 	// thermal time constant (s) from the heat fit, 0: not determined
 	float heat_tau;
 	bool spin_valid;
+	// theta0 is from step 2a or from dyn_set (the FOC servo needs it)
+	bool theta0_valid;
 	// detent from 2a: needed torque current y(phi) = a sin(h phi) + b cos(h phi), h = 4, 8, phi = np theta_m - det_th0 (theta_m from the INL-corrected encoder angle)
 	float det_a[2];
 	float det_b[2];
 	float det_th0;
+	// harmonics 1 and 2 per electrical period of the same torque current (the same phi). Only the FOC servo uses them (smol_motor_dyn_get_param), not the tests here.
+	float rip_a[2];
+	float rip_b[2];
 	// coast results since the start of the sequence
 	uint32_t coast_n;
 	double coast_tau[2];
@@ -1249,9 +1254,12 @@ static bool _eval_spin(void) {
 	for (int h = 0; h < 2; ++h) {
 		_res.det_a[h] = (float)(2.0 * ha[h + 2] / nb);
 		_res.det_b[h] = (float)(2.0 * hb[h + 2] / nb);
+		_res.rip_a[h] = (float)(2.0 * ha[h] / nb);
+		_res.rip_b[h] = (float)(2.0 * hb[h] / nb);
 	}
 	_res.det_th0 = (float)th0;
 	_res.spin_valid = true;
+	_res.theta0_valid = true;
 	info_println("motor dyn: spin: parameters set: theta0 %.2f deg el., INL. Detent (h 4, 8) kept for the coast fit", 360.0 * th0_rev);
 	return true;
 }
@@ -1914,6 +1922,33 @@ void smol_motor_dyn_core0_run(void) {
 		smol_motor_dyn_cancel();
 }
 
+int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
+	if (!_res.theta0_valid)
+		return -1;
+	m->shared = _p.shared;
+	m->np = _p.np;
+	m->r = _p.r;
+	m->l = _p.l;
+	m->psi = _p.psi;
+	m->theta0 = _p.theta0;
+	for (int i = 0; i < 4; ++i)
+		m->inl[i] = _p.inl[i];
+	m->t_adv = _p.t_adv;
+	m->tau_ci = _p.tau_ci;
+	m->b_i = _p.b_i;
+	m->j = _p.j;
+	m->det_valid = _res.spin_valid;
+	for (int h = 0; h < 2; ++h) {
+		m->det_a[h] = _res.det_a[h];
+		m->det_b[h] = _res.det_b[h];
+		m->rip_a[h] = _res.rip_a[h];
+		m->rip_b[h] = _res.rip_b[h];
+	}
+	m->det_th0 = _res.det_th0;
+	*psi_measured = _res.psi_cold_valid;
+	return 0;
+}
+
 static void _print_param(void) {
 	info_println("motor dyn: parameters: shared %c, np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb, theta0 %.2f deg el., t_adv %.1f us",
 		_tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, 360.0f * _p.theta0, 1e6f * _p.t_adv);
@@ -1958,7 +1993,10 @@ static int _set_param(const char* args) {
 	else if (!strcmp(name, "r_dt")) _p.r_dt = (float)v;
 	else if (!strcmp(name, "l_mh")) _p.l = (float)(1e-3 * v);
 	else if (!strcmp(name, "psi_mwb")) _p.psi = (float)(1e-3 * v);
-	else if (!strcmp(name, "theta0_deg")) _p.theta0 = (float)(v / 360.0 - floor(v / 360.0));
+	else if (!strcmp(name, "theta0_deg")) {
+		_p.theta0 = (float)(v / 360.0 - floor(v / 360.0));
+		_res.theta0_valid = true;
+	}
 	else if (!strcmp(name, "t_adv_us")) _p.t_adv = (float)(1e-6 * v);
 	else if (!strcmp(name, "tau_c_mnm")) _p.tau_c = (float)(1e-3 * v);
 	else if (!strcmp(name, "b_mnms")) _p.b = (float)(1e-3 * v);

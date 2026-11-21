@@ -6,6 +6,7 @@
 #include "smol_servo_loop.h"
 #include "smol_motor_id.h"
 #include "smol_isense_cal.h"
+#include "smol_foc.h"
 
 #include "hardware/dma.h"
 #include "hardware/irq.h"
@@ -72,13 +73,13 @@ static bool _loop_started = false;
 
 // test delay at the loop end, in system clocks (smol_servo_loop_set_end_delay). Core 0 writes it, core 1 reads it.
 static volatile uint32_t _end_delay_clocks = 0;
-// loop end after the wrap timestamp, in system clocks, in MOTOR_ID. Core 1 writes them, core 0 sets _end_stat_reset.
+// loop end after the wrap timestamp, in system clocks, in MOTOR_ID and CONTROL. Core 1 writes them, core 0 sets _end_stat_reset.
 static volatile bool _end_stat_reset = true;
 static volatile uint32_t _end_min, _end_max, _end_n;
 static volatile uint64_t _end_sum;
 
 /**
- * Current sense offset table (smol_isense_cal.h) in MOTOR_ID, not in the calibration sweep (id_cal measures the table).
+ * Current sense offset table (smol_isense_cal.h) in MOTOR_ID and CONTROL, not in the calibration sweep (id_cal measures the table).
  * The table value depends on the cc of the PWM period of the sample. The ADC samples phase k in bridge PWM period k of the last 3 periods before the loop IRQ, and the output latency is 5 periods (notes/servo-loop-design.md 3.1, 3.3). Thus in loop m:
  * - phase 0 is sampled in the period of output (m - 3, k 1), phase 1 in (m - 3, k 2), phase 2 in (m - 2, k 0). Sample 1 (TOP) uses the cc of this period.
  * - sample 0 (counter 0) uses the cc of the period before (the rising edge is in that period): (m - 3, k p) for phase p.
@@ -100,6 +101,17 @@ static float __not_in_flash_func(_isense_table_a)(size_t p, size_t j) {
 	if (!smol_isense_cal_in_range(cc))
 		return 0.0f;
 	return 1e-3f * (float)smol_isense_cal_e_ma((uint32_t)p, (uint32_t)j, cc);
+}
+
+// terminal currents (A) from the sense voltages: zero calibration, optionally the offset table (smol_isense_cal.h)
+static void __not_in_flash_func(_isense_amps)(const float isense_values[SMOL_SERVO_PHASES][2], bool table, float amps[SMOL_SERVO_PHASES][2]) {
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		for (size_t j = 0; j < 2; ++j) {
+			amps[p][j] = (isense_values[p][j] - _cal_zero_v[p][j]) * _cal_amps_per_volt;
+			if (table)
+				amps[p][j] -= _isense_table_a(p, j);
+		}
+	}
 }
 
 static void __not_in_flash_func(_cc_hist_push)(const smol_bridge_cc_t* cc) {
@@ -242,14 +254,7 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 			break;
 		case SMOL_LOOP_MOTOR_ID: {
 			float amps[SMOL_SERVO_PHASES][2];
-			bool table = smol_isense_cal_valid() && smol_motor_id_uses_isense_cal();
-			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-				for (size_t j = 0; j < 2; ++j) {
-					amps[p][j] = (isense_values[p][j] - _cal_zero_v[p][j]) * _cal_amps_per_volt;
-					if (table)
-						amps[p][j] -= _isense_table_a(p, j);
-				}
-			}
+			_isense_amps(isense_values, smol_isense_cal_valid() && smol_motor_id_uses_isense_cal(), amps);
 			// [1] is the newer angle reading (approx. 25 us before the loop start, see smol_servo_mag.c)
 			smol_motor_id_set_mag(mag_reading_values[1]);
 			smol_motor_id_step_t r = smol_motor_id_step(amps, &_bridge_out);
@@ -262,10 +267,13 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 			}
 			break;
 		}
-		case SMOL_LOOP_CONTROL:
-			// TODO: closed loop control
-			smol_bridge_out_off(&_bridge_out);
+		case SMOL_LOOP_CONTROL: {
+			// FOC servo (smol_foc.c). It switches the bridge off itself after a fault, and core 0 then requests OFF.
+			float amps[SMOL_SERVO_PHASES][2];
+			_isense_amps(isense_values, smol_isense_cal_valid(), amps);
+			smol_foc_step(amps, &_bridge_out, mag_reading_values[1]);
 			break;
+		}
 		case SMOL_LOOP_PWM_TEST:
 			for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
 				for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
@@ -308,7 +316,7 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 		_end_sum = 0;
 		_end_stat_reset = false;
 	}
-	if (state == SMOL_LOOP_MOTOR_ID) {
+	if ((state == SMOL_LOOP_MOTOR_ID) || (state == SMOL_LOOP_CONTROL)) {
 		uint32_t dt_end = smol_time32(timer1_hw) - now_clocks;
 		if (dt_end < _end_min)
 			_end_min = dt_end;
@@ -660,6 +668,7 @@ void __not_in_flash_func(smol_servo_loop_idle_core1)(void) {
 void smol_servo_loop_idle_core0(void) {
 	_core0_run();
 	smol_motor_id_core0_run();
+	smol_foc_core0_run();
 	smol_isense_cal_core0_run();
 
 	uint64_t t_fast = smol_time64(timer0_hw);

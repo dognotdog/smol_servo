@@ -15,6 +15,7 @@
  */
 
 #include "smol_motor_id.h"
+#include "smol_motor_param.h"
 #include "smol_servo_loop.h"
 
 #include <stdbool.h>
@@ -35,3 +36,8 @@ void smol_motor_dyn_cancel(void);
  * Returns false if cmd is not a dyn command.
  */
 bool smol_motor_dyn_command(const char* cmd, const char* args);
+/**
+ * Core 0: copy the current parameters (the test results and the dyn_set values) for the FOC servo. Not while a dyn test runs.
+ * Returns -1 if theta0 is not known (no step 2a and no dyn_set theta0_deg). psi_measured: psi_m is from step 2b (else the default value).
+ */
+int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured);

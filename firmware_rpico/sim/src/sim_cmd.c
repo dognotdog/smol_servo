@@ -10,6 +10,7 @@
 #include "smol_servo.h"
 #include "smol_motor_id.h"
 #include "smol_motor_dyn.h"
+#include "smol_foc.h"
 #include "smol_isense_cal.h"
 #include "smol_fs.h"
 #include "pico_debug.h"
@@ -241,6 +242,9 @@ int sim_command(char* line) {
 	}
 	else if (smol_motor_dyn_command(cmd, args)) {
 		// stage 2: id_spin, id_speed, id_ramps, id_heat, id_dyn, dyn_param, dyn_set
+	}
+	else if (smol_foc_command(cmd, args)) {
+		// FOC servo: foc_start, foc_iq, foc_speed, foc_pos, foc_move, foc_status, foc_log, foc_trace, foc_dump, foc_param, foc_set
 	}
 	else if (0 == strcmp(cmd, "id_auto")) {
 		// id_auto [cycles per run] [max blocks]

@@ -1,0 +1,40 @@
+#pragma once
+
+/**
+ * Motor parameters for the FOC servo (smol_foc.c). The stage 2 tests (smol_motor_dyn.c) identify them, smol_motor_dyn_get_param() copies them.
+ * Not stored yet (RAM only). Units: SI, angles in revolutions unless the name says otherwise. The currents have the nominal current sense gain (notes/servo-motor-model.md 1).
+ * 2-phase motor on 3 terminals: winding 1 from terminal a to the shared terminal, winding 2 from terminal c to the shared terminal (smol_motor_dyn.c).
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+	// shared terminal 0..2, pole pairs
+	uint32_t shared;
+	uint32_t np;
+	// winding resistance including the bridge loss (Ohm), inductance (H), magnet flux linkage (Wb)
+	float r;
+	float l;
+	float psi;
+	// electrical offset of the encoder (rev): theta_e = np theta_enc - theta0
+	float theta0;
+	// encoder INL (counts): inl[0] cos(phi) + inl[1] sin(phi) + inl[2] cos(2 phi) + inl[3] sin(2 phi), phi = encoder angle
+	float inl[4];
+	// angle advance of the frame (encoder delay plus output delay), s
+	float t_adv;
+	// friction that the measured current shows at constant speed (step 2b): tau_ci + b_i w (N m, N m s)
+	float tau_ci;
+	float b_i;
+	// rotor inertia, kg m^2
+	float j;
+	// detent from step 2a: needed torque current (A) det_a[h] sin(4 (h + 1) phi) + det_b[h] cos(4 (h + 1) phi), phi = np theta_m - det_th0 (rad)
+	bool det_valid;
+	float det_a[2];
+	float det_b[2];
+	float det_th0;
+	// harmonics 1 and 2 per electrical period of the same torque current (step 2a): rip_a[h] sin((h + 1) phi) + rip_b[h] cos((h + 1) phi).
+	// The cause is not known: a current sense offset or a real torque ripple (notes/foc-servo.md). For the torque, the feedforward is the same.
+	float rip_a[2];
+	float rip_b[2];
+} smol_motor_param_t;

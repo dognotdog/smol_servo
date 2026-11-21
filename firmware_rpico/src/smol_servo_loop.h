@@ -28,7 +28,7 @@ typedef enum {
 	SMOL_LOOP_MOTOR_ID,
 	// the motor id run is complete or aborted, bridge off. Core 0 evaluates and prints the result and requests OFF.
 	SMOL_LOOP_MOTOR_ID_DONE,
-	// closed loop control (not implemented, bridge off)
+	// closed loop control: the FOC servo (smol_foc.c). Core 0 starts it with foc_start (smol_foc_command()), not with a direct request.
 	SMOL_LOOP_CONTROL,
 	// bridge PWM test pattern for a scope, until a new request
 	SMOL_LOOP_PWM_TEST,
@@ -92,5 +92,5 @@ int smol_servo_loop_set_end_delay(uint32_t clocks);
 uint32_t smol_servo_loop_end_delay(void);
 // timer 1 (system clock) timestamp of the last bridge PWM wrap (DMA), in RAM for the IRQs
 uint32_t smol_servo_loop_wrap_clocks(void);
-// Core 0: print the delay and the time of the loop end after the PWM wrap of the loop signal (min, mean, max in MOTOR_ID since the last set)
+// Core 0: print the delay and the time of the loop end after the PWM wrap of the loop signal (min, mean, max in MOTOR_ID and CONTROL since the last set)
 void smol_servo_loop_print_end_delay(void);
