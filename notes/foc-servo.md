@@ -434,3 +434,31 @@ The same 12 moves as in 8.4. `foc_status` after 4, 8 and 12 moves:
 - **Possible bias in the sim:** from start 54, the estimate goes to 59–65 g·cm². Do a long run (50+ moves) to find whether this is a bias or noise.
 - **Damping at J ×0.7** with kf_t 0.1: check the board with `dyn_set j_gcm2 38` and `j_adapt 0`.
 - **Position-dependent torque** and **storage at stop** (7.5) are the same as before.
+
+### 9.6 Float rounding of the P33 random walk (2026-11-22)
+
+**Problem.** The prediction adds q_r = kf_j²·T to P33 in each loop. With kf_j 0.02, q_r is 2e-8. This is near the float step of P33 (1.5e-8 at 0.125–0.25, 3e-8 at 0.25–0.5, 6e-8 at 0.5–1). Thus each addition rounds by a large fraction of q_r:
+
+| P33 | Each addition of 2e-8 becomes | Growth rate |
+|---|---|---|
+| 0.0625–0.125 | 2.2e-8 | +12 % |
+| 0.125–0.25 | 1.5e-8 | −25 % |
+| 0.25–0.5 | 3.0e-8 | +49 % |
+| 0.5–1 | 0 | no growth |
+
+During a hold (a_ref = 0), the encoder gives no J information, and P33 must grow with q_r. With the plain sum, P33 does not grow above 0.5 (J sd 0.71·J₀), although the limit j_sd² is 1.
+
+**Fix (commit 95eebb8).** `_kf_predict` adds q_r with a compensated (Kahan) sum. The state `p33_c` keeps the part that the rounding removes. `_kf_init` and the P33 limit set it to 0. Cost: 3 float additions per loop.
+
+**Model (float against double, scratchpad `kfnum/kfnum_k.c`).** t_enc 95 µs, moves to 3 s, hold to 120 s: max relative P33 error 5.9e-2 without the fix, 1.0e-5 with the fix. With kf_j 0.01 and a 600 s hold, the plain sum stops at P33 0.157 (double 0.217). The Kahan sum gives 0.217.
+
+**Board (20 V, 1 move of 0.1 rev, then a 122 s hold, `foc_status` each 20 s).** P33 = (sd / J₀)², J₀ 54 g·cm². The print resolution of the sd is 0.1 g·cm².
+
+| Firmware | sd after the move | sd after 122 s | P33 | Growth rate |
+|---|---|---|---|---|
+| With the Kahan sum (95eebb8) | 38.5 | 40.3 | 0.508 → 0.557 | 3.98e-4 /s (print rounding: 3.76–4.21e-4) |
+| Without (the same code, plain sum) | 39.1 | 39.1 | 0.524 → 0.524 | 0 |
+
+- The model rate is kf_j² = 4.0e-4 /s. The board rate with the fix agrees with it.
+- The covariance does not depend on the measurements. Thus this test checks the float arithmetic on the board, not the J accuracy.
+- The J estimates after one move were different (55.5 and 39.1 g·cm²). One move gives little J information, and the 2 runs had different stage 2 results (t_adv 176.5 and 173.7 µs).
