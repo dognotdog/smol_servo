@@ -7,6 +7,7 @@
 #include "smol_motor_dyn.h"
 #include "smol_foc.h"
 #include "smol_bus_probe.h"
+#include "smol_usb_time.h"
 #include "smol_servo_parameters.h"
 #include "smol_isense_cal.h"
 #include "smol_servo_usb_pd.h"
@@ -56,6 +57,18 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 			smol_bus_probe_print();
 	}
 #endif
+	else if (0 == strcmp("usb_time", cmd)) {
+		// usb_time: print the USB SOF time base (smol_usb_time.c), usb_time <n>: calibrate now with n accepted triple reads, then print
+		if (args[0] != 0) {
+			char* end = NULL;
+			unsigned long v = strtoul(args, &end, 10);
+			if ((end == args) || !smol_usb_time_calibrate((uint32_t)v)) {
+				warn_println("usage: usb_time [samples 1..%u]", (unsigned)SMOL_USB_TIME_CAL_MAX_SAMPLES);
+				return;
+			}
+		}
+		smol_usb_time_print();
+	}
 	else if (0 == strcmp("loop_end_delay", cmd)) {
 		// loop_end_delay: print, loop_end_delay <clocks>: set the test delay at the loop end
 		if (args[0] != 0) {
