@@ -79,6 +79,8 @@ typedef struct {
 	double mag_inl1_deg;	// phase of that harmonic, deg
 	double mag_inl2_counts;	// encoder INL: 2 periods per turn
 	double mag_inl2_deg;
+	double mag_inl4_counts;	// encoder INL: 4 periods per turn
+	double mag_inl4_deg;
 	double mag_delay_us;	// the reading is the angle of this much earlier, us
 	double omega0;			// initial speed, rad/s
 	// winding temperature (off if th_c is 0): C dT/dt = sum R i^2 - T / R_th, T is the rise above the start

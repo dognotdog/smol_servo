@@ -11,7 +11,8 @@
  *   "version": 1,
  *   "isense_gain": 20,
  *   "bbmclks": 4,
- *   "drvstrength": 2
+ *   "drvstrength": 2,
+ *   "motor_i_rated_ma": 2000
  * }
  *
  * Rules:
@@ -32,6 +33,9 @@ typedef struct {
 	int32_t bbmclks;
 	// TMC6200 gate driver current: 0..3
 	int32_t drvstrength;
+	// rated current of the motor, mA. 0: not set, else 100..5000. The firmware uses it as the amplitude of the current vector (the peak current of each phase). The common terminal then carries up to sqrt(2) times this value.
+	// Users: the limit of the commanded id_spin current, and the terminal abort limit of the dyn tests (smol_motor_dyn.c). The FOC abort limit (FOC_ABORT_A) does not use it.
+	int32_t motor_i_rated_ma;
 } smol_config_t;
 
 const smol_config_t* smol_config(void);
@@ -45,3 +49,5 @@ int smol_config_save(void);
 // set one key from a string value and apply it. Returns 0 on success.
 int smol_config_set(const char* key, const char* value);
 void smol_config_print(void);
+// rated motor current, A, or def_a when motor_i_rated_ma is not set
+float smol_config_motor_i_rated(float def_a);

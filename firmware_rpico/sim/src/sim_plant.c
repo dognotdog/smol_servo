@@ -100,6 +100,8 @@ static const sim_param_t _params[] = {
 	P(mag_inl1_deg, "phase of the 1/turn INL, deg"),
 	P(mag_inl2_counts, "encoder INL, 2 periods per turn, amplitude in counts"),
 	P(mag_inl2_deg, "phase of the 2/turn INL, deg"),
+	P(mag_inl4_counts, "encoder INL, 4 periods per turn, amplitude in counts"),
+	P(mag_inl4_deg, "phase of the 4/turn INL, deg"),
 	P(mag_delay_us, "encoder delay: the reading is the angle of this much earlier, us"),
 	P(omega0, "initial speed, rad/s"),
 	P(th_c, "winding heat capacity, J/K (0: no thermal model)"),

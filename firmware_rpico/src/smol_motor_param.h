@@ -9,6 +9,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// number of encoder INL coefficients: harmonics 1, 2 and 4 per turn, cos and sin
+#define SMOL_INL_N (6)
+
 typedef struct {
 	// shared terminal 0..2, pole pairs
 	uint32_t shared;
@@ -19,8 +22,8 @@ typedef struct {
 	float psi;
 	// electrical offset of the encoder (rev): theta_e = np theta_enc - theta0
 	float theta0;
-	// encoder INL (counts): inl[0] cos(phi) + inl[1] sin(phi) + inl[2] cos(2 phi) + inl[3] sin(2 phi), phi = encoder angle
-	float inl[4];
+	// encoder INL (counts): inl[0] cos(phi) + inl[1] sin(phi) + inl[2] cos(2 phi) + inl[3] sin(2 phi) + inl[4] cos(4 phi) + inl[5] sin(4 phi), phi = 2 pi raw14 / 16384 (the raw encoder angle, without the INL correction)
+	float inl[SMOL_INL_N];
 	// angle advance of the frame (encoder delay plus output delay), s
 	float t_adv;
 	// friction that the measured current shows at constant speed (step 2b): tau_ci + b_i w (N m, N m s)
@@ -34,7 +37,7 @@ typedef struct {
 	float det_b[2];
 	float det_th0;
 	// harmonics 1 and 2 per electrical period of the same torque current (step 2a): rip_a[h] sin((h + 1) phi) + rip_b[h] cos((h + 1) phi).
-	// The cause is not known: a current sense offset or a real torque ripple (notes/foc-servo.md). For the torque, the feedforward is the same.
+	// The cause is not known: a current sense offset or a real torque ripple (notes/foc-servo.md 4). For the torque, the feedforward is the same.
 	float rip_a[2];
 	float rip_b[2];
 } smol_motor_param_t;

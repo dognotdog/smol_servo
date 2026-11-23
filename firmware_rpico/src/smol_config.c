@@ -50,10 +50,15 @@ static bool _check_drvstrength(int32_t value) {
 	return (value >= 0) && (value <= 3);
 }
 
+static bool _check_motor_i_rated_ma(int32_t value) {
+	return (value == 0) || ((value >= 100) && (value <= 5000));
+}
+
 static const config_int_key_t _int_keys[] = {
 	{"isense_gain", offsetof(smol_config_t, isense_gain), _check_isense_gain, "5, 10 or 20"},
 	{"bbmclks", offsetof(smol_config_t, bbmclks), _check_bbmclks, "0..15"},
 	{"drvstrength", offsetof(smol_config_t, drvstrength), _check_drvstrength, "0..3"},
+	{"motor_i_rated_ma", offsetof(smol_config_t, motor_i_rated_ma), _check_motor_i_rated_ma, "0 (not set) or 100..5000"},
 };
 
 #define NUM_INT_KEYS (sizeof(_int_keys) / sizeof(_int_keys[0]))
@@ -64,6 +69,7 @@ static smol_config_t _defaults(void) {
 		.isense_gain = (int32_t)amplifications[ISENSE_AMPLIFICATION_CODE],
 		.bbmclks = TMC_BBMCLKS,
 		.drvstrength = TMC_DRVSTRENGTH,
+		.motor_i_rated_ma = 0,
 	};
 	return cfg;
 }
@@ -363,6 +369,11 @@ int smol_config_set(const char* key, const char* value) {
 	}
 	_config = cfg;
 	return 0;
+}
+
+float smol_config_motor_i_rated(float def_a) {
+	const int32_t ma = smol_config()->motor_i_rated_ma;
+	return (ma > 0) ? 1e-3f * (float)ma : def_a;
 }
 
 void smol_config_print(void) {

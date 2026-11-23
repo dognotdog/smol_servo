@@ -6,7 +6,7 @@ Stage 2 of `servo-motor-model.md` 7: steps 2a–2d. Code: `firmware_rpico/src/sm
 
 | Command | Steps | Time (sim, 17HS16) |
 |---|---|---|
-| `id_spin [mA] [mrev/s] [turns]` | 2a. Default 500 mA, 200 mrev/s, 1 turn | 12.9 s |
+| `id_spin [mA] [mrev/s] [turns]` | 2a. Default 500 mA, 200 mrev/s, 1 turn. Current limit: config `motor_i_rated_ma`, else 1500 mA | 12.9 s |
 | `id_speed` | 2b | 21.3 s |
 | `id_ramps` | 2c, J | 2.7 s |
 | `id_coast [reps 1..7] [mrev/s]` | 2c, mechanical friction. Default 3 pairs at 2500 mrev/s | 0.75 s per coast |
@@ -14,6 +14,7 @@ Stage 2 of `servo-motor-model.md` 7: steps 2a–2d. Code: `firmware_rpico/src/sm
 | `id_dyn` | 2a, 2b, ramps, coasts | approx. 42 s |
 | `dyn_param`, `dyn_set <name> <value>` | Print or set the parameters (`dyn_set j_gcm2 54`) | — |
 | `dyn_dump [step]` | Angle samples of the last coast | — |
+| `dyn_spin_dump` | The 2048 bins of the last spin (2a): samples, mean q1 and q2 for each direction | — |
 
 Each test uses the parameters of the tests before it. Thus run them in the sequence 2a, 2b, 2c, or use `id_dyn`. 2d needs the cold ψ_m from 2b. All results are in RAM only (not stored).
 
@@ -31,7 +32,7 @@ Each test uses the parameters of the tests before it. Thus run them in the seque
 ### 2.2 Step 2a: slow open-loop spin
 
 - A current vector of 0.5 A turns at 0.2 rev/s, 1 turn forward and 1 turn back.
-- Pass 1: the harmonics of the load angle against the raw encoder angle give the INL (1 and 2 per turn).
+- Pass 1: the harmonics of the load angle against the raw encoder angle give the INL (1, 2 and 4 per turn, 6 coefficients, `SMOL_INL_N`). The log also prints the 3/turn amplitude, which the model does not use.
 - Pass 2: the INL-corrected angle gives θ0 (mean of the 2 directions), the friction (difference of the 2 directions), and the torque current harmonics 1, 2, 4 and 8 per electrical period.
 - The detent model is y(φ) = a sin hφ + b cos hφ for h = 4 and 8 (torque current). The speed loop uses y as a feedforward. The coast fit uses −k_t·y as the detent torque.
 
@@ -147,6 +148,32 @@ The first `id_speed` on the board stopped the board. Core 0 was in the hard faul
    - The cause is not known. Possible causes: a temperature drift of the amplifiers, or a real current at the zero duty (different terminal voltages at 50 % duty, with the rotor held by the friction). The test cannot tell these apart.
 4. **ψ_m of a segment depends on the direction** (cold, 1 rev/s: 3.970 forward, 3.905 back mWb). The rms of the ψ_m fit is 17–21 mV (sim approx. 3 mV).
 5. **2d: the temperature rise is small.** The copper power is approx. 2.1 W. R_th is approx. 5–6.5 K/W, thus the final rise is 11–13 K. α_ψ ≈ 0.001 1/K gives only 0.6–1 % change of ψ_m. The scatter of ψ_m between the segments is larger. A rise of approx. 50 K needs approx. 9 W (approx. 2.7 A rms). This is not tested. τ, R_th and C_th of the 2 runs are different: the motor has more than one time constant (winding to stator, stator to ambient), and 60 s shows only the first part.
+
+### 4.4 INL current sweep (2026-11-21)
+
+Motor 17HS16-2004S-C2, rated 2.0 A. The config key `motor_i_rated_ma` (in /config.json, `cfg_set motor_i_rated_ma 2000`, `cfg_save`) stores the rated current. 0 means "not set".
+- `id_spin` permits a commanded current up to this value (else 1.5 A).
+- The terminal abort limit of stage 2 is the larger of 3.0 A and 1.25·√2·i_rated (3.54 A at 2.0 A), below 0.9·SMOL_ISENSE_FAULT_A. The common terminal carries up to √2 times the vector current.
+- The spin is open loop (u = i·R with R from the parameters). Thus the measured current is not the commanded current. Commanded 250, 500, 1000, 1500 and 2000 mA gave 0.19, 0.46, 1.05, 1.68 and 2.29 A (rms of the current vector). The 2000 mA run was 14 % above the rated current for approx. 13 s.
+
+Mean load angle of each run, converted to counts (`dyn_spin_dump`, scratchpad script `inl/sweep.py`), amplitude in counts:
+
+| Current, A | Friction load angle, ° el. | 1/turn | 2/turn | 4/turn | 50/turn | 200/turn |
+|---|---|---|---|---|---|---|
+| 0.19 | 22.71 | 14.29 | 9.93 | 3.22 | 6.81 | 3.16 |
+| 0.46 | 8.67 | 14.08 | 9.84 | 3.30 | 2.18 | 2.09 |
+| 1.05 | 3.49 | 14.10 | 9.84 | 3.34 | 1.32 | 1.07 |
+| 1.68 | 2.04 | 14.18 | 9.88 | 3.36 | 0.40 | 0.19 |
+| 2.29 | 1.37 | 14.17 | 9.89 | 3.34 | 0.66 | 0.68 |
+
+- The 1/turn, 2/turn and 4/turn terms do not change with the current (amplitude within 0.21 counts, phase within 5°). A torque gives a load angle that decreases approx. as 1/I. The friction load angle (4.4 → 3.1 °el.·A) and the 50/turn and 200/turn terms (detent and the per-period ripple) show this decrease. Thus the 1/turn, 2/turn and 4/turn terms are not from a torque. They are an angle error between the encoder reading and the rotor (the encoder or its magnet).
+- The 3/turn term is below 0.05 counts.
+- **4/turn term in the INL model (2026-11-21).** The model has the terms 1, 2 and 4 per turn (`inl[0..5]`). Core 1 calculates cos 4φ and sin 4φ from the 2φ values (no extra sincos). The sim plant has `mag_inl4_counts` and `mag_inl4_deg`.
+  - Sim: injected 15 counts at −170°, 10 counts at −64° and 3.3 counts at 11° give 15.00 at −170.1°, 10.00 at −64.2° and 3.33 at 11.5°. The FOC regression (`simchk.sh`) is unchanged (3 rev move max 4.03 counts).
+  - Board, `id_spin 1000`: 14.14 counts at −174.8°, 9.88 counts at −63.9°, 4/turn 3.36 counts at 11.5°. The slow part of the mean load angle (harmonics below 50/turn) minus the model: rms 2.41 counts (max 4.08) with the terms 1 and 2, rms 0.41 counts (max 1.31) with the terms 1, 2 and 4.
+  - Board FOC (12 moves, `jkb.sh`): hold e_x rms 0.88–1.07 counts, max 2.7–3.1 counts, no faults. J estimate 71.7 g·cm² (sd 18.7) after 12 moves. This is a check that the loop works, not a check of the accuracy.
+- The INL changed between the runs of the same day: 15.3 counts at −168° and 6.6 counts at −60.5° in the morning, 14.1 counts at −175° and 9.9 counts at −64° in this sweep. Between these runs, there were 2 flash attempts (the first failed with "Unable to reset target"). The cause of the change is not known.
+- The sweep shows only that the terms do not depend on the current. It does not show the true encoder error (no independent measurement).
 
 ## 5. Not done and open problems
 

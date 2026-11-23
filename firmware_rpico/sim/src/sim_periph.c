@@ -125,10 +125,11 @@ void smol_mag_start(void) {}
 void smol_mag_get_reading_values(uint32_t values[2]) {
 	sim_plant_state_t s;
 	sim_plant_state(&s);
-	// delay: the angle of mag_delay_us earlier (constant speed in that time). Offset and INL in counts.
+	// delay: the angle of mag_delay_us earlier (constant speed in that time). Offset in deg, INL amplitudes in counts, INL phases in deg.
 	double th = s.theta_m - s.omega_m * sim_cfg.mag_delay_us * 1e-6;
 	double turns = th / (2.0 * M_PI) + sim_cfg.mag_offset_deg / 360.0;
-	turns += (sim_cfg.mag_inl1_counts * sin(th + sim_cfg.mag_inl1_deg * M_PI / 180.0) + sim_cfg.mag_inl2_counts * sin(2.0 * th + sim_cfg.mag_inl2_deg * M_PI / 180.0)) / 16384.0;
+	turns += (sim_cfg.mag_inl1_counts * sin(th + sim_cfg.mag_inl1_deg * M_PI / 180.0) + sim_cfg.mag_inl2_counts * sin(2.0 * th + sim_cfg.mag_inl2_deg * M_PI / 180.0)
+		+ sim_cfg.mag_inl4_counts * sin(4.0 * th + sim_cfg.mag_inl4_deg * M_PI / 180.0)) / 16384.0;
 	turns -= floor(turns);
 	double c = turns * 16384.0;
 	if (sim_cfg.mag_noise_counts > 0.0) {
@@ -160,10 +161,15 @@ static smol_config_t _config = {
 	.isense_gain = 20,
 	.bbmclks = TMC_BBMCLKS,
 	.drvstrength = TMC_DRVSTRENGTH,
+	.motor_i_rated_ma = 2000,
 };
 
 const smol_config_t* smol_config(void) {
 	return &_config;
+}
+
+float smol_config_motor_i_rated(float def_a) {
+	return (_config.motor_i_rated_ma > 0) ? 1e-3f * (float)_config.motor_i_rated_ma : def_a;
 }
 
 bool smol_config_is_loaded(void) {

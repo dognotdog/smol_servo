@@ -16,7 +16,7 @@
 // Ad = exp(Ac T), Bd = int_0^T exp(Ac s) ds Bc. Ac n x n, Bc n x m (n + m <= SMOL_LQG_NMAX).
 void smol_lqg_zoh(int n, int m, const double* ac, const double* bc, double t, double* ad, double* bd);
 
-// X for A n x n, B n x m, Q n x n (symmetric, >= 0), R m x m (symmetric, > 0). Returns the number of doubling steps, or -1 (no convergence or a singular matrix).
+// X for A n x n, B n x m, Q n x n (symmetric, >= 0), R m x m (symmetric, > 0). Returns the number of doubling steps, or -1 (a size out of range, a singular matrix, an overflow, or no convergence in 64 steps).
 int smol_lqg_dare(int n, int m, const double* a, const double* b, const double* q, const double* r, double* x);
 
 // F m x n. Returns the DARE result.

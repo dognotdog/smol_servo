@@ -4,11 +4,11 @@
 
 /**
  * Core 0 only. See smol_lqg.h.
- * DARE with the structure-preserving doubling algorithm (SDA, Chu, Fan, Lin 2005): X = A^T X (I + G X)^-1 A + Q with G = B R^-1 B^T.
+ * DARE with the structure-preserving doubling algorithm (SDA, Chu, Fan, Lin, Wang, Int. J. Control 2004): X = A^T X (I + G X)^-1 A + Q with G = B R^-1 B^T.
  *   A_k+1 = A_k (I + G_k H_k)^-1 A_k
  *   G_k+1 = G_k + A_k (I + G_k H_k)^-1 G_k A_k^T
  *   H_k+1 = H_k + A_k^T H_k (I + G_k H_k)^-1 A_k,  H_0 = Q, H_k -> X
- * Each step doubles the horizon. Thus slow poles (A near I at 20 kHz) need only approx. 20..30 steps, and no long iteration in software double.
+ * Each step doubles the horizon: k steps cover 2^k loops. Thus A near I (slow poles at 20 kHz) needs no long iteration in software double. The servo gains need 10..15 steps (notes/foc-servo.md 6.2).
  * The work matrices are static: the core 0 stack (4 KB) is too small for them. Not reentrant (core 0 only).
  */
 
@@ -97,6 +97,7 @@ static int _inv(int n, const double* a, double* o) {
 	return 0;
 }
 
+// the largest absolute element (not the matrix 1-norm), for the convergence test
 static double _norm1(int r, int c, const double* a) {
 	double m = 0.0;
 	for (int i = 0; i < r * c; ++i)
@@ -115,7 +116,7 @@ void smol_lqg_zoh(int n, int m, const double* ac, const double* bc, double t, do
 		for (int j = 0; j < m; ++j)
 			x[i * s + n + j] = bc[i * m + j] * t;
 	}
-	// scaling and squaring: max row sum below 0.5, then Taylor to order 14
+	// scaling and squaring: scale by 2^-sq until the largest absolute row sum is not more than 0.5, Taylor to order 14, then square sq times
 	double rs = 0.0;
 	for (int i = 0; i < s; ++i) {
 		double r = 0.0;

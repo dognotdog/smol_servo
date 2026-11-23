@@ -32,7 +32,7 @@ Sequence after a reset: `drv_en`, `id_spin`, `id_speed`, `foc_start`. The parame
 - **Feedforward of the friction:** (τ_ci·sat(ω_ref / 0.05 rev/s) + B_i·ω_ref) / k_t, on the reference speed. At standstill it is zero.
 - **Feedforward of the torque ripple:** harmonics 4 and 8 (detent) and 1 and 2 per electrical period, from step 2a. `det_ff` and `rip_ff` switch the parts on or off.
 - **Mode changes:** the reference starts at the current position and speed. From the torque mode, the speed integrator starts at the last i_q.
-- **Start:** zero duty until the filtered encoder angle is still, then the current baseline, then position hold. This is the same as the stage 2 tests (110 ms).
+- **Start:** zero winding voltage (all terminals at 50 % duty) until the filtered encoder angle is still, then the current baseline, then position hold. This is the same as the stage 2 tests (110 ms).
 - **Faults:** the bridge goes off, core 0 prints the cause and requests OFF:
   - the current of a terminal is above 3 A (after the baseline),
   - more than 20 encoder readings in sequence are not valid,

@@ -32,7 +32,7 @@ void smol_motor_dyn_core0_run(void);
 bool smol_motor_dyn_sequence_active(void);
 void smol_motor_dyn_cancel(void);
 /**
- * Console commands (also the sim): id_spin, id_speed, id_ramps, id_coast, id_heat, id_dyn (spin, speed, ramps, coasts), dyn_dump, dyn_param, dyn_set.
+ * Console commands (also the sim): id_spin, id_speed, id_ramps, id_coast, id_heat, id_dyn (spin, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set.
  * Returns false if cmd is not a dyn command.
  */
 bool smol_motor_dyn_command(const char* cmd, const char* args);

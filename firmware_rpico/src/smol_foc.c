@@ -32,7 +32,7 @@
  *   J dw/dt = k_t (i_q - i_known - i_l). The model uses the estimate J^ = J_0 (1 + delta^): dw/dt = (k_t / J^) (i_q - i_known - i_l) - ((J - J^) / J^) a_ref.
  *   The J error acts as the torque -(J - J^) alpha, and alpha is approx. the reference acceleration a_ref (no sensor noise). Thus the J sensitivity is d(dw/dt)/d(delta) = -a_ref / (1 + delta^):
  *   no product with a noisy estimate (the EKF form with (i_q - i_l) in the sensitivity has a bias from the feedback on the encoder noise).
- *   i_q: the mean of the current filter estimates in the loop. i_known: the detent, ripple and friction feedforward (A). i_l: the unknown load as a current (random walk), it gives the integral action.
+ *   i_q: the mean of the current filter estimates at the start and at the end of the loop. i_known: the detent, ripple and friction feedforward (A). i_l: the unknown load as a current (random walk), it gives the integral action.
  *   The covariance P (4 x 4) is calculated in each loop (F P F^T + Q, then one scalar update). The J information comes from the encoder innovations with their variance H P H^T + R.
  *   delta: random walk, limits -0.75..3. Measurement: the encoder angle theta - t_enc w (t_enc = t_adv - 1.5 loops: the encoder delay part of t_adv).
  * - LQR (designed at J_0) on z = [i - i_ref, p - p_ref, theta - theta_ref, w - w_ref] (p: the voltage of the last loop, p_ref = R i_ref), d axis z = [i_d, p_d].
@@ -111,7 +111,7 @@ static struct {
 	float lqr_x;
 	float lqr_w;
 	float lqr_u;
-	// Kalman noise: process voltage (V) and torque as a current (A), each as the sd per loop; load random walk (A per sqrt(s)), voltage error random walk (V per sqrt(s)); measurement current (A) and encoder (counts), sd
+	// Kalman noise: process voltage (V) and torque as a current (A), each as the sd of the mean over one loop (white noise); load random walk (A per sqrt(s)), voltage error random walk (V per sqrt(s)); measurement current (A) and encoder (counts), sd
 	float kf_v;
 	float kf_t;
 	float kf_l;
@@ -131,15 +131,17 @@ static struct {
 	bool det_ff;
 	bool rip_ff;
 	bool drag_ff;
-	// J estimate on (0: J stays the J of stage 2)
+	// J estimate on (0: delta stays 0, thus J stays J_0 from smol_motor_dyn_get_param(): stage 2 or dyn_set j_gcm2)
 	bool j_adapt;
 
 	// status window, loops
 	uint32_t win_loops;
 } _cfg = {
-	// design (notes/foc-servo.md 6): stable for J 0.6..1.7 times the model and an encoder delay of 1..3 loops (board model). A larger kf_t makes the filter depend less on J, but gives more speed noise.
-	// kf_t 0.1 A, kf_l 0.3 A/sqrt(s) (notes/foc-servo.md 9): the J information comes only from the torque noise and the load random walk. kf_t 1 and kf_l 5 give no J information. kf_l 0.3 is a compromise of load recovery (36 ms, sim) and J sd.
-	// kf_x 3 counts: the board encoder noise. kf_e: without the voltage error state, a current sense offset of 30 mA gives a position offset of approx. 3.6 counts at hold.
+	// robustness (lqg_proto.py, fixed J error, no J estimate, notes/foc-servo.md 9.2): with these defaults, stable for a true J of 0.7..1.4 times J_0 and an encoder delay of 1..3 loops.
+	// At J x0.7, a pole at approx. 180 Hz has a damping of only 0.10..0.16. A larger kf_t makes the filter depend less on J, but gives more speed noise (notes/foc-servo.md 6.3).
+	// kf_t 0.1 A, kf_l 0.3 A/sqrt(s) (notes/foc-servo.md 9.2): the J information depends on kf_t and kf_l, because a fast load state follows a J error. With kf_t 1 and kf_l 5, the J sd stayed at approx. J_0 (no J information).
+	// kf_l 0.3 is a compromise of load recovery (36 ms, sim) and J sd.
+	// kf_x 3 counts: the board encoder noise (approx. 3 counts sd). The voltage error state (kf_e): without it, a current sense offset of 30 mA gives a position offset of approx. 3.6 counts at hold (Python model, notes/foc-servo.md 6.4).
 	.lqr_i = 0.5f,
 	.lqr_x = 30.0f,
 	.lqr_w = 5.0f,
@@ -171,7 +173,7 @@ static struct {
 	uint32_t ta, ts, tc;
 	uint32_t np;
 	float theta0;
-	float inl[4];
+	float inl[SMOL_INL_N];
 	float t_adv;
 	float l, psi;
 	float cc_per_v;
@@ -204,7 +206,7 @@ static struct {
 
 
 
-// LQG gains and EKF noise (_design() at foc_start, core 1 only reads them in CONTROL)
+// LQG gains and Kalman noise values (_design() at foc_start, core 1 only reads them in CONTROL)
 typedef struct {
 	// J_0 / k_t (A per rad/s^2), k_t / J_0 (rad/s^2 per A)
 	float j_kt;
@@ -235,7 +237,7 @@ static volatile float _cmd_f;
 static volatile int32_t _cmd_x;
 
 // status windows: [0] loops, [1] sum e_x, [2] sum e_x^2, [3] max |e_x|, [4] sum w (rad/s), [5] sum i_q ref, [6] sum i_q, [7] sum i_d, [8] sum |u|, [9] position (counts from the start), [10] target (counts from the start), [11] trajectory speed (rev/s),
-// [12] sum i1, [13] sum i2 (winding currents in the fixed frame), [14] sum of the estimated load i_l, [15] sum of the estimated q voltage error v_e, [16] sum of J / J_0 (1 + delta)
+// [12] sum i1, [13] sum i2 (winding currents in the fixed frame), [14] sum of the estimated load i_l, [15] sum of the estimated q voltage error v_e, [16] sum of delta (the print adds 1: a sum of values near 1 loses the delta resolution in long windows)
 static volatile float _win_f[FOC_WIN_RING][FOC_WIN_F];
 static volatile uint32_t _win_sat[FOC_WIN_RING];
 static volatile uint32_t _win_bad[FOC_WIN_RING];
@@ -274,7 +276,7 @@ static struct {
 	uint32_t raw14;
 	int32_t ang;
 	uint32_t bad_run;
-	// Kalman estimate: angle est_i + est_f (counts), i_q (A), speed w (rad/s), load i_l (A), delta = J / J_0 - 1, i_d (A), voltage errors ve, ved (V, q and d). Voltages of the last loop p_q, p_d (V, decoupled).
+	// Kalman estimate: angle est_i + est_f (counts), i_q (A), speed w (rad/s), load i_l (A), delta = J / J_0 - 1, i_d (A), voltage errors ve, ved (V, q and d). Voltages of the last loop p_q, p_d (V: the applied, limited voltage without the decoupling and EMF terms).
 	int32_t est_i;
 	float est_f;
 	float kq;
@@ -286,6 +288,8 @@ static struct {
 	float p_q, p_d;
 	// covariance of [theta (rad), w, i_l, delta]: 00 01 02 03 11 12 13 22 23 33
 	float P[10];
+	// rounding compensation of the P33 random walk (Kahan sum, _kf_predict)
+	float p33_c;
 	// position at the start of RUN
 	int32_t x0;
 	// mode and setpoints
@@ -294,7 +298,7 @@ static struct {
 	float iq_set;
 	float w_set;
 	int32_t xt;
-	// trajectory: reference position xr_i + xr_f (counts), speed v (counts per loop), acceleration of this loop
+	// trajectory: reference position xr_i + xr_f (counts), speed v (counts per loop), acceleration of this loop (counts per loop^2)
 	int32_t xr_i;
 	float xr_f;
 	float v;
@@ -371,7 +375,9 @@ static float __not_in_flash_func(_inl)(uint32_t raw14) {
 	float s1, c1, s2, c2;
 	_sincos(ph, &s1, &c1);
 	_sincos(2.0f * ph, &s2, &c2);
-	return _k.inl[0] * c1 + _k.inl[1] * s1 + _k.inl[2] * c2 + _k.inl[3] * s2;
+	// cos(4 phi), sin(4 phi) from the double-angle formulas: no third _sincos call
+	const float c4 = c2 * c2 - s2 * s2, s4 = 2.0f * s2 * c2;
+	return _k.inl[0] * c1 + _k.inl[1] * s1 + _k.inl[2] * c2 + _k.inl[3] * s2 + _k.inl[4] * c4 + _k.inl[5] * s4;
 }
 
 // raw reading: even parity (bit 15), no error flag (bit 14). An invalid reading keeps the last angle.
@@ -423,7 +429,7 @@ static float __not_in_flash_func(_el_phase)(float adv_s, float off_rev) {
 	return _wrap1(ph);
 }
 
-// Kalman start: angle from the encoder (INL removed), all other states and the last voltages zero, delta 0 (J of stage 2), the start covariance
+// Kalman start: angle from the encoder (INL removed), all other states and the last voltages zero, delta 0 (J = J_0), the start covariance
 static void __not_in_flash_func(_kf_init)(void) {
 	_s.est_i = _s.ang;
 	_s.est_f = 0.0f;
@@ -440,6 +446,7 @@ static void __not_in_flash_func(_kf_init)(void) {
 	_s.p_d = 0.0f;
 	for (int i = 0; i < 10; ++i)
 		_s.P[i] = _g.p0[i];
+	_s.p33_c = 0.0f;
 }
 
 /**
@@ -491,7 +498,8 @@ static void __not_in_flash_func(_kf_update)(float iq_m, float id_m) {
  * Kalman prediction to the next loop with the voltages of the last loop (they act in this loop) and the known load current. The voltage errors do not change, they add to the voltages.
  * Mechanics: alpha = (k_t / J^) (i_mean - i_known - i_l), J^ = J_0 (1 + delta^), i_mean = the mean of the current filter estimates at the start and the end of the loop.
  *   theta+ = theta + T w + T^2 / 2 alpha, w+ = w + T alpha, i_l and delta random walks. a_ref: the reference acceleration of this loop (rad/s^2).
- *   F: d(w+)/d(i_l) = -T k_t / J^, d(w+)/d(delta) = -T a_ref / (1 + delta^), theta row with T / 2 of these. P+ = F P F^T + Q.
+ *   F: d(w+)/d(i_l) = -T k_t / J^, d(w+)/d(delta) = -T a_ref / (1 + delta^), theta row with T / 2 times these. P+ = F P F^T + Q.
+ *   Q: the torque noise terms (theta, w) are designed at J_0 and multiplied by (J_0 / J^)^2. i_l and delta: random walks.
  */
 static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref) {
 	const float t = FOC_DT;
@@ -527,18 +535,27 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref) {
 	P[5] = v12;
 	P[6] = v13;
 	P[7] = p22 + _g.q_l;
-	P[9] = p33 + _g.q_r;
-	// no J information at a constant speed: P33 stays at the start value or less (D P D with D = diag(1, 1, 1, s) keeps P positive)
+	// P33 + q_r as a compensated (Kahan) sum: q_r (approx. 2e-8) is near the float step of P33 (1.5e-8 at 0.125..0.25, 6e-8 at 0.5..1).
+	// A plain sum rounds each addition by a large fraction of q_r (rate errors -25 %..+49 %, no growth at P33 >= 0.5).
+	{
+		const float y = _g.q_r - _s.p33_c;
+		const float s9 = p33 + y;
+		_s.p33_c = (s9 - p33) - y;
+		P[9] = s9;
+	}
+	// at a_ref = 0 the encoder gives no J information, and P33 increases with the random walk q_r. Limit: P33 <= p33_max (the start value j_sd^2).
+	// The scale D P D with D = diag(1, 1, 1, s) keeps P positive definite.
 	if (P[9] > _g.p33_max) {
 		const float sc = _sqrt(_g.p33_max / P[9]);
 		P[3] *= sc;
 		P[6] *= sc;
 		P[8] *= sc;
 		P[9] = _g.p33_max;
+		_s.p33_c = 0.0f;
 	}
 }
 
-// torque current feedforward (A) at the filtered angle, advanced by adv_s: detent and ripple per electrical period (step 2a)
+// torque current feedforward (A) at the estimated angle, advanced by adv_s: detent and ripple per electrical period (step 2a)
 static float __not_in_flash_func(_det_y)(float adv_s) {
 	if (!_k.det_on)
 		return 0.0f;
@@ -580,7 +597,8 @@ static void __not_in_flash_func(_fault)(foc_fault_t f, float v, smol_bridge_out_
 	smol_bridge_out_off(out);
 }
 
-// settle: zero duty until the rotor is still, then the current baseline. Returns true at the end.
+// settle: zero winding voltage (all terminals at 50 % duty) until the rotor is still, then the current baseline. Returns true at the end.
+// The baseline is the mean of the last FOC_BASE_LOOPS loops of a window of FOC_SETTLE_LOOPS in which the filtered angle stays within FOC_STILL_COUNTS.
 static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out) {
 	_out_uv(out, 0.0f, 0.0f);
 	if (_s.have_ref) {
@@ -614,7 +632,7 @@ static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_
 	return false;
 }
 
-// position hold at the current estimate (start, and the mode changes): the reference starts at the estimate with the measured speed
+// reference to the current estimate (start, and the mode changes): position = the estimated angle, speed = the estimated speed (limit v_max)
 static void __not_in_flash_func(_ref_to_est)(void) {
 	_s.xr_i = _s.est_i;
 	_s.xr_f = _s.est_f;
@@ -708,7 +726,7 @@ static void __not_in_flash_func(_win_add)(float ex, float wm, float iq_ref, floa
 	wa[13] += i2;
 	wa[14] += _s.kl;
 	wa[15] += _s.ve;
-	wa[16] += 1.0f + _s.dj;
+	wa[16] += _s.dj;
 	if ((uint32_t)wa[0] >= _win_loops) {
 		const uint32_t slot = _win_count % FOC_WIN_RING;
 		wa[9] = (float)(_s.est_i - _s.x0) + _s.est_f;
@@ -935,7 +953,7 @@ static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 	double t_enc = (double)m->t_adv - 1.5 * t;
 	if (t_enc < 0.0)
 		t_enc = 0.0;
-	// q axis and mechanics at J_0 (for the LQR): [i, theta, w, i_l], inputs [v, i_known]
+	// q axis and mechanics at J_0 (for the LQR, and the i row for the current filter): [i, theta, w, i_l], inputs [v, i_known]
 	const double ac[16] = {
 		-r / l, 0, 0, 0,
 		0, 0, 1, 0,
@@ -1068,7 +1086,7 @@ static int _prepare(void) {
 	_k.tc = (m.shared == 2u) ? 1u : 2u;
 	_k.np = m.np;
 	_k.theta0 = m.theta0;
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < SMOL_INL_N; ++i)
 		_k.inl[i] = m.inl[i];
 	_k.t_adv = m.t_adv;
 	_k.l = m.l;
@@ -1163,7 +1181,7 @@ static void _print_win(uint32_t idx) {
 	const uint32_t md = _win_mode[slot];
 	info_println("foc: %.2f s %s: x %.4f rev (target %.4f, v_ref %.3f rev/s), e_x mean %.2f rms %.2f max %.2f counts, w %.3f rev/s, i_q %.1f mA (ref %.1f), i_d %.1f mA, load %.1f mA, v_e %.3f V, |u| %.2f V, i1 %.1f i2 %.1f mA, sat %" PRIu32 ", enc bad %" PRIu32 ", J %.1f g cm^2",
 		t_s, (md < 3u) ? _mode_names[md] : "?", f[9] / (float)FOC_CPT, f[10] / (float)FOC_CPT, f[11], em, er, f[3], f[4] / n / FOC_TWO_PI, 1e3f * f[6] / n, 1e3f * f[5] / n, 1e3f * f[7] / n, 1e3f * f[14] / n, f[15] / n, f[8] / n, 1e3f * f[12] / n, 1e3f * f[13] / n,
-		_win_sat[slot], _win_bad[slot], 1e7f * _k.j0 * f[16] / n);
+		_win_sat[slot], _win_bad[slot], 1e7f * _k.j0 * (1.0f + f[16] / n));
 }
 
 void smol_foc_core0_run(void) {
@@ -1293,7 +1311,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 		_start();
 	}
 	else if (!strcmp(cmd, "foc_iq")) {
-		// foc_iq <mA>: torque mode (the detent feedforward is added)
+		// foc_iq <mA>: torque mode. The detent and ripple feedforward is added (det_ff, rip_ff), the friction feedforward is not.
 		double v[1] = {0};
 		if (_args_f(args, v, 1) != 1) {
 			warn_println("usage: foc_iq <mA>");

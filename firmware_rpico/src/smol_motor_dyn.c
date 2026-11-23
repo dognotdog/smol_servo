@@ -1,5 +1,6 @@
 #include "smol_motor_dyn.h"
 
+#include "smol_config.h"
 #include "smol_motor_id.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
@@ -44,11 +45,16 @@
 #define DYN_CC_FULL (1250.0f)
 #define DYN_CC_MIN (409.0f)
 #define DYN_CC_MAX (857.0f)
+// terminal current abort limit of the dyn tests, A: max(DYN_ABORT_A, DYN_ABORT_RATED sqrt(2) i_rated), not more than 0.9 SMOL_ISENSE_FAULT_A.
+// sqrt(2) i_rated is the largest current of the common terminal at the rated current amplitude. Without a rated current in the config, the limit is DYN_ABORT_A.
 #define DYN_ABORT_A (3.0f)
+#define DYN_ABORT_RATED (1.25f)
 #define DYN_SIN_N (1024u)
 // spin bins: the mechanical angle in steps of 8 counts
 #define DYN_BINS (2048u)
 #define DYN_BIN_SHIFT (3u)
+// limit of the commanded id_spin current when the config has no rated motor current, A
+#define DYN_SPIN_I_MAX_DEF (1.5f)
 #define DYN_SEG_MAX (48u)
 #define DYN_TAIL_LOOPS (200u)
 // heat: half period of the square wave, loops after each change without accumulation, loops per window (1 s)
@@ -82,8 +88,8 @@ typedef struct {
 	float psi;
 	// electrical offset of the encoder, revolutions
 	float theta0;
-	// encoder INL, counts: inl[0] cos(phi) + inl[1] sin(phi) + inl[2] cos(2 phi) + inl[3] sin(2 phi), phi = encoder angle
-	float inl[4];
+	// encoder INL, counts: inl[0] cos(phi) + inl[1] sin(phi) + inl[2] cos(2 phi) + inl[3] sin(2 phi) + inl[4] cos(4 phi) + inl[5] sin(4 phi), phi = 2 pi raw14 / 16384 (the raw encoder angle, without the INL correction)
+	float inl[SMOL_INL_N];
 	// angle advance for the frame: encoder delay plus output delay, s
 	float t_adv;
 	// friction from the encoder speed (coast-down, step 2c): the mechanical values
@@ -107,7 +113,7 @@ static dyn_param_t _p = {
 	.l = 2.7e-3f,
 	.psi = 3.5e-3f,
 	.theta0 = 0.0f,
-	.inl = {0.0f, 0.0f, 0.0f, 0.0f},
+	.inl = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
 	.t_adv = 75e-6f,
 	.tau_c = 2e-3f,
 	.tau_ci = 2e-3f,
@@ -124,6 +130,8 @@ static struct {
 	uint32_t ta, ts, tc;
 	float cc_per_v;
 	float ulim;
+	// terminal current abort limit, A (see DYN_ABORT_A)
+	float abort_a;
 	float kp_i, ki_i;
 	float kp_w, ki_w;
 	float kt;
@@ -312,7 +320,9 @@ static float __not_in_flash_func(_inl)(uint32_t raw14) {
 	float s1, c1, s2, c2;
 	_sincos(ph, &s1, &c1);
 	_sincos(2.0f * ph, &s2, &c2);
-	return _p.inl[0] * c1 + _p.inl[1] * s1 + _p.inl[2] * c2 + _p.inl[3] * s2;
+	// cos(4 phi), sin(4 phi) from the double-angle formulas: no third _sincos call
+	const float c4 = c2 * c2 - s2 * s2, s4 = 2.0f * s2 * c2;
+	return _p.inl[0] * c1 + _p.inl[1] * s1 + _p.inl[2] * c2 + _p.inl[3] * s2 + _p.inl[4] * c4 + _p.inl[5] * s4;
 }
 
 // raw reading: even parity (bit 15), no error flag (bit 14). An invalid reading keeps the last angle.
@@ -717,7 +727,7 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 		return SMOL_MOTOR_ID_RUN;
 	}
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-		if (!_d.coasting && (_absf(a[p]) > DYN_ABORT_A)) {
+		if (!_d.coasting && (_absf(a[p]) > _k.abort_a)) {
 			_d.aborted = true;
 			_d.abort_phase = p;
 			_d.abort_a = a[p];
@@ -854,6 +864,11 @@ static int _prepare_common(dyn_mode_t mode) {
 	_k.cc_per_v = DYN_CC_FULL / vb;
 	// all 3 terminals in cc 409..857: |u| <= sqrt(2) (625 - 409) / 1250 VBUS, with a margin
 	_k.ulim = 0.95f * 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
+	_k.abort_a = DYN_ABORT_RATED * 1.41421356f * smol_config_motor_i_rated(0.0f);
+	if (_k.abort_a < DYN_ABORT_A)
+		_k.abort_a = DYN_ABORT_A;
+	if (_k.abort_a > 0.9f * SMOL_ISENSE_FAULT_A)
+		_k.abort_a = 0.9f * SMOL_ISENSE_FAULT_A;
 	const float wc = DYN_TWO_PI * _p.f_i;
 	_k.kp_i = _p.l * wc;
 	_k.ki_i = _p.r * wc * DYN_DT;
@@ -885,8 +900,12 @@ static int _start(void) {
 }
 
 static int _prepare_spin(float i_amp, float w, uint32_t turns) {
-	if ((i_amp < 0.05f) || (i_amp > 1.5f) || (w < 0.02f) || (w > 1.0f) || (turns < 1u) || (turns > 10u)) {
-		err_println("motor dyn: spin %.3f A, %.3f rev/s, %" PRIu32 " turns not possible (0.05..1.5 A, 0.02..1 rev/s, 1..10 turns)", i_amp, w, turns);
+	// limit of the commanded current amplitude: the rated motor current (config motor_i_rated_ma), else DYN_SPIN_I_MAX_DEF.
+	// The drive is open loop (voltage i_amp R plus the L and EMF terms), thus the measured current can be larger (board: 2.29 A at 2 A commanded).
+	const float i_lim = smol_config_motor_i_rated(DYN_SPIN_I_MAX_DEF);
+	if ((i_amp < 0.05f) || (i_amp > i_lim) || (w < 0.02f) || (w > 1.0f) || (turns < 1u) || (turns > 10u)) {
+		err_println("motor dyn: spin %.3f A, %.3f rev/s, %" PRIu32 " turns not possible (0.05..%.2f A%s, 0.02..1 rev/s, 1..10 turns)", i_amp, w, turns,
+			i_lim, (smol_config()->motor_i_rated_ma > 0) ? " (rated motor current)" : " (cfg_set motor_i_rated_ma not set)");
 		return -1;
 	}
 	if (_prepare_common(DYN_SPIN) != 0)
@@ -1162,26 +1181,30 @@ static bool _eval_spin(void) {
 	const double c0 = cos(th0), s0 = sin(th0);
 	// pass 1, per bin: i_d, i_q in the rotor frame for each direction, the load angle. The low harmonics of the load angle (per turn) give the INL.
 	double iqm[2] = {0, 0};
-	double la[3] = {0}, lb[3] = {0};
+	// harmonics 1..4 per turn. The model has 1, 2 and 4. Harmonic 3 is only printed.
+	double la[5] = {0}, lb[5] = {0};
 	double nb = 0;
 	for (uint32_t k = 0; k < DYN_BINS; ++k) {
 		double y, dly;
 		if (!_spin_bin(k, c0, s0, iqm, &y, &dly))
 			continue;
 		const double phm = 2.0 * M_PI * ((double)k + 0.5) / (double)DYN_BINS;
-		for (int h = 1; h <= 2; ++h) {
+		for (int h = 1; h <= 4; ++h) {
 			la[h] += dly * cos(h * phm);
 			lb[h] += dly * sin(h * phm);
 		}
 		nb += 1.0;
 	}
-	// INL (counts): the reading is the true angle + INL, and the load angle error is -np INL (rad)
+	// INL (counts): the reading is the true angle + INL. An INL of e counts gives a load angle error of -np 2 pi e / 16384 rad el.
+	// Thus the INL is -16384 / (2 pi np) times the load angle harmonic. 2 / nb is the Fourier normalization.
 	const double k_inl = -(double)DYN_CPT / (2.0 * M_PI * np) * 2.0 / nb;
-	float inl[4];
+	float inl[SMOL_INL_N];
 	inl[0] = (float)(k_inl * la[1]);
 	inl[1] = (float)(k_inl * lb[1]);
 	inl[2] = (float)(k_inl * la[2]);
 	inl[3] = (float)(k_inl * lb[2]);
+	inl[4] = (float)(k_inl * la[4]);
+	inl[5] = (float)(k_inl * lb[4]);
 	// pass 2: harmonics of the mean torque current (detent) on the angle without the INL
 	static const int harm_e[4] = {1, 2, 4, 8};
 	double ha[4] = {0}, hb[4] = {0};
@@ -1196,7 +1219,7 @@ static bool _eval_spin(void) {
 		if (!_spin_bin(k, c0, s0, NULL, &y, &dly))
 			continue;
 		double phm = 2.0 * M_PI * ((double)k + 0.5) / (double)DYN_BINS;
-		phm -= 2.0 * M_PI / (double)DYN_CPT * (inl[0] * cos(phm) + inl[1] * sin(phm) + inl[2] * cos(2.0 * phm) + inl[3] * sin(2.0 * phm));
+		phm -= 2.0 * M_PI / (double)DYN_CPT * (inl[0] * cos(phm) + inl[1] * sin(phm) + inl[2] * cos(2.0 * phm) + inl[3] * sin(2.0 * phm) + inl[4] * cos(4.0 * phm) + inl[5] * sin(4.0 * phm));
 		const double the = np * phm - th0;
 		for (int h = 0; h < 4; ++h) {
 			ha[h] += y * sin(harm_e[h] * the);
@@ -1243,13 +1266,14 @@ static bool _eval_spin(void) {
 		info_println("motor dyn: spin: detent (4 per el. period) in %" PRIu32 " electrical periods: mean %.2f mA, sd %.2f mA, min %.2f, max %.2f mA", np_used, 1e3 * mean,
 			1e3 * sqrt(fmax(asq / np_used - mean * mean, 0.0)), 1e3 * amin, 1e3 * amax);
 	}
-	info_println("motor dyn: spin: encoder INL 1/turn %.2f counts at %.1f deg, 2/turn %.2f counts at %.1f deg (a sin(h phi + phase))",
-		hypot(inl[0], inl[1]), atan2(inl[0], inl[1]) * 180.0 / M_PI, hypot(inl[2], inl[3]), atan2(inl[2], inl[3]) * 180.0 / M_PI);
+	info_println("motor dyn: spin: encoder INL 1/turn %.2f counts at %.1f deg, 2/turn %.2f counts at %.1f deg, 4/turn %.2f counts at %.1f deg (a sin(h phi + phase)), 3/turn (not used) %.2f counts",
+		hypot(inl[0], inl[1]), atan2(inl[0], inl[1]) * 180.0 / M_PI, hypot(inl[2], inl[3]), atan2(inl[2], inl[3]) * 180.0 / M_PI,
+		hypot(inl[4], inl[5]), atan2(inl[4], inl[5]) * 180.0 / M_PI, fabs(k_inl) * hypot(la[3], lb[3]));
 	double th0_rev = th0 / (2.0 * M_PI);
 	if (th0_rev < 0.0)
 		th0_rev += 1.0;
 	_p.theta0 = (float)th0_rev;
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < SMOL_INL_N; ++i)
 		_p.inl[i] = inl[i];
 	for (int h = 0; h < 2; ++h) {
 		_res.det_a[h] = (float)(2.0 * ha[h + 2] / nb);
@@ -1403,7 +1427,7 @@ static bool _eval_speed(void) {
 // INL (counts) at a raw reading, core 0
 static double _inl_d(uint32_t raw14) {
 	const double ph = 2.0 * M_PI * (double)raw14 / (double)DYN_CPT;
-	return _p.inl[0] * cos(ph) + _p.inl[1] * sin(ph) + _p.inl[2] * cos(2.0 * ph) + _p.inl[3] * sin(2.0 * ph);
+	return _p.inl[0] * cos(ph) + _p.inl[1] * sin(ph) + _p.inl[2] * cos(2.0 * ph) + _p.inl[3] * sin(2.0 * ph) + _p.inl[4] * cos(4.0 * ph) + _p.inl[5] * sin(4.0 * ph);
 }
 
 // mean speed (rad/s) of the tail of a segment from the encoder readings
@@ -1823,7 +1847,7 @@ void smol_motor_dyn_evaluate(void) {
 	if (_d.settle_timeout) {
 	}
 	else if (_d.aborted) {
-		err_println("motor dyn: abort in loop %" PRIu32 ": terminal %c %.3f A (limit %.1f A)", _d.n, _tn[_d.abort_phase], _d.abort_a, DYN_ABORT_A);
+		err_println("motor dyn: abort in loop %" PRIu32 ": terminal %c %.3f A (limit %.2f A)", _d.n, _tn[_d.abort_phase], _d.abort_a, _k.abort_a);
 	}
 	else if (_c.mode == DYN_SPIN)
 		ok = _eval_spin();
@@ -1931,7 +1955,7 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 	m->l = _p.l;
 	m->psi = _p.psi;
 	m->theta0 = _p.theta0;
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < SMOL_INL_N; ++i)
 		m->inl[i] = _p.inl[i];
 	m->t_adv = _p.t_adv;
 	m->tau_ci = _p.tau_ci;
@@ -1952,8 +1976,8 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 static void _print_param(void) {
 	info_println("motor dyn: parameters: shared %c, np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb, theta0 %.2f deg el., t_adv %.1f us",
 		_tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, 360.0f * _p.theta0, 1e6f * _p.t_adv);
-	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz",
-		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w);
+	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz",
+		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w);
 }
 
 // up to n numbers into v (the missing ones keep their value). Returns -1 on a syntax error.
@@ -2007,7 +2031,7 @@ static int _set_param(const char* args) {
 	else if (!strcmp(name, "f_i")) _p.f_i = (float)v;
 	else if (!strcmp(name, "f_w")) _p.f_w = (float)v;
 	else if (!strcmp(name, "inl")) {
-		for (int i = 0; i < 4; ++i)
+		for (int i = 0; i < SMOL_INL_N; ++i)
 			_p.inl[i] = 0.0f;
 		(void)v;
 	}
@@ -2018,7 +2042,7 @@ static int _set_param(const char* args) {
 
 bool smol_motor_dyn_command(const char* cmd, const char* args) {
 	if (!strcmp(cmd, "id_spin")) {
-		// id_spin [current mA] [speed mrev/s] [turns], default 500 200 1: step 2a
+		// id_spin [current mA] [speed mrev/s] [turns], default 500 200 1: step 2a. Limit of the commanded current: config motor_i_rated_ma, else DYN_SPIN_I_MAX_DEF
 		double v[3] = {1e3 * _seq.spin_i, 1e3 * _seq.spin_w, (double)_seq.spin_turns};
 		if (_args_f(args, v, 3) < 0) {
 			warn_println("usage: id_spin [current mA] [speed mrev/s] [turns]");
@@ -2085,6 +2109,17 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		info_println("motor dyn: coast dump: %" PRIu32 " samples, raw0 %" PRIu32 ", INL0 %.2f counts", _d.coast_n, _d.coast_raw0, _d.coast_inl0);
 		for (uint32_t i = 0; i < _d.coast_n; i += st)
 			info_println("motor dyn: coast %4" PRIu32 " %.2f", i, _coast[i]);
+	}
+	else if (!strcmp(cmd, "dyn_spin_dump")) {
+		// dyn_spin_dump: the bins of the last spin (step 2a), at constant speed only. Per bin: the bin number, then for forward and back: samples, mean q1, mean q2 (A).
+		// q1 (q part) and q2 (d part) are in the frame of the raw electrical angle np raw14: no theta0, no INL correction.
+		info_println("motor dyn: spin dump: %u bins of %u counts, np %u", DYN_BINS, 1u << DYN_BIN_SHIFT, (unsigned)_p.np);
+		for (uint32_t k = 0; k < DYN_BINS; ++k) {
+			const float n0 = (float)_bin_n[0][k], n1 = (float)_bin_n[1][k];
+			info_println("motor dyn: sbin %4" PRIu32 " %u %.5f %.5f %u %.5f %.5f", k,
+				(unsigned)_bin_n[0][k], (n0 > 0.0f) ? _bin_q1[0][k] / n0 : 0.0f, (n0 > 0.0f) ? _bin_q2[0][k] / n0 : 0.0f,
+				(unsigned)_bin_n[1][k], (n1 > 0.0f) ? _bin_q1[1][k] / n1 : 0.0f, (n1 > 0.0f) ? _bin_q2[1][k] / n1 : 0.0f);
+		}
 	}
 	else if (!strcmp(cmd, "dyn_param")) {
 		_print_param();
