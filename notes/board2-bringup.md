@@ -106,7 +106,26 @@ Hub power: the hub shares its power between the two ports. With board 2 at 20 V 
 - The 1.9 A is the DC supply current at rated load with 6-step drive. The firmware uses `motor_i_rated_ma` as the amplitude of the current vector (the peak of each phase). A sine peak of 1.9 A has approx. 75 % of the copper loss of 6-step at 1.9 A. The same copper loss is at approx. 2.19 A peak (1.9 * sqrt(2/3) * sqrt(2)).
 - Set on board 2: `cfg_set motor_i_rated_ma 1900`, `cfg_save`. `cfg_load`: /config.json read, 104 bytes, 0 key errors.
 
+## id_cal at 20 V (2026-11-24)
+
+Sequence: `drv_en`, `id_cal` (defaults), `drv_dis`, `cal_show`. Contract 20 V (PDO 4), VBUS 19.95 V. The new `/isense_cal.bin` replaced the 15 V table. Console output: `board2-id-cal-20v-2026-11-24.log`.
+
+- Baseline at cc 625, start and end (A0 A1 B0 B1 C0 C1): 166 169 101 90 90 87 mA, then 220 222 138 137 125 125 mA.
+- No faults: GSTAT 0x00 after `drv_dis`.
+
+| Channel | A0 | A1 | B0 | B1 | C0 | C1 |
+|---|---|---|---|---|---|---|
+| sd median, 15 V (mA) | 99 | 79 | 31 | 29 | 28 | 29 |
+| sd median, 20 V (mA) | 110 | 114 | 31 | 30 | 29 | 30 |
+| down - up, 15 V (mA) | 13 | 14 | 9 | 7 | 23 | 22 |
+| down - up, 20 V (mA) | 4 | 5 | 17 | 17 | 20 | 19 |
+| mean abs(20 V - 15 V), up (mA) | 85 | 73 | 106 | 51 | 157 | 97 |
+| max abs(20 V - 15 V), up (mA) | 587 | 301 | 489 | 256 | 517 | 247 |
+
+- The offsets change by up to approx. 0.6 A between 15 V and 20 V. Thus a table is valid near its VBUS only. This agrees with board 1.
+- The A noise increases with VBUS: A1 has an sd of up to 171 to 182 mA at cc 640..720 and 1110..1200 at 20 V (90 to 104 mA at 15 V). B and C do not change. This agrees with a source on the 20 V side, for example the LT3990 buck. This is not verified.
+- Fit error: the median of the knot maximum is 24 mA (15 V: 23 mA). The recovery regions have larger errors at 20 V: cc 297..329 up to 379 mA (15 V: 250 mA), cc 889..937 up to 273 mA (15 V: 175 mA).
+
 ## Not done
 
-- The current sense table is from 15.08 V. Board 2 now has 20 V. Do id_cal again at 20 V.
 - No encoder (AS5047D) read: the console has no command for it.
