@@ -141,6 +141,8 @@
 // #define DEBUG_PWM_ADC_GPIO 13
 // DEBUG_BUS_PROBE: core 1 times single bus reads in its idle loop (smol_bus_probe.c), and the flash code marks its steps (smol_fs.c). Console: bus_probe.
 // #define DEBUG_BUS_PROBE
+// DEBUG_USB_TIME_TEST: core 1 (idle loop, loop ISR) and a core 0 timer ISR call smol_usb_time_bus_ns32_safe() during a test (smol_usb_time.c). Console: usb_time_test.
+// #define DEBUG_USB_TIME_TEST
 #ifndef DEBUG_PWMA_COPY_GPIO
 #define DEBUG_LOOP_IRQ_WITH_GPIO 8
 #define DEBUG_ADC_TIMING_WITH_GPIO 9

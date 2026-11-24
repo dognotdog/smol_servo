@@ -114,6 +114,9 @@ static void __not_in_flash_func(_core1_init)(void) {
 
 	while (1) {
 		smol_servo_loop_idle_core1();
+#ifdef DEBUG_USB_TIME_TEST
+		smol_usb_time_test_probe(SMOL_USB_TIME_TEST_CORE1_IDLE);
+#endif
 #ifdef DEBUG_BUS_PROBE
 		smol_bus_probe_core1();
 #endif

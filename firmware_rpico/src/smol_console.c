@@ -69,6 +69,26 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		}
 		smol_usb_time_print();
 	}
+	else if (0 == strcmp("usb_sync", cmd)) {
+		// usb_sync: print the SOF filter (smol_usb_time.c), usb_sync <host frame>: set the bus frame offset, then print
+		if (args[0] != 0) {
+			char* end = NULL;
+			long long v = strtoll(args, &end, 10);
+			if ((end == args) || !smol_usb_time_sync((int64_t)v)) {
+				warn_println("usage: usb_sync [host frame number], after the first SOF");
+				return;
+			}
+		}
+		smol_usb_time_print_sync();
+	}
+#ifdef DEBUG_USB_TIME_TEST
+	else if (0 == strcmp("usb_time_test", cmd)) {
+		// usb_time_test <s>: call smol_usb_time_bus_ns32_safe() from core 1 and from ISRs for s seconds, then print
+		unsigned long v = strtoul(args, NULL, 10);
+		if (!smol_usb_time_test_start((uint32_t)v))
+			warn_println("usage: usb_time_test <seconds 1..3600>, after the first SOF, one test at a time");
+	}
+#endif
 	else if (0 == strcmp("loop_end_delay", cmd)) {
 		// loop_end_delay: print, loop_end_delay <clocks>: set the test delay at the loop end
 		if (args[0] != 0) {

@@ -24,7 +24,40 @@ bool smol_usb_time_calibrate(uint32_t n);
 bool smol_usb_time_is_valid(void);
 // TIMER1 time x8 of a USB counter value (21 bits). t_hint: a TIMER1 time within approx. +-20 ms of the counter value, to resolve the counter wrap.
 int64_t smol_usb_time_from_counter8(uint32_t usb_count, uint64_t t_hint);
-// core 0 main loop: prints the result of a calibration from the mount callback
+// core 0 main loop: prints the result of a calibration from the mount callback, processes each new SOF in the Kalman filter
 void smol_usb_time_run(void);
+// bus frame number of the last processed SOF from the host (64 bits, low 11 bits = SOF frame number). The device then knows the multiple of 2048. Returns false before the first SOF.
+bool smol_usb_time_sync(int64_t host_frame);
+// return value of smol_usb_time_bus_ns64() before the first SOF
+#define SMOL_USB_TIME_NO_SOF (INT64_MIN)
+// true after the first SOF in the filter
+bool smol_usb_time_has_sof(void);
+// true after smol_usb_time_sync(), until the next mount or resume
+bool smol_usb_time_is_synced(void);
+// Bus time in ns (bus frame number * 1e6 + fraction, 1 ns resolution) of a TIMER1 time. Before the sync, it uses the device frame number.
+// Not safe against a concurrent filter update: call these from the core 0 main loop.
+// 64 bits: returns SMOL_USB_TIME_NO_SOF before the first SOF.
+int64_t smol_usb_time_bus_ns64(uint64_t t_timer1);
+// 32 bits: the low 32 bits of smol_usb_time_bus_ns64() (wraps every 4.29 s, use it for differences), from the low 32 bits of TIMER1.
+// 32-bit math only. Valid if t_timer1 is less than 2^31 ticks (14.3 s) from the last SOF. Returns 0 before the first SOF.
+uint32_t smol_usb_time_bus_ns32(uint32_t t_timer1);
+// The same as smol_usb_time_bus_ns32(), but in RAM, and safe to call from core 1 and from ISRs (lock-free snapshot of the filter state).
+// The snapshot is from the last SOF that the core 0 main loop processed.
+uint32_t smol_usb_time_bus_ns32_safe(uint32_t t_timer1);
+// console: print the SOF filter state and the statistics since the last print, then clear the statistics
+void smol_usb_time_print_sync(void);
 // console: print the calibration statistics and the time of the last SOF
 void smol_usb_time_print(void);
+
+// DEBUG_USB_TIME_TEST (smol_servo_parameters.h)
+// test of smol_usb_time_bus_ns32_safe() from core 1 and from ISRs: the contexts of smol_usb_time_test_probe()
+#define SMOL_USB_TIME_TEST_CORE1_IDLE (0u)
+#define SMOL_USB_TIME_TEST_CORE0_ISR (1u)
+#define SMOL_USB_TIME_TEST_CORE1_ISR (2u)
+#define SMOL_USB_TIME_TEST_CONTEXTS (3u)
+// period of the core 0 timer ISR of the test
+#define SMOL_USB_TIME_TEST_ISR_US (50)
+// start the test for this number of seconds. The core 0 main loop prints the result at the end. Returns false before the first SOF, or if a test runs.
+bool smol_usb_time_test_start(uint32_t seconds);
+// RAM. One test call from a context (SMOL_USB_TIME_TEST_*). Returns immediately if no test runs.
+void smol_usb_time_test_probe(uint32_t ctx);

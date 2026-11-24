@@ -7,6 +7,7 @@
 #include "smol_motor_id.h"
 #include "smol_isense_cal.h"
 #include "smol_foc.h"
+#include "smol_usb_time.h"
 
 #include "hardware/dma.h"
 #include "hardware/irq.h"
@@ -198,6 +199,9 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 #endif
 	// only execute on core 1
 	assert_fast(get_core_num() == 1);
+#ifdef DEBUG_USB_TIME_TEST
+	smol_usb_time_test_probe(SMOL_USB_TIME_TEST_CORE1_ISR);
+#endif
 	irq_clear(_loop_irq_number);
 
 	/**
