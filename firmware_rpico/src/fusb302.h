@@ -93,6 +93,8 @@ int fusb302_tx(const void* tx_data, size_t tx_len);
 int fusb302_set_pd_cc(size_t cc_index);
 int fusb302_software_reset(void);
 int fusb302_hard_reset(void);
+// Rd pull-downs on both CC pins on (default after a chip reset) or off. Off: the Source sees no sink (Type-C detach).
+int fusb302_set_rd(bool on);
 int fusb302_send_hard_reset(void);
 
 

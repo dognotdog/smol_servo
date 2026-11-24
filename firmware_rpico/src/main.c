@@ -140,6 +140,9 @@ int main(int argc, char const *argv[])
 	smol_drv_init();
 
 	// USB PD before all log output and slow init: VBUS is the only power supply. If the sink does not reply to Source_Capabilities in time, the Source sends Hard Reset and removes VBUS, and the board starts again.
+#ifdef DEBUG_PD_BOOT_SILENT_MS
+	busy_wait_ms(DEBUG_PD_BOOT_SILENT_MS);
+#endif
 	i2c_fusb_init();
 	fusb302_init(FUSB_I2C, FUSB_INT_PIN);
 	smol_usb_pd_init();

@@ -3,6 +3,7 @@
 #include "smol_fast.h"
 
 #include "fusb302.h"
+#include "hardware/structs/watchdog.h"
 #include "pico_debug.h"
 
 #include <stdarg.h>
@@ -32,6 +33,12 @@
  * For both cases, smol_usb_pd_init() sends Soft_Reset just after attach. The Source accepts and sends Source_Capabilities. VBUS stays on.
  * If there is no Accept, the sink waits for Source_Capabilities. At the SinkWaitCapTimer timeout, the sink sends Hard Reset.
  * main() starts the PD sink before all other init and log output, and smol_usb_pd_run_startup() runs only the PD sink until the contract is complete.
+ *
+ * Source that stopped sending Source_Capabilities: after nCapsCount Source_Capabilities without GoodCRC, a Source stops PD until a detach (for example while the RP2350 is in BOOTSEL, or after a long reset). Bench 2026-11-24 (Acroname USBHub3c): this Source also ignores Hard Reset, thus VBUS stays at 5 V.
+ * Recovery: after nHardResetCount Hard Resets without Source_Capabilities, the sink removes Rd from the CC pins (Type-C detach). The Source then removes VBUS, and the board starts again with a power-on and a new attach.
+ * The sink does this only after a warm boot (watchdog reboot, bootrom, SWD reset): after a power-on, the Source has just attached, and a Source without PD (for example a 5 V port) would otherwise cause a reboot loop.
+ * A warm boot: WATCHDOG REASON is not 0, or WATCHDOG SCRATCH0 has PD_WARM_BOOT_MAGIC from the previous boot (a power-on clears both).
+ * If VBUS does not go off (the board has an other supply), the sink sets Rd again after PD_SELF_DETACH_US, and waits for the attach. The sink does the detach only once.
  */
 
 /**
@@ -137,6 +144,10 @@ static void _pd_log_print_one(void) {
 #define PD_HARD_RESET_WAIT_CAP_US (2600000)
 // nHardResetCount
 #define PD_HARD_RESET_COUNT (2)
+// Type-C detach by the sink: Rd off for this time. The Source removes VBUS after tPDDebounce + tVBUSOFF (max 20 + 650 ms).
+#define PD_SELF_DETACH_US (1000000)
+// WATCHDOG SCRATCH0 value of a running firmware (warm boot detection)
+#define PD_WARM_BOOT_MAGIC (0x50445742u)
 // tHardReset (max) is 5ms
 #define PD_HARD_RESET_SEND_US (10000)
 // tPSTransition (max), SPR and EPR
@@ -204,6 +215,8 @@ typedef enum {
 	SMOL_USB_PD_EPR_ENTER_WAIT,
 	// EPR_KeepAlive sent, waiting for EPR_KeepAlive_Ack
 	SMOL_USB_PD_EPR_KEEPALIVE_SENT,
+	// Rd removed from the CC pins (Type-C detach), waiting for the loss of VBUS
+	SMOL_USB_PD_SELF_DETACH,
 } smol_usb_pd_state_t;
 
 typedef enum {
@@ -339,6 +352,10 @@ static uint32_t _wait_caps_timeout_us = 0;
 static uint32_t _hard_reset_counter = 0;
 // the Soft_Reset in SMOL_USB_PD_SOFT_RESET_SENT is the startup Soft_Reset of smol_usb_pd_init()
 static bool _startup_soft_reset = false;
+// this boot is not a power-on (see the recovery above)
+static bool _warm_boot = false;
+// the sink did its Type-C detach in this boot
+static bool _self_detach_done = false;
 // response timeout of the Soft_Reset in SMOL_USB_PD_SOFT_RESET_SENT
 static uint32_t _soft_reset_timeout_us = 0;
 
@@ -446,6 +463,9 @@ static void _pd_attach(uint32_t wait_caps_timeout_us) {
 
 // Attach before the log output: the Source can send Source_Capabilities at any time after VBUS is on.
 void smol_usb_pd_init(void) {
+	_warm_boot = (watchdog_hw->reason != 0) || (watchdog_hw->scratch[0] == PD_WARM_BOOT_MAGIC);
+	watchdog_hw->scratch[0] = PD_WARM_BOOT_MAGIC;
+
 	uint8_t bc_lvl1 = 0;
 	fusb302_check_cc1(&bc_lvl1);
 
@@ -774,10 +794,14 @@ static void _pd_respond_to_src_caps(void) {
 			warn_println("PD no (A)PDO for the target %u mV, request the default", _target_mv);
 	}
 
-	int best_current_cap = 0;
-	int best_voltage_cap = 0;
-	int best_power_cap = 0;
-	uint32_t best_voltage = 5000;
+	// candidates: 9 V or more only. -1: no candidate, then PDO 1 (5 V). A tie of current or power goes to the higher voltage.
+	// (Bench 2026-11-24: 5 V 3 A, 9 V 1.66 A, 15 V 1 A and 20 V 0.75 A are all 15 W. With PDO 1 as the start value, the sink requested 5 V.)
+	int best_current_cap = -1;
+	int best_voltage_cap = -1;
+	int best_power_cap = -1;
+	uint32_t best_voltage = 0;
+	uint32_t best_current_voltage = 0;
+	uint32_t best_power_voltage = 0;
 	for (size_t i = 1; i < MAX_NUM_SRC_CAPS; ++i) {
 		const src_cap_t* c = &_src_capabilities[i];
 		if (c->max_voltage == 0)
@@ -801,14 +825,20 @@ static void _pd_respond_to_src_caps(void) {
 		if (voltage < 9000)
 			continue;
 
-		if (voltage > best_voltage) {
+		if ((best_voltage_cap < 0) || (voltage > best_voltage)) {
 			best_voltage_cap = i;
 			best_voltage = voltage;
 		}
-		if (_src_capabilities[i].max_current > _src_capabilities[best_current_cap].max_current)
+		if ((best_current_cap < 0) || (c->max_current > _src_capabilities[best_current_cap].max_current)
+			|| ((c->max_current == _src_capabilities[best_current_cap].max_current) && (voltage > best_current_voltage))) {
 			best_current_cap = i;
-		if (_src_capabilities[i].max_power > _src_capabilities[best_power_cap].max_power)
+			best_current_voltage = voltage;
+		}
+		if ((best_power_cap < 0) || (c->max_power > _src_capabilities[best_power_cap].max_power)
+			|| ((c->max_power == _src_capabilities[best_power_cap].max_power) && (voltage > best_power_voltage))) {
 			best_power_cap = i;
+			best_power_voltage = voltage;
+		}
 	}
 
 	int pdo_index = 0;
@@ -823,6 +853,8 @@ static void _pd_respond_to_src_caps(void) {
 			pdo_index = best_voltage_cap;
 			break;
 	}
+	if (pdo_index < 0)
+		pdo_index = 0;
 	if (target_index >= 0)
 		pdo_index = target_index;
 	if (already_have_vbus)
@@ -1389,6 +1421,9 @@ static bool _pd_epr_entry_interrupted(bool is_extended, size_t num_data_objects,
  * This is only relevant when the board has a supply other than USB. Without one, a detach removes power.
  */
 static void _pd_check_attach_detach(uint64_t now_us) {
+	// Rd is off: the CC pins show no valid state
+	if (m_usb_pd_state == SMOL_USB_PD_SELF_DETACH)
+		return;
 	if (m_usb_pd_state != SMOL_USB_PD_IDLE) {
 		if (now_us < _cc_poll_us + PD_DETACH_POLL_US)
 			return;
@@ -1462,6 +1497,12 @@ static void _pd_run_timers(uint64_t now_us) {
 				if (_hard_reset_counter < PD_HARD_RESET_COUNT) {
 					_pd_send_hard_reset("no Source_Capabilities");
 				}
+				else if (_warm_boot && !_self_detach_done) {
+					warn_println("PD no Source_Capabilities after %u Hard Resets, warm boot: Type-C detach (Rd off), the Source then removes VBUS", PD_HARD_RESET_COUNT);
+					_self_detach_done = true;
+					fusb302_set_rd(false);
+					_pd_set_state(SMOL_USB_PD_SELF_DETACH);
+				}
 				else {
 					warn_println("PD no Source_Capabilities, stay at USB Type-C current");
 					_wait_caps_timeout_us = 0;
@@ -1508,6 +1549,18 @@ static void _pd_run_timers(uint64_t now_us) {
 				else {
 					_pd_send_hard_reset("no response to Soft_Reset");
 				}
+			}
+			break;
+		case SMOL_USB_PD_SELF_DETACH:
+			// still powered: the board has an other supply. Rd on again (chip re-init), then attach as after a detach.
+			if (in_state_us > PD_SELF_DETACH_US) {
+				warn_println("PD VBUS stayed on after the Type-C detach: attach again");
+				fusb302_hard_reset();
+				_pd_reset_contract();
+				_cc_index = 0;
+				_attach_candidate = 0;
+				_hard_reset_counter = 0;
+				m_usb_pd_state = SMOL_USB_PD_IDLE;
 			}
 			break;
 		case SMOL_USB_PD_EPR_ENTER_SENT:
@@ -1781,6 +1834,7 @@ void smol_usb_pd_print_status(void) {
 	info_println("PD state %u, %s Mode, contract %s%s PDO %u, %u mV, target %u mV%s", m_usb_pd_state, _epr_mode ? "EPR" : "SPR",
 		_have_contract ? (_contract_is_epr ? "EPR" : "SPR") : "none", _contract_is_pps ? " PPS" : "", _have_contract ? _requested_pos : 0,
 		_contract_mv, _target_mv, _target_mv == 0 ? " (boot default)" : "");
+	info_println("PD boot: %s, Hard Resets %u, Type-C detach %s", _warm_boot ? "warm" : "power-on", _hard_reset_counter, _self_detach_done ? "done" : "not done");
 	for (size_t i = 0; i < MAX_NUM_SRC_CAPS; ++i) {
 		const src_cap_t* c = &_src_capabilities[i];
 		if (c->max_voltage == 0)

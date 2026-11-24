@@ -353,6 +353,19 @@ int fusb302_send_hard_reset(void) {
     return fusb302_write_reg(FUSB_REG_CONTROL3, control3 | FUSB_CONTROL3_SEND_HARD_RESET_MASK);
 }
 
+int fusb302_set_rd(bool on) {
+    // SWITCHES0 bit 0 PDWN1, bit 1 PDWN2
+    uint8_t switches0 = 0;
+    int result = fusb302_read_reg(FUSB_REG_SWITCHES0, &switches0);
+    if (result != 0)
+        return result;
+    if (on)
+        switches0 |= 0x03;
+    else
+        switches0 &= (uint8_t)~0x03;
+    return fusb302_write_reg(FUSB_REG_SWITCHES0, switches0);
+}
+
 int fusb302_hard_reset(void) {
     int result = fusb302_software_reset();
     result = fusb302_chip_init();

@@ -73,7 +73,40 @@ Sequence: `drv_en`, `id_cal` (defaults: cc 25..1225, 100 loops per cc, warm-up 1
 - At cc 889..937, the fit error and the sd increase on the sample 1 channels (A1 B1 C1, sd up to 227 to 266 mA). Board 1 was not compared at these cc values.
 - drv_io after `drv_dis`: DRV_EN 0, GSTAT 0x00. No faults.
 
+## PD recovery fix (2026-11-24)
+
+Reproduction on board 1 (UART), with `DEBUG_PD_BOOT_SILENT_MS` 15000 (`smol_servo_parameters.h`: the FUSB302 stays silent at boot, as with the bootrom in BOOTSEL) and a VBUS off/on of port 1:
+
+- The startup Soft_Reset got no GoodCRC (I_RETRYFAIL). The sink sent 2 Hard Resets, 2.6 s apart. VBUS stayed at 5.10 V: the hub ignores Hard Reset when it has stopped sending Source_Capabilities. The sink then stayed at Type-C current, in WAIT_CAPS (state 1). This is the board 2 state after the first flash.
+
+Fix 1, `smol_servo_usb_pd.c`: after the Hard Resets, on a warm boot only, the sink removes Rd from the CC pins (`fusb302_set_rd()`, Type-C detach). The source then removes VBUS, and the board starts again with a power-on.
+
+- Warm boot: WATCHDOG REASON is not 0 (bootrom, picotool, watchdog), or WATCHDOG SCRATCH0 has a marker from the previous boot (SWD reset). A power-on clears both.
+- After a power-on, the sink does not detach. Thus a 5 V port without PD cannot cause a reboot loop.
+- If VBUS stays on (an other supply), the sink sets Rd again after 1 s and waits for the attach.
+- `pd_req` also prints the boot type, the Hard Reset count and if the detach was done.
+
+Fix 2, PDO selection: the search for the highest power started at PDO 1 (5 V), and a tie kept it. With the hub offers 5 V 3 A, 9 V 1.66 A, 15 V 1 A and 20 V 0.75 A (all 15 W), the sink requested 5 V. Now only PDOs of 9 V or more are candidates, and a tie goes to the higher voltage.
+
+Tests on board 1:
+
+| Test | Result |
+|---|---|
+| Warm SWD reset, the hub in the failed state | detach at 5.88 s, VBUS off for approx. 0.4 s, power-on, contract after 917 ms |
+| PDO selection with the 15 W offers | PDO 4, 20 V 750 mA (before: PDO 1, 5 V) |
+| Silent build, port power cycle (power-on boot) | 2 Hard Resets, then "stay at USB Type-C current", no detach |
+
+Board 2: `picotool load -x smol_servo_rpico.uf2 --ser 33FCAA4CC6FFFAB1 -f` (from the application, no BOOTSEL button). Warm boot, the hub kept the contract (20 V, 3.75 A). Not tested on board 2: the detach path, because board 2 cannot enter BOOTSEL from a power-on without the button.
+
+Hub power: the hub shares its power between the two ports. With board 2 at 20 V 3.75 A, board 1 gets 15 W only (20 V 0.75 A).
+
+## Rated motor current
+
+- 42BLF01: rated 24 V, 1.9 A, 4000 rpm, 0.063 N m, 26 W, 8 poles (42BLF datasheet table in the search result, and the Mikroe listing). The full datasheet could not be read (timeout).
+- The 1.9 A is the DC supply current at rated load with 6-step drive. The firmware uses `motor_i_rated_ma` as the amplitude of the current vector (the peak of each phase). A sine peak of 1.9 A has approx. 75 % of the copper loss of 6-step at 1.9 A. The same copper loss is at approx. 2.19 A peak (1.9 * sqrt(2/3) * sqrt(2)).
+- Set on board 2: `cfg_set motor_i_rated_ma 1900`, `cfg_save`. `cfg_load`: /config.json read, 104 bytes, 0 key errors.
+
 ## Not done
 
-- Board 2 has no rated motor current (`motor_i_rated_ma` 0).
+- The current sense table is from 15.08 V. Board 2 now has 20 V. Do id_cal again at 20 V.
 - No encoder (AS5047D) read: the console has no command for it.
