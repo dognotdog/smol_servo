@@ -1,0 +1,39 @@
+INF 143.338893 TMC6200 enabled, VS 20000 mV
+INF 144.622112 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0479 mWb (k_t 0.0423 N m/A), theta0 207.37 deg el., t_adv 262.4 us, det_h 6
+INF 144.641910 motor dyn: parameters: INL 1.80 -4.25 -8.15 9.98 0.00 0.00 counts, tau_c 3.866 mN m, B 0.0187 mN m s (coast), tau_ci 3.706 mN m, B_i 0.0171 mN m s (current), J 4.244e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 145.914441 motor dyn: speed levels, 17 segments, approx. 43.2 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.03 V, |u| limit 3.94 V
+INF 189.213424 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 189.238056 motor dyn: speed:  0  +0.500 +0.0014 +0.1597    +0.00   +53.13    0  friction current   +97.34 mA
+INF 189.248113 motor dyn: speed:  1  +1.000 +0.0008 +0.2884    -0.00   +83.54    0  friction current   +94.07 mA
+INF 189.258139 motor dyn: speed:  2  +1.500 +0.0000 +0.3939    +0.00   +96.29    0  friction current   +91.33 mA
+INF 189.268162 motor dyn: speed:  3  +2.500 -0.0034 +0.5765    +0.00  +101.84    0  friction current   +91.53 mA
+INF 189.278187 motor dyn: speed:  4  +6.668 -0.0128 +1.3138    -0.01  +110.87    0  friction current  +109.02 mA
+INF 189.288210 motor dyn: speed:  5 +10.001 -0.0220 +1.9095    -0.00  +121.26    0  friction current  +120.38 mA
+INF 189.298231 motor dyn: speed:  6 +13.334 -0.0315 +2.5053    -0.00  +125.19    0  friction current  +124.75 mA
+INF 189.308254 motor dyn: speed:  7 +16.667 -0.0453 +3.1009    -0.01  +125.53    0  friction current  +125.38 mA
+INF 189.318273 motor dyn: speed:  8  -0.499 +0.0037 -0.1467    -0.00   -45.02    0  friction current   -95.03 mA
+INF 189.328296 motor dyn: speed:  9  -1.001 -0.0007 -0.2899    +0.01   -87.12    0  friction current   -93.99 mA
+INF 189.338319 motor dyn: speed: 10  -1.497 +0.0005 -0.3962    -0.01   -99.89    0  friction current   -91.69 mA
+INF 189.348339 motor dyn: speed: 11  -2.503 -0.0032 -0.5764    -0.01  -100.50    0  friction current   -90.80 mA
+INF 189.358360 motor dyn: speed: 12  -6.667 -0.0108 -1.3142    -0.00  -111.47    0  friction current  -109.73 mA
+INF 189.368381 motor dyn: speed: 13 -10.000 -0.0206 -1.9107    -0.00  -122.82    0  friction current  -121.95 mA
+INF 189.378402 motor dyn: speed: 14 -13.334 -0.0326 -2.5072    -0.01  -126.98    0  friction current  -126.51 mA
+INF 189.388431 motor dyn: speed: 15 -16.669 -0.0468 -3.1035    -0.01  -127.74    0  friction current  -127.54 mA
+INF 189.398609 motor dyn: speed: psi_m 7.0790 mWb (R 1.100 Ohm fixed, rms 12.80 mV), with R free: psi_m 6.9900 mWb, R 1.318 Ohm (rms 4.39 mV)
+INF 189.411272 motor dyn: speed: frame error eps0 -0.003 deg el., speed term -2.91 us: delay t_d 265.3 us (advance was 262.4 us), rms 2.58 mV
+INF 189.423898 motor dyn: speed: friction from the measured current: tau_c 3.872 mN m, B 0.0164 mN m s (0.1027 mN m per rev/s), rms 0.174 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 189.445178 motor dyn: speed: detent torque current (J 4.24e-06 kg m^2): level  w rev/s  h 6: amplitude mA, phase deg (of the h phi frame), J part mA  h 12: amplitude mA, phase deg
+INF 189.461410 motor dyn: speed: detent  0  +0.500   191.94    -0.7  16.72     1.71   +30.7
+INF 189.469716 motor dyn: speed: detent  1  +1.000   192.50    +0.5  23.83     4.28   +73.0
+INF 189.477967 motor dyn: speed: detent  2  +1.500   193.28    +2.3  30.76     6.59   +59.1
+INF 189.486215 motor dyn: speed: detent  3  +2.500   206.13    +5.6  40.03    14.33   +49.1
+INF 189.494462 motor dyn: speed: detent  8  -0.499   191.97    -2.2  18.30     3.10   -65.9
+INF 189.502711 motor dyn: speed: detent  9  -1.001   190.09    -3.4  27.72     5.08   -69.6
+INF 189.510953 motor dyn: speed: detent 10  -1.497   193.89    -5.0  31.41     7.24   -83.3
+INF 189.519198 motor dyn: speed: detent 11  -2.503   206.25    -8.1  39.23    15.68   -56.4
+INF 189.527502 motor dyn: speed: detent with J free: h 6 201.88 mA, phase -1.5 deg, J 2.99e-06 kg m^2 (J used: 4.24e-06)
+INF 189.538317 motor dyn: speed: detent mean: h 6 195.26 mA, phase -1.4 deg, sd of the levels 15.23 mA; h 12 3.60 mA, phase -12.8 deg. Spin (2a): h 6 225.66 mA, phase -1.5 deg
+INF 189.553879 motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)
+INF 189.566851 motor dyn: speed: parameters set: psi_m 7.0790 mWb, theta0 207.37 deg el., t_adv 265.3 us, current friction tau_ci 3.872 mN m, B_i 0.0164 mN m s
+INF 189.584423 motor dyn: sequence done
+INF 202.312328 TMC6200 disabled

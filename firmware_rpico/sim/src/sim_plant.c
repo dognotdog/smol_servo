@@ -66,6 +66,7 @@ double sim_randn(void) {
 
 static const sim_param_t _params[] = {
 	P(vbus, "supply voltage, V"),
+	P(pd_i, "input current of the USB PD contract, A"),
 	P(r_on, "FET on resistance, Ohm"),
 	P(r_shunt, "phase shunt, Ohm"),
 	P(v_diode, "body diode forward voltage, V"),
@@ -131,6 +132,7 @@ void sim_plant_defaults(void) {
 	sim_plant_cfg_t* c = &sim_cfg;
 	memset(c, 0, sizeof(*c));
 	c->vbus = 20.0;
+	c->pd_i = 3.0;
 	c->r_on = 6.0e-3;
 	c->r_shunt = 5.0e-3;
 	c->v_diode = 0.8;

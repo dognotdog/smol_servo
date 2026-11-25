@@ -241,6 +241,10 @@ uint32_t smol_usb_pd_contract_mv(void) {
 	return (uint32_t)lround(sim_cfg.vbus * 1000.0);
 }
 
+uint32_t smol_usb_pd_contract_ma(void) {
+	return (uint32_t)lround(sim_cfg.pd_i * 1000.0);
+}
+
 /**
  * littlefs on a RAM block device (smol_fs.c)
  */

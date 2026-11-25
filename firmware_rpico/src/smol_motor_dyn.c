@@ -23,11 +23,26 @@
  *  - Electrical angle theta_e = np * theta_enc - theta0 (in revolutions here). theta_e = 0 is the axis of winding 1.
  *  - Park: i_d = i1 cos + i2 sin, i_q = -i1 sin + i2 cos. The motor torque is k_t i_q with k_t = np psi_m.
  *  - Output: winding voltages u1, u2. The shared terminal is at -(u1 + u2) / 2 from the zero duty (cc 625), terminal a at that + u1, c at that + u2. All 3 stay in cc 409..857, where both current samples are valid.
+ *  - seq 1 swaps the terminals a and c (the field turns in the other direction).
+ *
+ * Frames (3-phase wye motor, phases A, B, C on the terminals ta, tb, tc, dyn_set phases 3):
+ *  - Clarke (amplitude invariant): i1 = i_alpha = (2 i_a - i_b - i_c) / 3, i2 = i_beta = (i_b - i_c) / sqrt(3). theta_e = 0 is the axis of phase A, B is at +120 deg el.
+ *  - R, L and psi_m are per-phase values (R = R_line / 2, L = L_line / 2 for the synchronous inductance). The motor torque is k_t i_q with k_t = 1.5 np psi_m. The power is 1.5 (u_d i_d + u_q i_q).
+ *  - Output: u_a = u1, u_b = -u1 / 2 + sqrt(3) / 2 u2, u_c = -u1 / 2 - sqrt(3) / 2 u2, plus a common voltage that centers max and min on the zero duty.
+ *  - seq 1 swaps B and C (ta = A, tb = C, tc = B).
+ *
+ * Detent: the harmonics det_h and 2 det_h per electrical period (default 4 for 2-phase, 6 for 3-phase: 12 slots, 8 poles).
  *
  * Core 1 rules (smol_motor_dyn_step and its helpers): RAM only, float only, no libm, no memset or memcpy (tools/check_core1_ram.py). The sin table comes from core 0.
  */
 
 #define DYN_FLOOP ((float)SMOL_SERVO_LOOP_FREQ_HZ)
+// 2b detent fit: the highest detent frequency of a level (Hz), and the largest spread of the levels (part of the amplitude)
+#define DYN_DET_FMAX (75.0)
+#define DYN_DET_SD_MAX (0.1)
+// input current limit: this part of the USB PD contract current, and the bridge efficiency for the input current of a motor power (P / (eff VBUS))
+#define DYN_PD_USE (0.8f)
+#define DYN_BRIDGE_EFF (0.85f)
 #define DYN_DT (1.0f / DYN_FLOOP)
 #define DYN_CPT (16384u)
 #define DYN_TWO_PI (6.28318530718f)
@@ -78,10 +93,16 @@ typedef enum {
  * Parameters. Core 0 changes them only while no dyn test runs. The tests update some of them (theta0, inl, t_adv, psi, tau_c, b, j).
  */
 typedef struct {
+	// 2: 2-phase motor with a shared terminal, 3: 3-phase wye motor (see the frames at the top)
+	uint32_t phases;
+	// phase sequence: 0 normal, 1 reversed (2-phase: a and c swapped, 3-phase: B and C swapped)
+	uint32_t seq;
+	// detent harmonic per electrical period (the model has det_h and 2 det_h)
+	uint32_t det_h;
 	uint32_t shared;
 	uint32_t np;
 	float vbus;
-	// winding R including the bridge loss (R + R_dt of id_sq), and the bridge part R_dt
+	// winding R including the bridge loss (R + R_dt of id_sq), and the bridge part R_dt. 3-phase: per phase (half of the line value).
 	float r;
 	float r_dt;
 	float l;
@@ -102,9 +123,14 @@ typedef struct {
 	float i_max;
 	float f_i;
 	float f_w;
+	// test setting: constant d-axis current (A) in the speed levels (2b). 0: normal. Not 0: the test prints the results, but sets no parameters.
+	float id_run;
 } dyn_param_t;
 
 static dyn_param_t _p = {
+	.phases = 2,
+	.seq = 0,
+	.det_h = 4,
 	.shared = 1,
 	.np = 50,
 	.vbus = 20.0f,
@@ -127,13 +153,21 @@ static dyn_param_t _p = {
 
 // derived values for core 1, from _p at the start of each test
 static struct {
-	uint32_t ta, ts, tc;
+	// 2-phase: winding terminals ta, tc and the shared terminal ts (tb = ts). 3-phase: phases A, B, C on ta, tb, tc.
+	bool three;
+	uint32_t ta, tb, ts, tc;
+	// power and torque factor of the frame: 1 (2-phase), 1.5 (3-phase)
+	float kp;
+	// detent harmonic (float of _p.det_h)
+	float det_h;
 	float cc_per_v;
 	float ulim;
 	// terminal current abort limit, A (see DYN_ABORT_A)
 	float abort_a;
 	float kp_i, ki_i;
 	float kp_w, ki_w;
+	// current limit of the speed loop (A): i_max, less if the PD contract current does not allow kp |u|limit i_max
+	float i_run;
 	float kt;
 	float pll_k1, pll_k2;
 	float k_w;
@@ -151,6 +185,8 @@ typedef struct {
 	// accumulate the means for loops acc0 <= k < acc1 of the segment
 	uint32_t acc0;
 	uint32_t acc1;
+	// 2b: accumulate whole turns only: from acc0 until the encoder turned this number of turns (0: all loops acc0..acc1)
+	uint32_t turns;
 	// 2c: this segment is a ramp between 2 holds (J)
 	bool j_use;
 	// bridge off (all terminals float): the rotor coasts, core 1 records the angle
@@ -159,7 +195,15 @@ typedef struct {
 
 typedef struct {
 	uint32_t n;
+	// means: u_d, u_q, i_d, i_q (measured, with the detent part), w (rad/s mech.)
 	float ud, uq, id, iq, w;
+	// sums of w i_q and w i_d (the friction from the energy, the speed terms of the voltage equations), and of i_q without the detent feedforward
+	float wiq, wid, iqn;
+	// detent (2b): sums of w i_q sin, w i_q cos of the detent harmonics h and 2h, and of w^3 sin, w^3 cos (the J term without dw/dt, see _eval_speed)
+	float hs[2], hc[2], w3s[2], w3c[2];
+	// whole turns window (seg turns > 0): started, done, encoder angle at the start
+	bool acc_on, acc_done;
+	int32_t acc_ang0;
 	// whole segment: sums of i_q, w and sign(w), loops
 	// weighted sums for J: weight 1 before the tail, (1 - u) in the tail (u = 0..1), and u in the tail for the next segment (dn, up). Then J (mean tail speed - mean tail speed of the last segment) = the weighted integral of the torque (see _eval_ramps).
 	uint32_t n_all;
@@ -179,6 +223,8 @@ typedef struct {
 
 typedef struct {
 	float uh, ih, ul, il, p, i2;
+	// sums of the electrical speed (rad/s, encoder filter) of the high and the low level: the EMF part of dU (R test with rotor motion)
+	float wh, wl;
 	uint32_t nh, nl, nw;
 } dyn_heat_win_t;
 
@@ -189,15 +235,24 @@ static struct {
 	float spin_i;
 	float spin_v;
 	float spin_w;
+	uint32_t spin_turns;
 	uint32_t spin_b[9];
 	// run
 	uint32_t nseg;
 	bool hot;
 	bool ramps;
 	bool coast;
+	// d-axis current reference of the run (A): _p.id_run in the speed levels, else 0
+	float id_ref;
 	// heat
 	float heat_i1, heat_i2;
 	uint32_t heat_loops;
+	// frame of the current: the rotor d axis (theta0 from 2a) plus heat_off (rev). R test (id_rfix): not 0 for the q axis.
+	float heat_off;
+	// R test (id_rfix): the result sets no parameters (no heat result for 2d)
+	bool heat_test;
+	// speed levels: record the trace (_trc)
+	bool trace;
 } _c;
 
 static dyn_seg_t _seg[DYN_SEG_MAX];
@@ -210,9 +265,23 @@ static float _bin_q2[2][DYN_BINS];
 
 static float _coast[DYN_COAST_N];
 
+// speed level trace (step 2b, dyn_speed_dump): per constant-speed segment, DYN_TR_N box means over _tr_dec[s] loops from _tr_k0[s] (1 mech. rev)
+// channels (int16): phase currents sample 0 and 1 after the baseline A0 A1 B0 B1 C0 C1 (0.1 mA), duties A B C (cc x10, the output of the loop),
+// i_d i_q (0.1 mA, i_q with the detent part), u_d u_q (mV), speed (rad/s x100), frame angle at the bin start (rev x 65536, uint16)
+#define DYN_TR_SEG (8u)
+#define DYN_TR_N (256u)
+#define DYN_TR_CH (15u)
+static int16_t _trc[DYN_TR_SEG][DYN_TR_N][DYN_TR_CH];
+static uint32_t _tr_k0[DYN_TR_SEG], _tr_dec[DYN_TR_SEG];
+static volatile uint32_t _tr_cnt[DYN_TR_SEG];
+static float _tr_acc[DYN_TR_CH - 1u];
+static uint32_t _tr_m;
+static float _tr_ph0;
+static float _tr_amps[SMOL_SERVO_PHASES][2];
+
 // heat windows: core 1 writes a slot, then increments _hw_count
 static dyn_heat_win_t _hw_acc;
-static volatile float _hw_ring_f[DYN_HEAT_RING][6];
+static volatile float _hw_ring_f[DYN_HEAT_RING][8];
 static volatile uint32_t _hw_ring_n[DYN_HEAT_RING][3];
 static volatile uint32_t _hw_count;
 
@@ -248,6 +317,9 @@ static struct {
 	float th_cmd;
 	float spin_isq[2];
 	uint32_t spin_n[2];
+	// encoder angle (unwrapped counts) at the first and the last valid reading of the forward part at constant speed: the direction check
+	bool spin_a0_set, spin_a1_set;
+	int32_t spin_a0, spin_a1;
 	// current and speed loop
 	float xd, xq, xw;
 	float w_ref;
@@ -264,6 +336,9 @@ static struct {
 	// heat
 	bool frame_set;
 	float frame;
+	// heat: encoder angle at the start, largest change (counts)
+	int32_t heat_ang0;
+	uint32_t heat_dmax;
 	uint32_t win;
 } _d;
 
@@ -380,16 +455,31 @@ static float __not_in_flash_func(_e_phase)(float adv_s) {
 }
 
 // detent torque current (A) at the filtered angle, advanced by adv_s. 0 without a spin result.
-static float __not_in_flash_func(_det_y)(float adv_s) {
-	if (!_k.det_on)
-		return 0.0f;
+// sin and cos of the detent harmonics h (sc[0], sc[1]) and 2h (sc[2], sc[3]) at the rotor angle phi (electrical, from det_th0) plus the advance adv_s (s)
+static void __not_in_flash_func(_det_sc)(float adv_s, float sc[4]) {
 	const uint32_t mi = (uint32_t)_d.est_i & 0x3fffu;
 	const uint32_t x = (_p.np * mi) & 0x3fffu;
 	const float ph = ((float)x + (float)_p.np * (_d.est_f + _d.w * adv_s * DYN_FLOOP)) * (1.0f / (float)DYN_CPT) - _k.det_th0_rev;
 	float s4, c4;
-	_sincos(4.0f * _wrap1(ph), &s4, &c4);
-	const float s8 = 2.0f * s4 * c4, c8 = c4 * c4 - s4 * s4;
-	return _k.det_a[0] * s4 + _k.det_b[0] * c4 + _k.det_a[1] * s8 + _k.det_b[1] * c8;
+	_sincos(_k.det_h * _wrap1(ph), &s4, &c4);
+	sc[0] = s4;
+	sc[1] = c4;
+	sc[2] = 2.0f * s4 * c4;
+	sc[3] = c4 * c4 - s4 * s4;
+}
+
+static float __not_in_flash_func(_det_y_sc)(const float sc[4]) {
+	if (!_k.det_on)
+		return 0.0f;
+	return _k.det_a[0] * sc[0] + _k.det_b[0] * sc[1] + _k.det_a[1] * sc[2] + _k.det_b[1] * sc[3];
+}
+
+static float __not_in_flash_func(_det_y)(float adv_s) {
+	if (!_k.det_on)
+		return 0.0f;
+	float sc[4];
+	_det_sc(adv_s, sc);
+	return _det_y_sc(sc);
 }
 
 static float __not_in_flash_func(_clamp_cc)(float cc) {
@@ -400,13 +490,28 @@ static float __not_in_flash_func(_clamp_cc)(float cc) {
 	return cc;
 }
 
-// winding voltages to the 3 duties (all PWM periods of the next loop)
+// winding voltages (2-phase) or alpha, beta voltages (3-phase) to the 3 duties (all PWM periods of the next loop)
 static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float u2) {
-	const float us = -0.5f * (u1 + u2);
 	float cc[SMOL_SERVO_PHASES];
-	cc[_k.ts] = _clamp_cc(DYN_CC_ZERO + us * _k.cc_per_v);
-	cc[_k.ta] = _clamp_cc(DYN_CC_ZERO + (us + u1) * _k.cc_per_v);
-	cc[_k.tc] = _clamp_cc(DYN_CC_ZERO + (us + u2) * _k.cc_per_v);
+	if (_k.three) {
+		const float ua = u1;
+		const float ub = -0.5f * u1 + 0.86602540f * u2;
+		const float uc = -0.5f * u1 - 0.86602540f * u2;
+		float mx = (ua > ub) ? ua : ub;
+		mx = (uc > mx) ? uc : mx;
+		float mn = (ua < ub) ? ua : ub;
+		mn = (uc < mn) ? uc : mn;
+		const float off = -0.5f * (mx + mn);
+		cc[_k.ta] = _clamp_cc(DYN_CC_ZERO + (ua + off) * _k.cc_per_v);
+		cc[_k.tb] = _clamp_cc(DYN_CC_ZERO + (ub + off) * _k.cc_per_v);
+		cc[_k.tc] = _clamp_cc(DYN_CC_ZERO + (uc + off) * _k.cc_per_v);
+	}
+	else {
+		const float us = -0.5f * (u1 + u2);
+		cc[_k.ts] = _clamp_cc(DYN_CC_ZERO + us * _k.cc_per_v);
+		cc[_k.ta] = _clamp_cc(DYN_CC_ZERO + (us + u1) * _k.cc_per_v);
+		cc[_k.tc] = _clamp_cc(DYN_CC_ZERO + (us + u2) * _k.cc_per_v);
+	}
 	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			out->duty[k][p] = cc[p] * (1.0f / DYN_CC_FULL);
@@ -498,6 +603,14 @@ static smol_motor_id_step_t __not_in_flash_func(_spin_step)(uint32_t m, float i1
 		}
 		_d.spin_isq[dir] += i1 * i1 + i2 * i2;
 		_d.spin_n[dir] += 1u;
+		if (dir == 0) {
+			if (!_d.spin_a0_set) {
+				_d.spin_a0_set = true;
+				_d.spin_a0 = _d.ang;
+			}
+			_d.spin_a1_set = true;
+			_d.spin_a1 = _d.ang;
+		}
 	}
 	_d.th_cmd = _wrap1(_d.th_cmd + (float)_p.np * w * DYN_DT);
 	const float we = DYN_TWO_PI * (float)_p.np * w;
@@ -566,29 +679,92 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	const float e = DYN_TWO_PI * _d.w_ref - wm;
 	const float y_ff = _det_y(_p.t_adv);
 	float iq_ref = _k.kp_w * e + _d.xw + _p.j * DYN_TWO_PI * acc_ref / _k.kt + y_ff;
-	if (iq_ref > _p.i_max)
-		iq_ref = _p.i_max;
-	else if (iq_ref < -_p.i_max)
-		iq_ref = -_p.i_max;
+	if (iq_ref > _k.i_run)
+		iq_ref = _k.i_run;
+	else if (iq_ref < -_k.i_run)
+		iq_ref = -_k.i_run;
 	else
 		_d.xw += _k.ki_w * e;
 	const float we = (float)_p.np * wm;
 	float u1, u2;
 	dyn_dq_t dq;
 	const uint32_t sat0 = _d.sat;
-	_current_loop(i1, i2, _e_phase(_p.t_adv), we, 0.0f, iq_ref, &u1, &u2, &dq);
+	_current_loop(i1, i2, _e_phase(_p.t_adv), we, _c.id_ref, iq_ref, &u1, &u2, &dq);
 	_out_uv(out, u1, u2);
 	// the torque current without the detent part (the means then need no complete detent periods)
-	const float iq_net = dq.iq - _det_y(0.0f);
+	float dsc[4];
+	_det_sc(0.0f, dsc);
+	const float iq_net = dq.iq - _det_y_sc(dsc);
 	const uint32_t k = _d.seg_n;
-	if ((k >= sg->acc0) && (k < sg->acc1)) {
+	if (_c.trace && (_d.seg < DYN_TR_SEG) && (_tr_dec[_d.seg] > 0u) && (k >= _tr_k0[_d.seg]) && (_tr_cnt[_d.seg] < DYN_TR_N)) {
+		if (_tr_m == 0u)
+			_tr_ph0 = _e_phase(_p.t_adv);
+		float v[DYN_TR_CH - 1u];
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			v[2u * p] = _tr_amps[p][0] * 1e4f;
+			v[2u * p + 1u] = _tr_amps[p][1] * 1e4f;
+			v[6u + p] = out->duty[0][p] * (DYN_CC_FULL * 10.0f);
+		}
+		v[9] = dq.id * 1e4f;
+		v[10] = dq.iq * 1e4f;
+		v[11] = dq.ud * 1e3f;
+		v[12] = dq.uq * 1e3f;
+		v[13] = wm * 100.0f;
+		for (size_t c = 0; c < DYN_TR_CH - 1u; ++c)
+			_tr_acc[c] += v[c];
+		_tr_m += 1u;
+		if (_tr_m >= _tr_dec[_d.seg]) {
+			const uint32_t j = _tr_cnt[_d.seg];
+			const float sc = 1.0f / (float)_tr_m;
+			for (size_t c = 0; c < DYN_TR_CH - 1u; ++c) {
+				float x = _tr_acc[c] * sc;
+				x = (x > 32767.0f) ? 32767.0f : ((x < -32767.0f) ? -32767.0f : x);
+				_trc[_d.seg][j][c] = (int16_t)((x >= 0.0f) ? (x + 0.5f) : (x - 0.5f));
+				_tr_acc[c] = 0.0f;
+			}
+			_trc[_d.seg][j][DYN_TR_CH - 1u] = (int16_t)(uint16_t)(uint32_t)(_tr_ph0 * 65536.0f);
+			_tr_m = 0u;
+			_tr_cnt[_d.seg] = j + 1u;
+		}
+	}
+	bool acc = (k >= sg->acc0) && (k < sg->acc1);
+	if (acc && (sg->turns > 0u)) {
+		if (ac->acc_done)
+			acc = false;
+		else if (!ac->acc_on) {
+			acc = _d.valid;
+			if (acc) {
+				ac->acc_on = true;
+				ac->acc_ang0 = _d.ang;
+			}
+		}
+		else {
+			const int32_t da = _d.ang - ac->acc_ang0;
+			if ((uint32_t)((da >= 0) ? da : -da) >= sg->turns * DYN_CPT) {
+				ac->acc_done = true;
+				acc = false;
+			}
+		}
+	}
+	if (acc) {
 		ac->sat += _d.sat - sat0;
 		ac->n += 1u;
 		ac->ud += dq.ud;
 		ac->uq += dq.uq;
 		ac->id += dq.id;
-		ac->iq += iq_net;
+		ac->iq += dq.iq;
 		ac->w += wm;
+		const float wq = wm * dq.iq;
+		ac->wiq += wq;
+		ac->wid += wm * dq.id;
+		ac->iqn += iq_net;
+		const float w3 = wm * wm * wm;
+		for (size_t h = 0; h < 2u; ++h) {
+			ac->hs[h] += wq * dsc[2u * h];
+			ac->hc[h] += wq * dsc[2u * h + 1u];
+			ac->w3s[h] += w3 * dsc[2u * h];
+			ac->w3c[h] += w3 * dsc[2u * h + 1u];
+		}
 	}
 	const float sgn = (wm >= 0.0f) ? 1.0f : -1.0f;
 	float wt = 1.0f;
@@ -630,8 +806,15 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 		return SMOL_MOTOR_ID_DONE;
 	}
 	if (!_d.frame_set) {
-		_d.frame = _e_phase(0.0f);
+		_d.frame = _wrap1(_e_phase(0.0f) + _c.heat_off);
 		_d.frame_set = true;
+		_d.heat_ang0 = _d.ang;
+	}
+	{
+		const int32_t da = _d.ang - _d.heat_ang0;
+		const uint32_t ad = (uint32_t)((da < 0) ? -da : da);
+		if (ad > _d.heat_dmax)
+			_d.heat_dmax = ad;
 	}
 	const uint32_t q = m % (2u * DYN_HEAT_HALF);
 	const bool hi = q < DYN_HEAT_HALF;
@@ -643,16 +826,19 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 		if (hi) {
 			_hw_acc.uh += dq.ud;
 			_hw_acc.ih += dq.id;
+			_hw_acc.wh += _d.w * _k.k_w * (float)_p.np;
 			_hw_acc.nh += 1u;
 		}
 		else {
 			_hw_acc.ul += dq.ud;
 			_hw_acc.il += dq.id;
+			_hw_acc.wl += _d.w * _k.k_w * (float)_p.np;
 			_hw_acc.nl += 1u;
 		}
 	}
-	_hw_acc.p += dq.ud * dq.id + dq.uq * dq.iq;
-	_hw_acc.i2 += dq.id * dq.id + dq.iq * dq.iq;
+	// power and the sum of the squared winding (phase) currents: kp = 1.5 for 3-phase
+	_hw_acc.p += _k.kp * (dq.ud * dq.id + dq.uq * dq.iq);
+	_hw_acc.i2 += _k.kp * (dq.id * dq.id + dq.iq * dq.iq);
 	_hw_acc.nw += 1u;
 	if ((m % DYN_HEAT_WIN) == DYN_HEAT_WIN - 1u) {
 		const uint32_t slot = _hw_count % DYN_HEAT_RING;
@@ -662,6 +848,8 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 		_hw_ring_f[slot][3] = _hw_acc.il;
 		_hw_ring_f[slot][4] = _hw_acc.p;
 		_hw_ring_f[slot][5] = _hw_acc.i2;
+		_hw_ring_f[slot][6] = _hw_acc.wh;
+		_hw_ring_f[slot][7] = _hw_acc.wl;
 		_hw_ring_n[slot][0] = _hw_acc.nh;
 		_hw_ring_n[slot][1] = _hw_acc.nl;
 		_hw_ring_n[slot][2] = _hw_acc.nw;
@@ -673,6 +861,8 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 		_hw_acc.il = 0.0f;
 		_hw_acc.p = 0.0f;
 		_hw_acc.i2 = 0.0f;
+		_hw_acc.wh = 0.0f;
+		_hw_acc.wl = 0.0f;
 		_hw_acc.nh = 0u;
 		_hw_acc.nl = 0u;
 		_hw_acc.nw = 0u;
@@ -735,13 +925,27 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 			return SMOL_MOTOR_ID_ABORT;
 		}
 	}
-	const float i1 = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
-	const float i2 = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+	float i1, i2;
+	if (_k.three) {
+		i1 = (2.0f * a[_k.ta] - a[_k.tb] - a[_k.tc]) * (1.0f / 3.0f);
+		i2 = (a[_k.tb] - a[_k.tc]) * 0.57735027f;
+	}
+	else {
+		i1 = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
+		i2 = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+	}
 	const uint32_t m = n - _d.settle_end;
 	if (_c.mode == DYN_SPIN)
 		return _spin_step(m, i1, i2, out);
-	if (_c.mode == DYN_RUN)
+	if (_c.mode == DYN_RUN) {
+		if (_c.trace) {
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				_tr_amps[p][0] = amps[p][0] - _d.base[p];
+				_tr_amps[p][1] = amps[p][1] - _d.base[p];
+			}
+		}
 		return _run_step(i1, i2, out);
+	}
 	return _heat_step(m, i1, i2, out);
 }
 
@@ -772,6 +976,8 @@ static struct {
 	float det_a[2];
 	float det_b[2];
 	float det_th0;
+	// detent harmonic of the spin result (det_h of that test)
+	uint32_t det_h;
 	// harmonics 1 and 2 per electrical period of the same torque current (the same phi). Only the FOC servo uses them (smol_motor_dyn_get_param), not the tests here.
 	float rip_a[2];
 	float rip_b[2];
@@ -787,6 +993,8 @@ static float _hl_tm[DYN_HEAT_LOG];
 static float _hl_r[DYN_HEAT_LOG];
 static float _hl_p[DYN_HEAT_LOG];
 static float _hl_i2[DYN_HEAT_LOG];
+// d omega_e / dI of the 2 levels (rad/s per A): the EMF part of R is psi_m times this value
+static float _hl_k[DYN_HEAT_LOG];
 static uint32_t _hl_n;
 static uint32_t _hl_read;
 static uint32_t _hl_lost;
@@ -799,9 +1007,10 @@ typedef enum {
 	ST_SPEED_HOT,
 	ST_COAST_F,
 	ST_COAST_B,
+	ST_RFIX,
 } dyn_stage_t;
 
-static const char* const _stage_names[] = {"spin (2a)", "speed levels (2b)", "speed ramps (2c)", "heating (2d)", "speed levels hot (2d)", "coast forward (2c)", "coast back (2c)"};
+static const char* const _stage_names[] = {"spin (2a)", "speed levels (2b)", "speed ramps (2c)", "heating (2d)", "speed levels hot (2d)", "coast forward (2c)", "coast back (2c)", "R test in a fixed frame"};
 
 static struct {
 	bool active;
@@ -817,11 +1026,15 @@ static struct {
 	// heat settings
 	uint32_t heat_s;
 	float heat_i1, heat_i2;
+	// R test settings (id_rfix)
+	uint32_t rfix_s;
+	float rfix_i1, rfix_i2, rfix_deg;
 	// coast settings
 	float coast_w;
 	uint32_t coast_reps;
 } _seq = {
-	.coast_w = 2.5f,
+	// 0: the EMF speed limit of the motor (_w_emf)
+	.coast_w = 0.0f,
 	.coast_reps = 3,
 	.spin_i = 0.5f,
 	.spin_w = 0.2f,
@@ -829,6 +1042,10 @@ static struct {
 	.heat_s = 60,
 	.heat_i1 = 1.0f,
 	.heat_i2 = 1.5f,
+	.rfix_s = 20,
+	.rfix_i1 = 0.05f,
+	.rfix_i2 = 0.1f,
+	.rfix_deg = 90.0f,
 };
 
 static dyn_stage_t _cur_stage;
@@ -841,29 +1058,101 @@ static void _sin_init(void) {
 	_sin_ready = true;
 }
 
+// torque constant (N m/A) of a flux linkage: np psi (2-phase), 1.5 np psi (3-phase, amplitude-invariant Clarke)
+static double _kt_d(double psi) {
+	return ((_p.phases == 3u) ? 1.5 : 1.0) * (double)_p.np * psi;
+}
+
+// motor and terminals for the logs, for example "2-phase, shared terminal B" or "3-phase, A B C"
+static const char* _motor_str(void) {
+	static char s[40];
+	if (_p.phases == 3u)
+		snprintf(s, sizeof(s), "3-phase, terminal order A %c %c", _p.seq ? 'C' : 'B', _p.seq ? 'B' : 'C');
+	else
+		snprintf(s, sizeof(s), "2-phase, shared terminal %c%s", "ABC"[_p.shared % 3u], _p.seq ? ", a and c swapped" : "");
+	return s;
+}
+
 // common part of all tests: derived values, clear the core 1 state
+// input current (A) that the motor tests can use: DYN_PD_USE of the PD contract current. 0: no contract current (no limit known).
+static float _pd_i_lim(void) {
+	return DYN_PD_USE * 1e-3f * (float)smol_usb_pd_contract_ma();
+}
+
+// input current (A) of a motor power p_w (W)
+static float _bus_a(float p_w) {
+	return p_w / (DYN_BRIDGE_EFF * _p.vbus);
+}
+
+// true if a motor power p_w (W) is in the PD input current limit, else an error message
+static bool _pd_ok(float p_w, const char* what) {
+	const float lim = _pd_i_lim();
+	if ((lim > 0.0f) && (_bus_a(p_w) > lim)) {
+		err_println("motor dyn: %s: motor power approx. %.2f W, input current approx. %.3f A: more than %.0f %% of the PD contract (%" PRIu32 " mA at %.2f V)", what, p_w, _bus_a(p_w), 100.0f * DYN_PD_USE,
+			smol_usb_pd_contract_ma(), _p.vbus);
+		return false;
+	}
+	return true;
+}
+
+// speed (rev/s, mech.) with the EMF at 75 % of the |u| limit (the speed loop needs the rest), at most 30 rev/s. Call after _prepare_common().
+// It scales the test speeds to the motor: a BLDC with few pole pairs needs a higher mechanical speed than a stepper for the same EMF.
+static float _w_emf(void) {
+	const float w = 0.75f * _k.ulim / ((float)_p.np * _p.psi * DYN_TWO_PI);
+	return (w > 30.0f) ? 30.0f : w;
+}
+
 static int _prepare_common(dyn_mode_t mode) {
 	if (smol_servo_loop_state() == SMOL_LOOP_MOTOR_ID) {
 		warn_println("motor dyn: a motor id test runs");
 		return -1;
 	}
-	if (_p.shared > 2u) {
+	if ((_p.phases != 2u) && (_p.phases != 3u)) {
+		err_println("motor dyn: phases %" PRIu32 " not possible (2 or 3)", _p.phases);
+		return -1;
+	}
+	if ((_p.phases == 2u) && (_p.shared > 2u)) {
 		err_println("motor dyn: shared terminal %" PRIu32 " not possible", _p.shared);
 		return -1;
 	}
+	if ((_p.det_h < 1u) || (_p.det_h > 32u)) {
+		err_println("motor dyn: detent harmonic %" PRIu32 " not possible (1..32)", _p.det_h);
+		return -1;
+	}
 	_sin_init();
+	_c.trace = false;
 	float vb = smol_adc_vbus();
 	if (!(vb > 5.0f)) {
 		err_println("motor dyn: VBUS %.2f V too low", vb);
 		return -1;
 	}
 	_p.vbus = vb;
-	_k.ts = _p.shared;
-	_k.ta = (_p.shared == 0u) ? 1u : 0u;
-	_k.tc = (_p.shared == 2u) ? 1u : 2u;
+	_k.three = (_p.phases == 3u);
+	_k.det_h = (float)_p.det_h;
 	_k.cc_per_v = DYN_CC_FULL / vb;
-	// all 3 terminals in cc 409..857: |u| <= sqrt(2) (625 - 409) / 1250 VBUS, with a margin
-	_k.ulim = 0.95f * 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
+	if (_k.three) {
+		_k.ta = 0u;
+		_k.tb = _p.seq ? 2u : 1u;
+		_k.tc = _p.seq ? 1u : 2u;
+		_k.ts = _k.tb;
+		_k.kp = 1.5f;
+		// all 3 terminals in cc 409..857: max - min of the phase voltages is sqrt(3) |u| <= (857 - 409) / 1250 VBUS, with a margin
+		_k.ulim = 0.95f * 0.57735027f * (DYN_CC_MAX - DYN_CC_MIN) / DYN_CC_FULL * vb;
+	}
+	else {
+		_k.ts = _p.shared;
+		_k.ta = (_p.shared == 0u) ? 1u : 0u;
+		_k.tc = (_p.shared == 2u) ? 1u : 2u;
+		if (_p.seq) {
+			const uint32_t t = _k.ta;
+			_k.ta = _k.tc;
+			_k.tc = t;
+		}
+		_k.tb = _k.ts;
+		_k.kp = 1.0f;
+		// all 3 terminals in cc 409..857: |u| <= sqrt(2) (625 - 409) / 1250 VBUS, with a margin
+		_k.ulim = 0.95f * 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
+	}
 	_k.abort_a = DYN_ABORT_RATED * 1.41421356f * smol_config_motor_i_rated(0.0f);
 	if (_k.abort_a < DYN_ABORT_A)
 		_k.abort_a = DYN_ABORT_A;
@@ -872,7 +1161,21 @@ static int _prepare_common(dyn_mode_t mode) {
 	const float wc = DYN_TWO_PI * _p.f_i;
 	_k.kp_i = _p.l * wc;
 	_k.ki_i = _p.r * wc * DYN_DT;
-	_k.kt = (float)_p.np * _p.psi;
+	_k.kt = (float)_kt_d((double)_p.psi);
+	// speed loop current limit: the largest motor power is kp |u|limit i (u and i in phase)
+	_k.i_run = _p.i_max;
+	{
+		const float lim = _pd_i_lim();
+		if (lim > 0.0f) {
+			const float i_pd = lim * DYN_BRIDGE_EFF * vb / (_k.kp * _k.ulim);
+			if (i_pd < _k.i_run) {
+				_k.i_run = i_pd;
+				warn_println("motor dyn: current limit %.3f A (i_max %.3f A): input current at most %.3f A (%.0f %% of the PD contract %" PRIu32 " mA)", _k.i_run, _p.i_max, lim, 100.0f * DYN_PD_USE, smol_usb_pd_contract_ma());
+			}
+		}
+		else if (mode == DYN_RUN)
+			warn_println("motor dyn: no PD contract current: no input current limit");
+	}
 	const float ww = DYN_TWO_PI * _p.f_w;
 	_k.kp_w = _p.j * ww / _k.kt;
 	// PI zero at f_w / 8 (less overshoot after a ramp)
@@ -916,6 +1219,7 @@ static int _prepare_spin(float i_amp, float w, uint32_t turns) {
 	_c.spin_i = i_amp;
 	_c.spin_v = i_amp * _p.r;
 	_c.spin_w = w;
+	_c.spin_turns = turns;
 	const uint32_t f = SMOL_SERVO_LOOP_FREQ_HZ;
 	const uint32_t align = f / 2u;
 	const uint32_t ramp = f / 2u;
@@ -932,8 +1236,10 @@ static int _prepare_spin(float i_amp, float w, uint32_t turns) {
 	b[6] = b[5] + cst;
 	b[7] = b[6] + ramp;
 	b[8] = b[7] + end;
-	info_println("motor dyn: spin, open loop %.3f A (%.3f V), %.3f rev/s, %" PRIu32 " turns each direction, approx. %.1f s, shared terminal %c, VBUS %.2f V",
-		i_amp, _c.spin_v, w, turns, (float)b[8] / (float)f, _tn[_k.ts], _p.vbus);
+	if (!_pd_ok(_k.kp * _c.spin_v * i_amp, "spin"))
+		return -1;
+	info_println("motor dyn: spin, open loop %.3f A (%.3f V), %.3f rev/s, %" PRIu32 " turns each direction, approx. %.1f s, %s, VBUS %.2f V",
+		i_amp, _c.spin_v, w, turns, (float)b[8] / (float)f, _motor_str(), _p.vbus);
 	return 0;
 }
 
@@ -960,31 +1266,87 @@ static int _prepare_speed(bool hot) {
 	memset(_acc, 0, sizeof(_acc));
 	_c.hot = hot;
 	_c.ramps = false;
-	// 2.5 rev/s: the EMF of the 17HS16 is approx. 3.5 V, |u| limit approx. 4.6 V at 20 V
-	static const float levels[] = {0.5f, 1.0f, 1.5f, 2.5f};
-	// hot: levels of the cold test (segment pairs for alpha_psi), no voltage limit
-	static const float levels_hot[] = {1.0f, 1.5f};
-	const float* lv = hot ? levels_hot : levels;
-	const size_t nl = hot ? 2u : 4u;
-	const float ramp = 5.0f;
+	_c.id_ref = _p.id_run;
+	if (_c.id_ref != 0.0f)
+		warn_println("motor dyn: speed levels with a constant i_d of %.3f A (test setting dyn_set id_run_ma): the results set no parameters", _c.id_ref);
+	// levels: 0.5, 1, 1.5, 2.5 rev/s up to the EMF speed w_top (_w_emf), then 0.4, 0.6, 0.8, 1.0 w_top above 3 rev/s.
+	// 17HS16 (np 50): w_top approx. 2.4 rev/s, levels 0.5, 1, 1.5, w_top. 42BLF01 (np 4): w_top approx. 16 rev/s, 8 levels: the low levels for the detent and the friction (detent frequency <= DYN_DET_FMAX), the high levels for psi_m and R.
+	// hot: 2 levels of the cold test (segment pairs for alpha_psi): the 3rd and the 2nd highest
+	static float lv_cold[8];
+	static size_t nl_cold = 0;
+	float lv[8];
+	size_t nl = 0;
+	if (hot && (nl_cold >= 3u)) {
+		lv[0] = lv_cold[nl_cold - 3u];
+		lv[1] = lv_cold[nl_cold - 2u];
+		nl = 2u;
+	}
+	else {
+		const float w_top = _w_emf();
+		static const float lo[] = {0.5f, 1.0f, 1.5f, 2.5f};
+		for (size_t i = 0; i < 4u; ++i)
+			if (lo[i] <= 0.95f * w_top)
+				lv[nl++] = lo[i];
+		static const float hi[] = {0.4f, 0.6f, 0.8f, 1.0f};
+		for (size_t i = 0; i < 4u; ++i)
+			if (hi[i] * w_top > 3.0f)
+				lv[nl++] = hi[i] * w_top;
+		if ((nl == 0u) || (lv[nl - 1u] < 0.95f * w_top))
+			lv[nl++] = w_top;
+		if (hot) {
+			if (nl >= 3u) {
+				lv[0] = lv[nl - 3u];
+				lv[1] = lv[nl - 2u];
+				nl = 2u;
+			}
+			warn_println("motor dyn: hot: no cold speed levels: the levels are from the EMF speed now");
+		}
+		else {
+			for (size_t i = 0; i < nl; ++i)
+				lv_cold[i] = lv[i];
+			nl_cold = nl;
+		}
+	}
 	float w0 = 0.0f;
 	for (int sgn = 1; sgn >= -1; sgn -= 2) {
 		for (size_t i = 0; i < nl; ++i) {
 			const float w = (float)sgn * lv[i];
-			// 2 turns, at least 1 s
+			// ramp: 5 rev/s^2, faster for a large step (at most approx. 1 s)
+			float ramp = fabsf(w - w0);
+			ramp = (ramp < 5.0f) ? 5.0f : ramp;
+			// 2 turns, at least 1 s. The means use whole turns (the detent and the speed ripple cancel): the window is 20 % longer than the nominal time of these turns.
 			float acc = 2.0f / lv[i];
 			if (acc < 1.0f)
 				acc = 1.0f;
-			_add_level(w0, w, ramp, 0.3f, acc);
+			uint32_t turns = (uint32_t)(acc * lv[i] + 1e-3f);
+			if (turns < 1u)
+				turns = 1u;
+			_add_level(w0, w, ramp, 0.3f, 1.2f * acc);
+			_seg[_c.nseg - 1u].turns = turns;
 			w0 = w;
 		}
 	}
-	_add_level(w0, 0.0f, ramp, 0.2f, 0.0f);
+	_add_level(w0, 0.0f, (fabsf(w0) > 5.0f) ? fabsf(w0) : 5.0f, 0.2f, 0.0f);
+	// trace: 1 mech. rev from the start of the accumulation part of each level
+	for (uint32_t s = 0; s < DYN_TR_SEG; ++s) {
+		_tr_cnt[s] = 0u;
+		_tr_dec[s] = 0u;
+		_tr_k0[s] = 0u;
+		if ((s < _c.nseg) && (_seg[s].acc1 > _seg[s].acc0) && (fabsf(_seg[s].w) > 0.1f)) {
+			const uint32_t len = (uint32_t)(DYN_FLOOP / fabsf(_seg[s].w) + 0.5f);
+			_tr_dec[s] = (len + DYN_TR_N - 1u) / DYN_TR_N;
+			_tr_k0[s] = _seg[s].acc0;
+		}
+	}
+	_tr_m = 0u;
+	for (size_t c = 0; c < DYN_TR_CH - 1u; ++c)
+		_tr_acc[c] = 0.0f;
+	_c.trace = true;
 	float total = 0.0f;
 	for (uint32_t s = 0; s < _c.nseg; ++s)
 		total += (float)_seg[s].loops / DYN_FLOOP;
 	info_println("motor dyn: speed levels%s, %" PRIu32 " segments, approx. %.1f s, current loop %.0f Hz, speed loop %.0f Hz, i_max %.2f A, VBUS %.2f V, |u| limit %.2f V",
-		hot ? " (hot)" : "", _c.nseg, total, _p.f_i, _p.f_w, _p.i_max, _p.vbus, _k.ulim);
+		hot ? " (hot)" : "", _c.nseg, total, _p.f_i, _p.f_w, _k.i_run, _p.vbus, _k.ulim);
 	return 0;
 }
 
@@ -995,10 +1357,13 @@ static int _prepare_ramps(void) {
 	memset(_acc, 0, sizeof(_acc));
 	_c.ramps = true;
 	const float f = DYN_FLOOP;
-	// 0.5 <-> 2.0 rev/s at 500 rev/s^2 (3 ms), hold 40 ms. J from each ramp (the integral of the torque over the segment).
-	const float ramp = 500.0f;
-	// 2.0 rev/s: at 2.5 rev/s the acceleration current plus the detent feedforward reach the voltage limit (sim: 686 loops, wrong tail speeds)
-	const float w_lo = 0.5f, w_hi = 2.0f;
+	// w_lo <-> w_hi, hold 40 ms. J from each ramp (the integral of the torque over the segment).
+	// w_hi 0.8 of the EMF speed (_w_emf), w_lo = w_hi / 4. 17HS16: approx. 0.5 <-> 2.0 rev/s (at 2.5 rev/s the acceleration current plus the detent feedforward reach the voltage limit).
+	// ramp: 500 rev/s^2 at w_hi 2 rev/s, in proportion to w_hi (the same ramp time, 3 ms), but the acceleration current at most 0.35 i_run (J start value)
+	const float w_hi = 0.8f * _w_emf(), w_lo = 0.25f * w_hi;
+	float ramp = 500.0f * w_hi / 2.0f;
+	const float ramp_i = 0.35f * _k.i_run * _k.kt / (DYN_TWO_PI * _p.j);
+	ramp = (ramp > ramp_i) ? ramp_i : ramp;
 	const uint32_t seg_loops = (uint32_t)(((w_hi - w_lo) / ramp + 0.04f) * f + 0.5f);
 	for (int sgn = 1; sgn >= -1; sgn -= 2) {
 		_add_level((sgn > 0) ? 0.0f : w_lo, (float)sgn * w_lo, 5.0f, 0.2f, 0.0f);
@@ -1017,31 +1382,44 @@ static int _prepare_ramps(void) {
 
 // coast-down: speed loop to w (rev/s, sign = direction), hold, then the bridge off. The angle of the coast gives tau_c and B without the current sense.
 static int _prepare_coast(float w) {
-	if ((fabsf(w) < 0.5f) || (fabsf(w) > 3.0f)) {
-		err_println("motor dyn: coast from %.2f rev/s not possible (0.5..3 rev/s)", w);
-		return -1;
-	}
 	if (!_res.spin_valid)
 		warn_println("motor dyn: coast: no detent from the spin test (2a): the fit uses no detent torque");
 	if (_prepare_common(DYN_RUN) != 0)
 		return -1;
+	// highest speed: _w_emf(). The EMF is then below VBUS: no current flows when the bridge is off. w = 0 (+0 or -0): this speed.
+	const float w_max = _w_emf();
+	if (w == 0.0f)
+		w = signbit(w) ? -w_max : w_max;
+	if ((fabsf(w) < 0.5f) || (fabsf(w) > w_max * 1.001f)) {
+		err_println("motor dyn: coast from %.2f rev/s not possible (0.5..%.2f rev/s: 75 %% of the |u| limit %.2f V with psi_m %.4f mWb)", w, w_max, _k.ulim, 1e3 * _p.psi);
+		return -1;
+	}
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
 	_c.coast = true;
 	_add_level(0.0f, w, 20.0f, 0.3f, 0.0f);
 	_add_seg(w, 0.0f, DYN_COAST_N, 0u, 0u, false);
 	_seg[_c.nseg - 1u].coast = true;
-	info_println("motor dyn: coast from %.2f rev/s, bridge off for %.2f s, J %.4g kg m^2, k_t %.4f N m/A", w, (float)DYN_COAST_N / DYN_FLOOP, _p.j, (float)_p.np * _p.psi);
+	info_println("motor dyn: coast from %.2f rev/s, bridge off for %.2f s, J %.4g kg m^2, k_t %.4f N m/A", w, (float)DYN_COAST_N / DYN_FLOOP, _p.j, _k.kt);
 	return 0;
 }
 
-static int _prepare_heat(uint32_t secs, float i1, float i2) {
-	if ((secs < 5u) || (secs > 3600u) || (i1 < 0.1f) || (i2 > 2.0f) || !(i2 > i1)) {
-		err_println("motor dyn: heat %" PRIu32 " s, %.3f / %.3f A not possible (5..3600 s, 0.1 <= i1 < i2 <= 2 A)", secs, i1, i2);
+// heat (2d): off_deg 0, test false. R test (id_rfix): current along the rotor angle off_deg (el.), i1 from 0.02 A, the result sets no parameters.
+static int _prepare_heat(uint32_t secs, float i1, float i2, float off_deg, bool test) {
+	const float i_min = test ? 0.02f : 0.1f;
+	if ((secs < 5u) || (secs > 3600u) || (i1 < i_min) || (i2 > 2.0f) || !(i2 > i1)) {
+		err_println("motor dyn: heat %" PRIu32 " s, %.3f / %.3f A not possible (5..3600 s, %.2f <= i1 < i2 <= 2 A)", secs, i1, i2, i_min);
 		return -1;
 	}
+	if (test && !_res.theta0_valid)
+		warn_println("motor dyn: R test: theta0 is not known (id_spin): the frame angle is relative to an unknown rotor angle");
 	if (_prepare_common(DYN_HEAT) != 0)
 		return -1;
+	// copper loss at i2 (R_eff with a margin for the hot winding)
+	if (!_pd_ok(_k.kp * 1.3f * (_p.r + _p.r_dt) * i2 * i2, test ? "R test" : "heating"))
+		return -1;
+	_c.heat_off = off_deg / 360.0f;
+	_c.heat_test = test;
 	memset(&_hw_acc, 0, sizeof(_hw_acc));
 	_hw_count = 0;
 	_hl_n = 0;
@@ -1050,8 +1428,8 @@ static int _prepare_heat(uint32_t secs, float i1, float i2) {
 	_c.heat_i1 = i1;
 	_c.heat_i2 = i2;
 	_c.heat_loops = secs * SMOL_SERVO_LOOP_FREQ_HZ;
-	info_println("motor dyn: heating, d-axis current %.3f / %.3f A (square wave, %.0f ms per level) in a fixed frame, %" PRIu32 " s, R in windows of %.1f s",
-		i1, i2, 1e3f * (float)DYN_HEAT_HALF / DYN_FLOOP, secs, (float)DYN_HEAT_WIN / DYN_FLOOP);
+	info_println("motor dyn: %s, current %.3f / %.3f A (square wave, %.0f ms per level) in a fixed frame at %.1f deg el. from the rotor d axis, %" PRIu32 " s, R in windows of %.1f s",
+		test ? "R test" : "heating", i1, i2, 1e3f * (float)DYN_HEAT_HALF / DYN_FLOOP, off_deg, secs, (float)DYN_HEAT_WIN / DYN_FLOOP);
 	return 0;
 }
 
@@ -1065,9 +1443,9 @@ static void _heat_poll(void) {
 			_hl_read = cnt - DYN_HEAT_RING;
 		}
 		const uint32_t slot = _hl_read % DYN_HEAT_RING;
-		float v[6];
+		float v[8];
 		uint32_t nn[3];
-		for (size_t i = 0; i < 6; ++i)
+		for (size_t i = 0; i < 8; ++i)
 			v[i] = _hw_ring_f[slot][i];
 		for (size_t i = 0; i < 3; ++i)
 			nn[i] = _hw_ring_n[slot][i];
@@ -1085,6 +1463,7 @@ static void _heat_poll(void) {
 			_hl_r[_hl_n] = (fabsf(ih - il) > 1e-3f) ? (uh - ul) / (ih - il) : 0.0f;
 			_hl_p[_hl_n] = v[4] / (float)nn[2];
 			_hl_i2[_hl_n] = v[5] / (float)nn[2];
+			_hl_k[_hl_n] = (fabsf(ih - il) > 1e-3f) ? (v[6] / (float)nn[0] - v[7] / (float)nn[1]) / (ih - il) : 0.0f;
 			if ((_hl_n % 10u) == 0u)
 				info_println("motor dyn: heat %.0f s: R %.4f Ohm, power %.3f W, i rms %.3f A", _hl_tm[_hl_n], _hl_r[_hl_n], _hl_p[_hl_n], sqrtf(_hl_i2[_hl_n]));
 			_hl_n += 1u;
@@ -1168,6 +1547,21 @@ static bool _eval_spin(void) {
 		err_println("motor dyn: spin: not sufficient data (the rotor did not turn with the field?)");
 		return false;
 	}
+	// direction check: in the forward part, the field turns +turns revolutions. The encoder must show approx. +turns * 16384 counts.
+	{
+		const double expect = (double)_c.spin_turns * (double)DYN_CPT;
+		const double got = (_d.spin_a0_set && _d.spin_a1_set) ? (double)(_d.spin_a1 - _d.spin_a0) : 0.0;
+		info_println("motor dyn: spin: forward part: encoder %+.0f counts, field %+.0f counts (%s)", got, expect, _motor_str());
+		if (got < -0.5 * expect) {
+			_p.seq ^= 1u;
+			err_println("motor dyn: spin: the rotor turned against the field direction of the encoder. The phase sequence is now changed (seq %" PRIu32 ", %s). Do the test again.", _p.seq, _motor_str());
+			return false;
+		}
+		if (fabs(got - expect) > 0.1 * expect) {
+			err_println("motor dyn: spin: the rotor did not follow the field (encoder %+.0f counts, expected %+.0f): wrong np, or a load", got, expect);
+			return false;
+		}
+	}
 	// mean current vector of each direction in the encoder frame: F = (q2 + j q1) / n
 	const double fr = s2[0] / nn[0], fi = s1[0] / nn[0];
 	const double br = s2[1] / nn[1], bi = s1[1] / nn[1];
@@ -1205,10 +1599,24 @@ static bool _eval_spin(void) {
 	inl[3] = (float)(k_inl * lb[2]);
 	inl[4] = (float)(k_inl * la[4]);
 	inl[5] = (float)(k_inl * lb[4]);
+	// an INL harmonic h per turn that is a multiple of np has the frequency of an electrical harmonic (h / np per electrical period, for example a current sense error).
+	// The spin cannot separate the two: this INL term is not used (42BLF01, np 4: the 4/turn term).
+	{
+		static const int inl_h[3] = {1, 2, 4};
+		for (int ti = 0; ti < 3; ++ti) {
+			if (((uint32_t)inl_h[ti] % _p.np) == 0u) {
+				info_println("motor dyn: spin: INL %d/turn (%.2f counts) not used: the same frequency as the electrical harmonic %u (np %" PRIu32 ")", inl_h[ti],
+					hypot(inl[2 * ti], inl[2 * ti + 1]), (unsigned)((uint32_t)inl_h[ti] / _p.np), _p.np);
+				inl[2 * ti] = 0.0f;
+				inl[2 * ti + 1] = 0.0f;
+			}
+		}
+	}
 	// pass 2: harmonics of the mean torque current (detent) on the angle without the INL
-	static const int harm_e[4] = {1, 2, 4, 8};
+	const int dh = (int)_p.det_h;
+	const int harm_e[4] = {1, 2, dh, 2 * dh};
 	double ha[4] = {0}, hb[4] = {0};
-	// detent amplitude (4 per electrical period) in each electrical period
+	// detent amplitude (det_h per electrical period) in each electrical period
 	// static: the core 0 stack is 4 KB (PICO_STACK_SIZE), an overflow goes into the core 1 stack
 	static double pa[64], pb[64], pn[64];
 	memset(pa, 0, sizeof(pa));
@@ -1227,14 +1635,14 @@ static bool _eval_spin(void) {
 		}
 		const uint32_t per = (uint32_t)(np * ((double)k + 0.5) / (double)DYN_BINS);
 		if (per < 64u) {
-			pa[per] += y * sin(4.0 * the);
-			pb[per] += y * cos(4.0 * the);
+			pa[per] += y * sin((double)dh * the);
+			pb[per] += y * cos((double)dh * the);
 			pn[per] += 1.0;
 		}
 	}
 	iqm[0] /= nn[0];
 	iqm[1] /= nn[1];
-	const double kt = np * (double)_p.psi;
+	const double kt = _kt_d((double)_p.psi);
 	const double i_fric = 0.5 * (iqm[0] - iqm[1]);
 	info_println("motor dyn: spin: theta0 %.2f deg el. (before %.2f), mean i_q forward %.2f mA, back %.2f mA: friction %.2f mA = %.3f mN m (k_t %.4f N m/A from psi %.2f mWb), offset %.2f mA",
 		th0 * 180.0 / M_PI, 360.0 * (double)_p.theta0, 1e3 * iqm[0], 1e3 * iqm[1], 1e3 * i_fric, 1e3 * kt * i_fric, kt, 1e3 * (double)_p.psi, 0.5e3 * (iqm[0] + iqm[1]));
@@ -1263,7 +1671,7 @@ static bool _eval_spin(void) {
 	}
 	if (np_used > 1u) {
 		const double mean = asum / np_used;
-		info_println("motor dyn: spin: detent (4 per el. period) in %" PRIu32 " electrical periods: mean %.2f mA, sd %.2f mA, min %.2f, max %.2f mA", np_used, 1e3 * mean,
+		info_println("motor dyn: spin: detent (%d per el. period) in %" PRIu32 " electrical periods: mean %.2f mA, sd %.2f mA, min %.2f, max %.2f mA", dh, np_used, 1e3 * mean,
 			1e3 * sqrt(fmax(asq / np_used - mean * mean, 0.0)), 1e3 * amin, 1e3 * amax);
 	}
 	info_println("motor dyn: spin: encoder INL 1/turn %.2f counts at %.1f deg, 2/turn %.2f counts at %.1f deg, 4/turn %.2f counts at %.1f deg (a sin(h phi + phase)), 3/turn (not used) %.2f counts",
@@ -1282,9 +1690,101 @@ static bool _eval_spin(void) {
 		_res.rip_b[h] = (float)(2.0 * hb[h] / nb);
 	}
 	_res.det_th0 = (float)th0;
+	_res.det_h = _p.det_h;
 	_res.spin_valid = true;
 	_res.theta0_valid = true;
-	info_println("motor dyn: spin: parameters set: theta0 %.2f deg el., INL. Detent (h 4, 8) kept for the coast fit", 360.0 * th0_rev);
+	info_println("motor dyn: spin: parameters set: theta0 %.2f deg el., INL. Detent (h %d, %d) kept for the coast fit", 360.0 * th0_rev, dh, 2 * dh);
+	return true;
+}
+
+/**
+ * Detent from the speed levels (2b, core 0). For each level, over whole turns (angle weight dtheta = w dt):
+ * a_h = 2 <c(phi) sin(h phi) w> / <w>, b_h = 2 <c(phi) cos(h phi) w> / <w>, c = i_q - J dw/dt / k_t: the torque current of the detent.
+ * The friction and the mean of the J term are 0 over whole turns. The J term without dw/dt: the integral of dw/dt w sin(h phi) dt = -(h np / 2) integral of w^3 cos(h phi) dt.
+ * Sets _res.det_a, _res.det_b (J from _p.j) if not hot, no test i_d, and a spin result (det_th0) exists. Also prints the fit with J free (harmonic h only).
+ */
+static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all) {
+	if (!_res.spin_valid)
+		return false;
+	const double np = (double)_p.np, dh = (double)_p.det_h, j = (double)_p.j;
+	// only levels with a detent frequency well below the angle filter and the current loop (400 Hz): above, the filter speed (J term) and the current have a phase error (sim 17HS16: -16 deg at 300 Hz)
+	static uint32_t sidx[DYN_SEG_MAX];
+	size_t n = 0;
+	for (size_t i = 0; i < n_all; ++i) {
+		const dyn_seg_acc_t* a = &_acc[sidx_all[i]];
+		const double f = fabs((double)a->w / (double)a->n) / (2.0 * M_PI) * np * dh;
+		if (f <= DYN_DET_FMAX)
+			sidx[n++] = sidx_all[i];
+	}
+	if (n < 2u) {
+		info_println("motor dyn: speed: detent: %u levels with a detent frequency <= %.0f Hz: the detent from the spin (2a) stays", (unsigned)n, (double)DYN_DET_FMAX);
+		return false;
+	}
+	static double ar[DYN_SEG_MAX][2], br[DYN_SEG_MAX][2], xa[DYN_SEG_MAX][2], xb[DYN_SEG_MAX][2];
+	double am[2] = {0, 0}, bm[2] = {0, 0};
+	for (size_t i = 0; i < n; ++i) {
+		const dyn_seg_acc_t* a = &_acc[sidx[i]];
+		const double sw = (double)a->w;
+		for (int h = 0; h < 2; ++h) {
+			const double kh = dh * (double)(h + 1);
+			ar[i][h] = 2.0 * (double)a->hs[h] / sw;
+			br[i][h] = 2.0 * (double)a->hc[h] / sw;
+			xa[i][h] = 2.0 * kh * np / (2.0 * kt) * (double)a->w3c[h] / sw;
+			xb[i][h] = 2.0 * kh * np / (2.0 * kt) * (double)a->w3s[h] / sw;
+			am[h] += ar[i][h] + j * xa[i][h];
+			bm[h] += br[i][h] - j * xb[i][h];
+		}
+	}
+	for (int h = 0; h < 2; ++h) {
+		am[h] /= (double)n;
+		bm[h] /= (double)n;
+	}
+	info_println("motor dyn: speed: detent torque current (J %.3g kg m^2): level  w rev/s  h %u: amplitude mA, phase deg (of the h phi frame), J part mA  h %u: amplitude mA, phase deg", j, (unsigned)_p.det_h, 2u * (unsigned)_p.det_h);
+	double sd = 0;
+	for (size_t i = 0; i < n; ++i) {
+		double av[2], bv[2];
+		for (int h = 0; h < 2; ++h) {
+			av[h] = ar[i][h] + j * xa[i][h];
+			bv[h] = br[i][h] - j * xb[i][h];
+		}
+		sd += (av[0] - am[0]) * (av[0] - am[0]) + (bv[0] - bm[0]) * (bv[0] - bm[0]);
+		info_println("motor dyn: speed: detent %2" PRIu32 " %+7.3f  %7.2f %+7.1f %6.2f  %7.2f %+7.1f", sidx[i], (double)_acc[sidx[i]].w / (double)_acc[sidx[i]].n / (2.0 * M_PI),
+			1e3 * hypot(av[0], bv[0]), atan2(bv[0], av[0]) * 180.0 / M_PI, 1e3 * j * hypot(xa[i][0], xb[i][0]), 1e3 * hypot(av[1], bv[1]), atan2(bv[1], av[1]) * 180.0 / M_PI);
+	}
+	sd = sqrt(sd / (double)n);
+	// J free, harmonic h: ar = a - J xa, br = b + J xb
+	double m00 = 0, m02 = 0, m11 = 0, m12 = 0, m22 = 0, v0 = 0, v1 = 0, v2 = 0;
+	for (size_t i = 0; i < n; ++i) {
+		m00 += 1.0;
+		m02 += -xa[i][0];
+		m22 += xa[i][0] * xa[i][0] + xb[i][0] * xb[i][0];
+		m11 += 1.0;
+		m12 += xb[i][0];
+		v0 += ar[i][0];
+		v1 += br[i][0];
+		v2 += -xa[i][0] * ar[i][0] + xb[i][0] * br[i][0];
+	}
+	// normal equations [m00 0 m02; 0 m11 m12; m02 m12 m22] (a b J) = (v0 v1 v2)
+	const double det = m00 * (m11 * m22 - m12 * m12) - m02 * m02 * m11;
+	if (fabs(det) > 1e-12 * (m00 * m11 * m22 + 1e-300)) {
+		const double jf = (m00 * m11 * v2 - m00 * m12 * v1 - m02 * m11 * v0) / det;
+		const double af = (v0 - m02 * jf) / m00, bf = (v1 - m12 * jf) / m11;
+		info_println("motor dyn: speed: detent with J free: h %u %.2f mA, phase %+.1f deg, J %.3g kg m^2 (J used: %.3g)", (unsigned)_p.det_h, 1e3 * hypot(af, bf), atan2(bf, af) * 180.0 / M_PI, jf, j);
+	}
+	const double a0 = (double)_res.det_a[0], b0 = (double)_res.det_b[0];
+	info_println("motor dyn: speed: detent mean: h %u %.2f mA, phase %+.1f deg, sd of the levels %.2f mA; h %u %.2f mA, phase %+.1f deg. Spin (2a): h %u %.2f mA, phase %+.1f deg",
+		(unsigned)_p.det_h, 1e3 * hypot(am[0], bm[0]), atan2(bm[0], am[0]) * 180.0 / M_PI, 1e3 * sd, 2u * (unsigned)_p.det_h, 1e3 * hypot(am[1], bm[1]), atan2(bm[1], am[1]) * 180.0 / M_PI,
+		(unsigned)_p.det_h, 1e3 * hypot(a0, b0), atan2(b0, a0) * 180.0 / M_PI);
+	if (_c.hot || (_c.id_ref != 0.0f))
+		return false;
+	if (sd > DYN_DET_SD_MAX * hypot(am[0], bm[0])) {
+		warn_println("motor dyn: speed: detent: the levels do not agree (sd more than %.0f %% of the amplitude): the detent from the spin (2a) stays", 100.0 * DYN_DET_SD_MAX);
+		return false;
+	}
+	for (int h = 0; h < 2; ++h) {
+		_res.det_a[h] = (float)am[h];
+		_res.det_b[h] = (float)bm[h];
+	}
 	return true;
 }
 
@@ -1294,11 +1794,15 @@ static bool _eval_speed(void) {
 	const double r_fit = _c.hot && _res.heat_valid ? (double)_p.r + (double)(_res.r_hot - _res.r0_heat) : (double)_p.r;
 	// static: the core 0 stack is 4 KB (PICO_STACK_SIZE), an overflow goes into the core 1 stack
 	static double we[DYN_SEG_MAX], wm[DYN_SEG_MAX], ud[DYN_SEG_MAX], uq[DYN_SEG_MAX], id[DYN_SEG_MAX], iq[DYN_SEG_MAX];
+	// means of w_e i_q, w_e i_d (rad/s A), and the friction current <w i_q> / <w> (A)
+	static double weiq[DYN_SEG_MAX], weid[DYN_SEG_MAX], iqf[DYN_SEG_MAX];
+	// segment index of each used level
+	static uint32_t sidx[DYN_SEG_MAX];
 	// time of the middle of the mean window of each segment, from the start of the test (s)
 	static double tmid[DYN_SEG_MAX];
 	size_t n = 0;
 	uint32_t seg_start = _d.settle_end;
-	info_println("motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (%" PRIu32 " loops at the voltage limit in all)", _d.sat);
+	info_println("motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (%" PRIu32 " loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= %.0f Hz, else the mean of i_q - detent feedforward", _d.sat, (double)DYN_DET_FMAX);
 	for (uint32_t s = 0; s < _c.nseg; ++s) {
 		const dyn_seg_acc_t* a = &_acc[s];
 		const double t_mid = ((double)seg_start + 0.5 * (double)(_seg[s].acc0 + _seg[s].acc1)) / DYN_FLOOP;
@@ -1309,15 +1813,23 @@ static bool _eval_speed(void) {
 			warn_println("motor dyn: speed: segment %" PRIu32 ": %" PRIu32 " of %" PRIu32 " loops at the voltage limit, not used", s, a->sat, a->n);
 			continue;
 		}
+		if ((_seg[s].turns > 0u) && !a->acc_done)
+			warn_println("motor dyn: speed: segment %" PRIu32 ": less than %" PRIu32 " whole turns in the window: the detent and the speed ripple do not fully cancel", s, _seg[s].turns);
 		const double k = 1.0 / (double)a->n;
 		wm[n] = a->w * k;
+		weiq[n] = np * a->wiq * k;
+		weid[n] = np * a->wid * k;
+		// friction current: from the energy if the detent frequency is low (large speed ripple, accurate filter speed), else the time mean without the detent feedforward (small speed ripple)
+		const double f_det = fabs((double)a->w * k) / (2.0 * M_PI) * np * (double)_p.det_h;
+		iqf[n] = (f_det <= DYN_DET_FMAX) ? (double)a->wiq / (double)a->w : (double)a->iqn * k;
+		sidx[n] = s;
 		we[n] = np * wm[n];
 		ud[n] = a->ud * k;
 		uq[n] = a->uq * k;
 		id[n] = a->id * k;
 		iq[n] = a->iq * k;
 		tmid[n] = t_mid;
-		info_println("motor dyn: speed: %2" PRIu32 " %+7.3f %+7.4f %+7.4f %+8.2f %+8.2f %4" PRIu32, s, wm[n] / (2.0 * M_PI), ud[n], uq[n], 1e3 * id[n], 1e3 * iq[n], a->sat);
+		info_println("motor dyn: speed: %2" PRIu32 " %+7.3f %+7.4f %+7.4f %+8.2f %+8.2f %4" PRIu32 "  friction current %+8.2f mA", s, wm[n] / (2.0 * M_PI), ud[n], uq[n], 1e3 * id[n], 1e3 * iq[n], a->sat, 1e3 * iqf[n]);
 		n += 1;
 	}
 	if (n < 4) {
@@ -1326,7 +1838,8 @@ static bool _eval_speed(void) {
 	}
 	static double yq[DYN_SEG_MAX], yd[DYN_SEG_MAX], x2[DYN_SEG_MAX], sg[DYN_SEG_MAX];
 	for (size_t i = 0; i < n; ++i) {
-		yq[i] = uq[i] - we[i] * (double)_p.l * id[i];
+		// the time means of the products (the speed ripple is large on a motor with a large detent)
+		yq[i] = uq[i] - (double)_p.l * weid[i];
 		x2[i] = we[i] * we[i];
 		sg[i] = (wm[i] >= 0.0) ? 1.0 : -1.0;
 	}
@@ -1348,22 +1861,26 @@ static bool _eval_speed(void) {
 		1e3 * psi, r_fit, 1e3 * sqrt(ss / n), 1e3 * psi2, r2, 1e3 * rms2, ok2 ? "" : " (singular)");
 	// d axis: u_d - R i_d + w_e L i_q = psi w_e eps, eps = eps0 + w_e (t_adv - t_d)
 	for (size_t i = 0; i < n; ++i)
-		yd[i] = (ud[i] - r_fit * id[i] + we[i] * (double)_p.l * iq[i]) / psi;
+		yd[i] = (ud[i] - r_fit * id[i] + (double)_p.l * weiq[i]) / psi;
 	double eps0 = 0, c1 = 0, rmsd = 0;
 	const bool okd = _lsq2(we, x2, yd, n, &eps0, &c1, &rmsd);
 	const double t_d = (double)_p.t_adv - c1;
 	info_println("motor dyn: speed: frame error eps0 %.3f deg el., speed term %.2f us: delay t_d %.1f us (advance was %.1f us), rms %.2f mV%s",
 		eps0 * 180.0 / M_PI, 1e6 * c1, 1e6 * t_d, 1e6 * (double)_p.t_adv, 1e3 * rmsd * psi, okd ? "" : " (singular)");
-	// friction: k_t i_q = tau_c sign(w) + B w
-	const double kt = np * psi;
+	// friction: k_t <w i_q> / <w> = tau_c sign(w) + B w. Over whole turns, the detent energy and the kinetic energy at the end are the values at the start: only the friction does work.
+	const double kt = _kt_d(psi);
 	static double tq[DYN_SEG_MAX];
 	for (size_t i = 0; i < n; ++i)
-		tq[i] = kt * iq[i];
+		tq[i] = kt * iqf[i];
 	double tau_c = 0, b = 0, rmsf = 0;
 	const bool okf = _lsq2(sg, wm, tq, n, &tau_c, &b, &rmsf);
 	info_println("motor dyn: speed: friction from the measured current: tau_c %.3f mN m, B %.4f mN m s (%.4f mN m per rev/s), rms %.3f mN m%s. The current sense error at speed is in these values (the coast test gives the mechanical values)",
 		1e3 * tau_c, 1e3 * b, 2e3 * M_PI * b, 1e3 * rmsf, okf ? "" : " (singular)");
-	if (!_c.hot) {
+	const bool det_ok = _detent_from_speed(kt, n, sidx);
+	if (_c.id_ref != 0.0f) {
+		info_println("motor dyn: speed: i_d %.3f A (test setting): no parameters set", _c.id_ref);
+	}
+	else if (!_c.hot) {
 		_p.psi = (float)psi;
 		if (okd) {
 			double th = (double)_p.theta0 + eps0 / (2.0 * M_PI);
@@ -1376,6 +1893,8 @@ static bool _eval_speed(void) {
 			_p.tau_ci = (float)tau_c;
 			_p.b_i = (float)b;
 		}
+		if (det_ok)
+			info_println("motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)");
 		_res.psi_cold = (float)psi;
 		_res.psi_cold_valid = true;
 		_res.cold_n = 0;
@@ -1402,7 +1921,7 @@ static bool _eval_speed(void) {
 			double pc = pc_fit;
 			bool pair = false;
 			for (uint32_t c = 0; c < _res.cold_n; ++c) {
-				if (fabs((double)_res.cold_w[c] - wm[i]) < 0.05 * 2.0 * M_PI) {
+				if (fabs((double)_res.cold_w[c] - wm[i]) < fmax(0.05 * 2.0 * M_PI, 0.05 * fabs(wm[i]))) {
 					pc = (double)_res.cold_psi[c];
 					pair = true;
 				}
@@ -1438,7 +1957,7 @@ static double _tail_speed(const dyn_seg_acc_t* a) {
 
 static bool _eval_ramps(void) {
 	const double dt = 1.0 / (double)SMOL_SERVO_LOOP_FREQ_HZ;
-	const double kt = (double)_p.np * (double)_p.psi;
+	const double kt = _kt_d((double)_p.psi);
 	double num_up = 0, den_up = 0, num_dn = 0, den_dn = 0;
 	static double js[DYN_SEG_MAX];
 	size_t nj = 0;
@@ -1495,26 +2014,31 @@ static bool _eval_ramps(void) {
 }
 
 /**
- * Coast model: J theta'' = -k_t y_det(theta) - tau_c sgn - B omega. The detent y_det is from 2a. RK4 with the loop period from the sample i0 on.
- * p: theta offset (rad), omega at i0 (rad/s), tau_c (N m), B (N m s), J (kg m^2). Writes theta (rad) at the samples i0..i1-1 into th.
+ * Coast model: J theta'' = -s_det k_t y_det(theta) - tau_c sgn - B omega. The detent y_det is from 2a, s_det is a scale factor. RK4 with the loop period from the sample i0 on.
+ * p: theta offset (rad), omega at i0 (rad/s), tau_c (N m), B (N m s), s_det, J (kg m^2).
+ * s_det: the open-loop spin (2a) gives the detent with a small error (42BLF01 sim: +2.5 % at 0.2 rev/s, probably the inertial torque of the rotor oscillation).
+ * When the detent torque is larger than the friction and the coast is short, this error gives a large error of tau_c and B (sim: tau_c 0.45 instead of 1.0 mN m). Thus the fit has s_det free.
  */
 typedef struct {
 	double th_abs0;
 	double sgn;
 	double kt;
 	uint32_t np;
+	float det_h;
+	// detent phase shift (rad of the h phi frame, the 2h terms shift by twice this value): the phase check
+	float det_off;
 } coast_model_t;
 
 static inline float _coast_acc(const coast_model_t* m, const double* p, float th, float w) {
 	float tq = -(float)m->sgn * (float)p[2] - (float)p[3] * w;
 	if (_res.spin_valid) {
 		const float ph = (float)m->np * ((float)m->th_abs0 + th) - _res.det_th0;
-		const float s4 = sinf(4.0f * ph), c4 = cosf(4.0f * ph);
+		const float s4 = sinf(m->det_h * ph + m->det_off), c4 = cosf(m->det_h * ph + m->det_off);
 		const float s8 = 2.0f * s4 * c4, c8 = c4 * c4 - s4 * s4;
 		const float y = _res.det_a[0] * s4 + _res.det_b[0] * c4 + _res.det_a[1] * s8 + _res.det_b[1] * c8;
-		tq -= (float)m->kt * y;
+		tq -= (float)m->kt * (float)p[4] * y;
 	}
-	return tq / (float)p[4];
+	return tq / (float)p[5];
 }
 
 // one RK4 step of the coast model (h = loop period)
@@ -1529,8 +2053,8 @@ static inline void _coast_rk4(const coast_model_t* m, const double* p, float* x,
 	*w = w0 + h / 6.0f * (k1w + 2.0f * k2w + 2.0f * k3w + k4w);
 }
 
-// solves A x = b (n <= 5) with Gaussian elimination and partial pivoting. Returns false if singular.
-static bool _solve(double a[5][5], double* b, int n) {
+// solves A x = b (n <= 6) with Gaussian elimination and partial pivoting. Returns false if singular.
+static bool _solve(double a[6][6], double* b, int n) {
 	for (int c = 0; c < n; ++c) {
 		int piv = c;
 		for (int r = c + 1; r < n; ++r)
@@ -1587,20 +2111,21 @@ static double _coast_cost(const coast_model_t* m, uint32_t i0, uint32_t i1, cons
 }
 
 /**
- * Gauss-Newton fit of the coast model to the angle samples i0..i1-1. p: theta offset (rad), omega at i0 (rad/s), tau_c (N m), B (N m s), J (kg m^2). nfit 4: J fixed, 5: J free.
+ * Gauss-Newton fit of the coast model to the angle samples i0..i1-1. p: theta offset (rad), omega at i0 (rad/s), tau_c (N m), B (N m s), s_det, J (kg m^2).
+ * nfit: the first nfit parameters are free. 4: s_det and J fixed, 5: J fixed, 6: all free.
  * The base model and the nfit models with one changed parameter run together (numerical Jacobian without column buffers). Returns the rms residual (rad), or a negative value. sd: standard deviations (white residuals assumed).
  */
 static double _coast_fit(const coast_model_t* m, uint32_t i0, uint32_t i1, double* p, int nfit, double* sd) {
 	const float th0 = _coast_rad(i0);
-	static const double rel_step[5] = {1e-5, 1e-4, 1e-3, 1e-3, 1e-3};
-	static const double min_step[5] = {1e-5, 1e-3, 1e-6, 1e-7, 1e-9};
+	static const double rel_step[6] = {1e-5, 1e-4, 1e-3, 1e-3, 1e-3, 1e-3};
+	static const double min_step[6] = {1e-5, 1e-3, 1e-6, 1e-7, 1e-3, 1e-9};
 	double rms = -1.0;
 	for (int it = 0; it < 12; ++it) {
-		double q[6][5];
-		double dp[5];
-		float x[6], w[6];
+		double q[7][6];
+		double dp[6];
+		float x[7], w[7];
 		for (int k = 0; k <= nfit; ++k) {
-			for (int j = 0; j < 5; ++j)
+			for (int j = 0; j < 6; ++j)
 				q[k][j] = p[j];
 			if (k > 0) {
 				dp[k - 1] = fmax(rel_step[k - 1] * fabs(p[k - 1]), min_step[k - 1]);
@@ -1609,15 +2134,15 @@ static double _coast_fit(const coast_model_t* m, uint32_t i0, uint32_t i1, doubl
 			x[k] = th0 + (float)q[k][0];
 			w[k] = (float)q[k][1];
 		}
-		double ata[5][5] = {{0}};
-		double atr[5] = {0};
+		double ata[6][6] = {{0}};
+		double atr[6] = {0};
 		double ss = 0;
 		uint32_t nv = 0;
 		for (uint32_t i = i0; i < i1; ++i) {
 			const float d = _coast_rad(i);
 			if (d != DYN_COAST_INVALID) {
 				const double r = (double)d - (double)x[0];
-				double col[5];
+				double col[6];
 				for (int k = 0; k < nfit; ++k)
 					col[k] = ((double)x[k + 1] - (double)x[0]) / dp[k];
 				ss += r * r;
@@ -1635,15 +2160,16 @@ static double _coast_fit(const coast_model_t* m, uint32_t i0, uint32_t i1, doubl
 			for (int b = 0; b < a; ++b)
 				ata[a][b] = ata[b][a];
 		rms = (nv > 0u) ? sqrt(ss / nv) : -1.0;
-		double cov[5][5];
+		// static: the core 0 stack is 4 KB (core 0 only, not reentrant)
+		static double cov[6][6];
 		memcpy(cov, ata, sizeof(cov));
 		if (!_solve(ata, atr, nfit))
 			return -1.0;
 		// step control: halve the step while the cost increases
 		double step = 1.0;
-		double pn[5];
+		double pn[6];
 		for (int h = 0; h < 10; ++h) {
-			for (int k = 0; k < 5; ++k)
+			for (int k = 0; k < 6; ++k)
 				pn[k] = p[k] + ((k < nfit) ? step * atr[k] : 0.0);
 			if (_coast_cost(m, i0, i1, pn) <= ss)
 				break;
@@ -1658,8 +2184,8 @@ static double _coast_fit(const coast_model_t* m, uint32_t i0, uint32_t i1, doubl
 		if (sd && last) {
 			const double s2 = (nv > (uint32_t)nfit) ? ss / (double)(nv - (uint32_t)nfit) : 0.0;
 			for (int k = 0; k < nfit; ++k) {
-				double e[5] = {0};
-				double c2[5][5];
+				double e[6] = {0};
+				static double c2[6][6];
 				memcpy(c2, cov, sizeof(c2));
 				e[k] = 1.0;
 				sd[k] = _solve(c2, e, nfit) ? sqrt(fmax(e[k], 0.0) * s2) : 0.0;
@@ -1715,25 +2241,53 @@ static bool _eval_coast(void) {
 	coast_model_t m = {
 		.th_abs0 = ((double)_d.coast_raw0 - (double)_d.coast_inl0) * k_rad,
 		.sgn = (w0 >= 0.0) ? 1.0 : -1.0,
-		.kt = (double)_p.np * (double)_p.psi,
+		.kt = _kt_d((double)_p.psi),
 		.np = _p.np,
+		.det_h = (float)_res.det_h,
+		.det_off = 0.0f,
 	};
-	double p[5] = {0.0, w0, (double)_p.tau_ci, (double)_p.b_i, (double)_p.j};
-	double sd[5] = {0};
-	const double rms = _coast_fit(&m, i0, i1, p, 4, sd);
+	double p[6] = {0.0, w0, (double)_p.tau_ci, (double)_p.b_i, 1.0, (double)_p.j};
+	double sd[6] = {0};
+	// s_det free if there is a detent from 2a (else its column is zero)
+	const int nfc = _res.spin_valid ? 5 : 4;
+	const double rms = _coast_fit(&m, i0, i1, p, nfc, sd);
 	if (rms < 0.0) {
 		err_println("motor dyn: coast: fit failed");
 		return false;
 	}
 	const double t_fit = (double)(i1 - i0) * (double)DYN_DT;
-	info_println("motor dyn: coast: start %.3f rev/s, %.1f ms to 30 %% (%" PRIu32 " samples, %" PRIu32 " not valid), %.3f turns: tau_c %.3f +- %.3f mN m, B %.4f +- %.4f mN m s, rms %.2f counts (J %.4g fixed)",
-		p[1] / (2.0 * M_PI), 1e3 * t_fit, i1 - i0, nbad, ((double)_coast_rad(i1) - (double)_coast_rad(i0)) / (2.0 * M_PI), 1e3 * p[2], 1e3 * sd[2], 1e3 * p[3], 1e3 * sd[3], rms / k_rad, p[4]);
-	double q[5] = {p[0], p[1], p[2], p[3], p[4]};
-	double sdq[5] = {0};
-	const double rms5 = _coast_fit(&m, i0, i1, q, 5, sdq);
-	if (rms5 >= 0.0)
-		info_println("motor dyn: coast: with J free: J %.4g +- %.2g kg m^2, tau_c %.3f mN m, B %.4f mN m s, rms %.2f counts (a check of J and of the detent from 2a)",
-			q[4], sdq[4], 1e3 * q[2], 1e3 * q[3], rms5 / k_rad);
+	info_println("motor dyn: coast: start %.3f rev/s, %.1f ms to 30 %% (%" PRIu32 " samples, %" PRIu32 " not valid), %.3f turns: tau_c %.3f +- %.3f mN m, B %.4f +- %.4f mN m s, detent scale %.4f +- %.4f%s, rms %.2f counts (J %.4g fixed)",
+		p[1] / (2.0 * M_PI), 1e3 * t_fit, i1 - i0, nbad, ((double)_coast_rad(i1) - (double)_coast_rad(i0)) / (2.0 * M_PI), 1e3 * p[2], 1e3 * sd[2], 1e3 * p[3], 1e3 * sd[3],
+		p[4], sd[4], (nfc == 5) ? "" : " (no detent)", rms / k_rad, p[5]);
+	if (nfc == 5) {
+		// the coast gives the torques divided by J only. The detent relative to the friction does not need J or k_t: with the Coulomb friction current of 2b (tau_ci from the measured current),
+		// the detent in current units = s_det |y_det| tau_ci / tau_c. Not B: B_i of 2b is from 2.5 rev/s and less (sim 42BLF01: -5 % at 15 rev/s with B).
+		const double wm = ((double)_coast_rad(i1) - (double)_coast_rad(i0)) / t_fit;
+		const double ya = hypot((double)_res.det_a[0], (double)_res.det_b[0]);
+		const double fr_c = (double)_p.tau_ci, fr_p = p[2];
+		if (fr_p > 0.0)
+			info_println("motor dyn: coast: detent h %u from the coast and the 2b friction current: %.2f mA (model %.2f mA x s_det %.4f x tau_ci / tau_c %.4f, mean speed %.2f rev/s); J that agrees with the 2b friction: %.4g kg m^2",
+				(unsigned)_res.det_h, 1e3 * p[4] * ya * fr_c / fr_p, 1e3 * ya, p[4], fr_c / fr_p, fabs(wm) / (2.0 * M_PI), p[5] * fr_c / fr_p);
+		// detent phase: fits with the detent shifted by -5 and +5 deg (h phi frame), parabola through the 3 rms values
+		double rr[3] = {rms, 0.0, 0.0};
+		const float offs[2] = {-5.0f, 5.0f};
+		bool okp = true;
+		for (int k = 0; k < 2; ++k) {
+			coast_model_t mk = m;
+			mk.det_off = offs[k] * (float)(M_PI / 180.0);
+			double q[6] = {p[0], p[1], p[2], p[3], p[4], p[5]};
+			rr[k + 1] = _coast_fit(&mk, i0, i1, q, 5, NULL);
+			okp = okp && (rr[k + 1] >= 0.0);
+		}
+		if (okp) {
+			// rms^2 at -5, 0, +5 deg
+			const double a = rr[1] * rr[1], b = rr[0] * rr[0], c = rr[2] * rr[2];
+			const double den = a - 2.0 * b + c;
+			const double best = (den > 0.0) ? 5.0 * 0.5 * (a - c) / den : 0.0;
+			info_println("motor dyn: coast: detent phase check: rms %.2f / %.2f / %.2f counts at -5 / 0 / +5 deg: best shift %+.1f deg (h phi frame)%s",
+				rr[1] / k_rad, rr[0] / k_rad, rr[2] / k_rad, best, (den > 0.0) ? "" : " (no minimum)");
+		}
+	}
 	// use the result only if the fit determines it: sd(tau_c) <= 20 % of tau_c, and B not clearly negative
 	if (!((p[2] > 0.0) && (sd[2] <= 0.2 * p[2]) && (p[3] > -2.0 * sd[3]))) {
 		warn_println("motor dyn: coast: tau_c %.3f +- %.3f mN m, B %.4f +- %.4f mN m s not determined: not used (the rotor stops too fast, high drag torque?)",
@@ -1828,6 +2382,31 @@ static bool _eval_heat(void) {
 	}
 	else
 		info_println("motor dyn: heat: temperature rise %.1f K at the end. tau %.0f s is not determined (the run is too short or the change too small): no R_th, C_th", dt_end, best_tau);
+	{
+		// mean and sd of the window values, and the rotor motion
+		double m = 0, q = 0;
+		for (uint32_t i = 0; i < _hl_n; ++i)
+			m += _hl_r[i];
+		m /= _hl_n;
+		for (uint32_t i = 0; i < _hl_n; ++i)
+			q += ((double)_hl_r[i] - m) * ((double)_hl_r[i] - m);
+		double km = 0, kq = 0;
+		for (uint32_t i = 0; i < _hl_n; ++i)
+			km += _hl_k[i];
+		km /= _hl_n;
+		for (uint32_t i = 0; i < _hl_n; ++i)
+			kq += ((double)_hl_k[i] - km) * ((double)_hl_k[i] - km);
+		info_println("motor dyn: heat: R of the windows: mean %.4f Ohm, sd %.4f Ohm (%" PRIu32 " windows), frame %.1f deg el. from the rotor d axis, rotor motion max %" PRIu32 " counts (%.2f deg el.)",
+			m, sqrt(q / (_hl_n - 1u)), _hl_n, 360.0 * (double)_c.heat_off, _d.heat_dmax, 360.0 * (double)_p.np * (double)_d.heat_dmax / (double)DYN_CPT);
+		// the EMF psi_m omega_e is on the rotor q axis: on the frame d axis it is psi_m omega_e sin(off)
+		const double se = sin(2.0 * M_PI * (double)_c.heat_off);
+		info_println("motor dyn: heat: d omega_e / dI %.3f rad/s per A (sd %.3f): EMF part psi_m sin(%.1f deg) times this value, R without it %.4f Ohm (psi_m %.2f mWb), %.4f Ohm (psi_m 9.4 mWb)",
+			km, sqrt(kq / (_hl_n - 1u)), 360.0 * (double)_c.heat_off, m - se * (double)_p.psi * km, 1e3 * (double)_p.psi, m - se * 9.4e-3 * km);
+	}
+	if (_c.heat_test) {
+		info_println("motor dyn: R test: no parameters set");
+		return true;
+	}
 	_res.heat_valid = true;
 	_res.r_hot = (float)r_end;
 	_res.r0_heat = (float)best_r0;
@@ -1868,10 +2447,11 @@ static int _start_stage(dyn_stage_t st) {
 		case ST_SPIN: r = _prepare_spin(_seq.spin_i, _seq.spin_w, _seq.spin_turns); break;
 		case ST_SPEED: r = _prepare_speed(false); break;
 		case ST_RAMPS: r = _prepare_ramps(); break;
-		case ST_HEAT: r = _prepare_heat(_seq.heat_s, _seq.heat_i1, _seq.heat_i2); break;
+		case ST_HEAT: r = _prepare_heat(_seq.heat_s, _seq.heat_i1, _seq.heat_i2, 0.0f, false); break;
+		case ST_RFIX: r = _prepare_heat(_seq.rfix_s, _seq.rfix_i1, _seq.rfix_i2, _seq.rfix_deg, true); break;
 		case ST_SPEED_HOT: r = _prepare_speed(true); break;
 		case ST_COAST_F: r = _prepare_coast(_seq.coast_w); break;
-		case ST_COAST_B: r = _prepare_coast(-_seq.coast_w); break;
+		case ST_COAST_B: r = _prepare_coast(-_seq.coast_w); break;  // -0.0f: backward at the EMF speed limit
 	}
 	if (r != 0)
 		return r;
@@ -1949,7 +2529,9 @@ void smol_motor_dyn_core0_run(void) {
 int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 	if (!_res.theta0_valid)
 		return -1;
+	m->phases = _p.phases;
 	m->shared = _p.shared;
+	m->seq = _p.seq;
 	m->np = _p.np;
 	m->r = _p.r;
 	m->l = _p.l;
@@ -1969,15 +2551,16 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 		m->rip_b[h] = _res.rip_b[h];
 	}
 	m->det_th0 = _res.det_th0;
+	m->det_h = _res.det_h;
 	*psi_measured = _res.psi_cold_valid;
 	return 0;
 }
 
 static void _print_param(void) {
-	info_println("motor dyn: parameters: shared %c, np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb, theta0 %.2f deg el., t_adv %.1f us",
-		_tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, 360.0f * _p.theta0, 1e6f * _p.t_adv);
-	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz",
-		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w);
+	info_println("motor dyn: parameters: %s (phases %" PRIu32 ", seq %" PRIu32 ", shared %c), np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb (k_t %.4f N m/A), theta0 %.2f deg el., t_adv %.1f us, det_h %" PRIu32,
+		_motor_str(), _p.phases, _p.seq, _tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, (float)_kt_d((double)_p.psi), 360.0f * _p.theta0, 1e6f * _p.t_adv, _p.det_h);
+	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz, id_run %.3f A",
+		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w, _p.id_run);
 }
 
 // up to n numbers into v (the missing ones keep their value). Returns -1 on a syntax error.
@@ -2011,7 +2594,14 @@ static int _set_param(const char* args) {
 		return -1;
 	if (smol_servo_loop_state() == SMOL_LOOP_MOTOR_ID)
 		return -1;
-	if (!strcmp(name, "shared")) _p.shared = (uint32_t)v;
+	if (!strcmp(name, "phases")) {
+		// also the default detent harmonic of the motor type
+		_p.phases = (uint32_t)v;
+		_p.det_h = (_p.phases == 3u) ? 6u : 4u;
+	}
+	else if (!strcmp(name, "seq")) _p.seq = (v != 0.0) ? 1u : 0u;
+	else if (!strcmp(name, "det_h")) _p.det_h = (uint32_t)v;
+	else if (!strcmp(name, "shared")) _p.shared = (uint32_t)v;
 	else if (!strcmp(name, "np")) _p.np = (uint32_t)v;
 	else if (!strcmp(name, "r")) _p.r = (float)v;
 	else if (!strcmp(name, "r_dt")) _p.r_dt = (float)v;
@@ -2030,6 +2620,7 @@ static int _set_param(const char* args) {
 	else if (!strcmp(name, "i_max")) _p.i_max = (float)v;
 	else if (!strcmp(name, "f_i")) _p.f_i = (float)v;
 	else if (!strcmp(name, "f_w")) _p.f_w = (float)v;
+	else if (!strcmp(name, "id_run_ma")) _p.id_run = (float)(1e-3 * v);
 	else if (!strcmp(name, "inl")) {
 		for (int i = 0; i < SMOL_INL_N; ++i)
 			_p.inl[i] = 0.0f;
@@ -2075,8 +2666,22 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		static const dyn_stage_t l[] = {ST_HEAT, ST_SPEED_HOT};
 		_seq_start(l, 2);
 	}
+	else if (!strcmp(cmd, "id_rfix")) {
+		// id_rfix [s] [current 1 mA] [current 2 mA] [angle deg el.], default 20 50 100 90: R = dU / dI in a fixed frame at the angle from the rotor d axis (90: q axis). The rotor must not turn (small currents: the friction holds it).
+		double v[4] = {(double)_seq.rfix_s, 1e3 * _seq.rfix_i1, 1e3 * _seq.rfix_i2, _seq.rfix_deg};
+		if (_args_f(args, v, 4) < 0) {
+			warn_println("usage: id_rfix [s] [current 1 mA] [current 2 mA] [angle deg el.]");
+			return true;
+		}
+		_seq.rfix_s = (uint32_t)v[0];
+		_seq.rfix_i1 = (float)(1e-3 * v[1]);
+		_seq.rfix_i2 = (float)(1e-3 * v[2]);
+		_seq.rfix_deg = (float)v[3];
+		static const dyn_stage_t l[] = {ST_RFIX};
+		_seq_start(l, 1);
+	}
 	else if (!strcmp(cmd, "id_coast")) {
-		// id_coast [coasts per direction] [speed mrev/s], default 3 2500: the coast part of step 2c
+		// id_coast [coasts per direction] [speed mrev/s], default 3 0: the coast part of step 2c. Speed 0: the EMF speed limit of the motor
 		double v[2] = {(double)_seq.coast_reps, 1e3 * _seq.coast_w};
 		if ((_args_f(args, v, 2) < 0) || (v[0] < 1.0) || (v[0] > 7.0)) {
 			warn_println("usage: id_coast [coasts per direction 1..7] [speed mrev/s]");
@@ -2110,6 +2715,20 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		for (uint32_t i = 0; i < _d.coast_n; i += st)
 			info_println("motor dyn: coast %4" PRIu32 " %.2f", i, _coast[i]);
 	}
+	else if (!strcmp(cmd, "dyn_speed_dump")) {
+		// dyn_speed_dump: the trace of the last speed levels (step 2b). Channels: see _trc.
+		info_println("motor dyn: speed dump: %u segments, %u bins, loop %.0f Hz, VBUS %.3f V, cc/V %.3f, np %u, theta0 %.5f rev, t_adv %.3g s, base A %.5f B %.5f C %.5f A, terminals a %u b %u c %u",
+			DYN_TR_SEG, DYN_TR_N, DYN_FLOOP, _p.vbus, _k.cc_per_v, (unsigned)_p.np, _p.theta0, _p.t_adv, _d.base[0], _d.base[1], _d.base[2], (unsigned)_k.ta, (unsigned)_k.tb, (unsigned)_k.tc);
+		for (uint32_t s = 0; s < DYN_TR_SEG; ++s)
+			info_println("motor dyn: tseg %" PRIu32 " w %.3f rev/s dec %" PRIu32 " k0 %" PRIu32 " n %" PRIu32, s, (s < _c.nseg) ? _seg[s].w : 0.0f, _tr_dec[s], _tr_k0[s], _tr_cnt[s]);
+		for (uint32_t s = 0; s < DYN_TR_SEG; ++s) {
+			for (uint32_t j = 0; j < _tr_cnt[s]; ++j) {
+				const int16_t* r = _trc[s][j];
+				info_println("motor dyn: tr %" PRIu32 " %" PRIu32 " %d %d %d %d %d %d %d %d %d %d %d %d %d %d %u", s, j,
+					r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], (unsigned)(uint16_t)r[14]);
+			}
+		}
+	}
 	else if (!strcmp(cmd, "dyn_spin_dump")) {
 		// dyn_spin_dump: the bins of the last spin (step 2a), at constant speed only. Per bin: the bin number, then for forward and back: samples, mean q1, mean q2 (A).
 		// q1 (q part) and q2 (d part) are in the frame of the raw electrical angle np raw14: no theta0, no INL correction.
@@ -2126,7 +2745,7 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 	}
 	else if (!strcmp(cmd, "dyn_set")) {
 		if (_set_param(args) != 0)
-			warn_println("usage: dyn_set <shared|np|r|r_dt|l_mh|psi_mwb|theta0_deg|t_adv_us|tau_c_mnm|b_mnms|tau_ci_mnm|b_i_mnms|j_gcm2|i_max|f_i|f_w|inl> <value> (not while a test runs; inl clears the INL)");
+			warn_println("usage: dyn_set <phases|seq|det_h|shared|np|r|r_dt|l_mh|psi_mwb|theta0_deg|t_adv_us|tau_c_mnm|b_mnms|tau_ci_mnm|b_i_mnms|j_gcm2|i_max|f_i|f_w|id_run_ma|inl> <value> (not while a test runs; inl clears the INL)");
 		else
 			_print_param();
 	}

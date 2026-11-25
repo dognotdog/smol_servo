@@ -1,0 +1,81 @@
+WRN 6.093865 unknown command: 
+INF 7.361821 TMC6200 enabled, VS 20000 mV
+INF 8.624663 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 8.644118 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 9.870215 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 9.889562 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 11.127063 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 11.146500 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 12.379860 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 12.399303 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 13.646901 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 13.666338 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 14.896133 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 6.9400 mWb (k_t 0.0416 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 14.915574 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 16.128619 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 6.9400 mWb (k_t 0.0416 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 16.148055 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 2.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 17.364421 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 20.03 V
+INF 30.399985 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260201 valid, 0 not valid, i rms 0.884 / 0.882 A
+INF 30.413587 motor dyn: spin: forward part: encoder +16381 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 30.476183 motor dyn: spin: INL 4/turn (16.78 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 30.570925 motor dyn: spin: theta0 -152.65 deg el. (before 0.00), mean i_q forward 184.10 mA, back -183.57 mA: friction 183.83 mA = 7.655 mN m (k_t 0.0416 N m/A from psi 6.94 mWb), offset 0.26 mA
+INF 30.588477 motor dyn: spin: torque current harmonic 1 per electrical period: 23.95 mA = 0.997 mN m, theta_det 142.25 deg el. (of 360)
+INF 30.600613 motor dyn: spin: torque current harmonic 2 per electrical period: 10.69 mA = 0.445 mN m, theta_det 51.19 deg el. (of 180)
+INF 30.612633 motor dyn: spin: torque current harmonic 6 per electrical period: 255.39 mA = 10.635 mN m, theta_det 0.32 deg el. (of 60)
+INF 30.624643 motor dyn: spin: torque current harmonic 12 per electrical period: 43.66 mA = 1.818 mN m, theta_det 0.28 deg el. (of 30)
+INF 30.636590 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 255.42 mA, sd 3.02 mA, min 252.14, max 258.81 mA
+INF 30.648620 motor dyn: spin: encoder INL 1/turn 7.25 counts at 145.3 deg, 2/turn 11.17 counts at -29.8 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 4.60 counts
+INF 30.665755 motor dyn: spin: parameters set: theta0 207.35 deg el., INL. Detent (h 6, 12) kept for the coast fit
+INF 30.679326 motor dyn: sequence done
+INF 33.705129 motor dyn: speed levels, 9 segments, approx. 24.6 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.01 V, |u| limit 3.93 V
+INF 58.518618 motor dyn: settle phase 200 ms (the rotor moved at the start)
+INF 58.533473 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 58.558017 motor dyn: speed:  0  +0.497 +0.0048 +0.1146    -0.00   +21.53    0  friction current   +92.74 mA
+INF 58.567996 motor dyn: speed:  1  +0.993 +0.0081 +0.2453    +0.00   +56.59    0  friction current   +91.47 mA
+INF 58.577950 motor dyn: speed:  2  +1.502 +0.0071 +0.3484    +0.01   +69.72    0  friction current   +91.50 mA
+INF 58.587902 motor dyn: speed:  3  +2.504 -0.0091 +0.5838    -0.00  +108.19    0  friction current   +91.59 mA
+INF 58.597852 motor dyn: speed:  4  -0.497 +0.0066 -0.0728    -0.00    +2.43    0  friction current   -92.50 mA
+INF 58.607802 motor dyn: speed:  5  -0.997 +0.0010 -0.2534    +0.01   -66.84    0  friction current   -89.21 mA
+INF 58.617756 motor dyn: speed:  6  -1.503 -0.0034 -0.3931    -0.00  -102.58    0  friction current   -88.78 mA
+INF 58.627706 motor dyn: speed:  7  -2.502 -0.0102 -0.5811    -0.00  -106.51    0  friction current   -91.51 mA
+INF 58.637762 motor dyn: speed: psi_m 7.3339 mWb (R 1.100 Ohm fixed, rms 6.41 mV), with R free: psi_m 7.0285 mWb, R 1.261 Ohm (rms 5.77 mV)
+INF 58.650202 motor dyn: speed: frame error eps0 0.395 deg el., speed term -74.71 us: delay t_d 149.7 us (advance was 75.0 us), rms 6.12 mV
+INF 58.662615 motor dyn: speed: friction from the measured current: tau_c 4.030 mN m, B -0.0021 mN m s (-0.0132 mN m per rev/s), rms 0.058 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 58.683970 motor dyn: speed: detent torque current (J 2.40e-06 kg m^2): level  w rev/s  h 6: amplitude mA, phase deg (of the h phi frame), J part mA  h 12: amplitude mA, phase deg
+INF 58.700157 motor dyn: speed: detent  0  +0.497   219.32    +2.0  30.74    22.29   +23.7
+INF 58.708367 motor dyn: speed: detent  1  +0.993   222.10    +1.3  32.39    24.30   +20.4
+INF 58.716538 motor dyn: speed: detent  2  +1.502   228.82    +1.0  36.60    28.18   +17.6
+INF 58.724695 motor dyn: speed: detent  3  +2.504   233.94    -0.1  40.75    31.63   +17.4
+INF 58.732848 motor dyn: speed: detent  4  -0.497   218.97    -5.7  30.10    20.63   -33.7
+INF 58.741015 motor dyn: speed: detent  5  -0.997   225.37    -4.8  33.36    25.50   -33.5
+INF 58.749172 motor dyn: speed: detent  6  -1.503   226.25    -4.2  35.28    27.72   -30.2
+INF 58.757331 motor dyn: speed: detent  7  -2.502   233.49    -3.2  39.62    33.37   -22.9
+INF 58.765539 motor dyn: speed: detent with J free: h 6 236.86 mA, phase -1.9 deg, J 1.50e-06 kg m^2 (J used: 2.40e-06)
+INF 58.776258 motor dyn: speed: detent mean: h 6 225.75 mA, phase -1.7 deg, sd of the levels 12.55 mA; h 12 24.26 mA, phase -5.0 deg. Spin (2a): h 6 255.39 mA, phase -1.9 deg
+INF 58.791750 motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)
+INF 58.804628 motor dyn: speed: parameters set: psi_m 7.3339 mWb, theta0 207.74 deg el., t_adv 149.7 us, current friction tau_ci 4.030 mN m, B_i -0.0021 mN m s
+INF 58.822124 motor dyn: sequence done
+INF 63.007292 motor dyn: coast from 15.00 rev/s, bridge off for 0.20 s, J 2.400e-06 kg m^2, k_t 0.0440 N m/A
+INF 65.652132 motor dyn: coast: start 15.185 rev/s, 55.1 ms to 30 % (1103 samples, 0 not valid), 0.541 turns: tau_c 2.574 +- 0.014 mN m, B 0.0057 +- 0.0002 mN m s, detent scale 0.6116 +- 0.0247, rms 5.00 counts (J 2.400e-06 fixed)
+INF 65.672489 motor dyn: coast: detent h 6 from the coast and the 2b friction current: 216.20 mA (model 225.75 mA x s_det 0.6116 x tau_ci / tau_c 1.5658, mean speed 9.81 rev/s); J that agrees with the 2b friction: 3.758e-06 kg m^2
+INF 68.899299 motor dyn: coast: detent phase check: rms 5.02 / 5.00 / 5.01 counts at -5 / 0 / +5 deg: best shift +1.1 deg (h phi frame)
+INF 68.911387 motor dyn: coast: 1 forward, 0 back: tau_c 2.574 mN m (forward 2.574, back 0.000), B 0.0057 mN m s (forward 0.0057, back 0.0000): parameters set
+INF 68.928929 motor dyn: coast from -15.00 rev/s, bridge off for 0.20 s, J 2.400e-06 kg m^2, k_t 0.0440 N m/A
+INF 70.329861 motor dyn: settle phase 141 ms (the rotor moved at the start)
+INF 71.748769 motor dyn: coast: start -14.842 rev/s, 54.6 ms to 30 % (1093 samples, 0 not valid), -0.533 turns: tau_c 2.532 +- 0.014 mN m, B 0.0043 +- 0.0002 mN m s, detent scale 0.3752 +- 0.0293, rms 5.36 counts (J 2.400e-06 fixed)
+INF 71.769287 motor dyn: coast: detent h 6 from the coast and the 2b friction current: 134.84 mA (model 225.75 mA x s_det 0.3752 x tau_ci / tau_c 1.5918, mean speed 9.75 rev/s); J that agrees with the 2b friction: 3.820e-06 kg m^2
+INF 75.114578 motor dyn: coast: detent phase check: rms 5.35 / 5.36 / 5.38 counts at -5 / 0 / +5 deg: best shift -12.5 deg (h phi frame)
+INF 75.126731 motor dyn: coast: 1 forward, 1 back: tau_c 2.553 mN m (forward 2.574, back 2.532), B 0.0050 mN m s (forward 0.0057, back 0.0043): parameters set
+INF 75.144261 motor dyn: coast from 15.00 rev/s, bridge off for 0.20 s, J 2.400e-06 kg m^2, k_t 0.0440 N m/A
+WRN 76.307611 motor dyn: a sequence runs
+INF 77.906858 motor dyn: coast: start 15.185 rev/s, 53.9 ms to 30 % (1078 samples, 0 not valid), 0.531 turns: tau_c 2.241 +- 0.017 mN m, B 0.0106 +- 0.0003 mN m s, detent scale 0.2878 +- 0.0310, rms 5.91 counts (J 2.400e-06 fixed)
+INF 77.927210 motor dyn: coast: detent h 6 from the coast and the 2b friction current: 116.84 mA (model 225.75 mA x s_det 0.2878 x tau_ci / tau_c 1.7981, mean speed 9.86 rev/s); J that agrees with the 2b friction: 4.315e-06 kg m^2
+INF 80.864435 motor dyn: coast: detent phase check: rms 5.92 / 5.91 / 5.90 counts at -5 / 0 / +5 deg: best shift +16.5 deg (h phi frame)
+INF 80.876592 motor dyn: coast: 2 forward, 1 back: tau_c 2.469 mN m (forward 2.407, back 2.532), B 0.0062 mN m s (forward 0.0081, back 0.0043): parameters set
+INF 80.894127 motor dyn: coast from -3.00 rev/s, bridge off for 0.20 s, J 2.400e-06 kg m^2, k_t 0.0440 N m/A
+INF 82.056218 motor dyn: coast: start -2.956 rev/s, 12.8 ms to 30 % (256 samples, 0 not valid), -0.035 turns: tau_c 3.271 +- 0.509 mN m, B -0.0773 +- 0.0259 mN m s, detent scale 0.4438 +- 0.0092, rms 1.70 counts (J 2.400e-06 fixed)
+INF 82.076645 motor dyn: coast: detent h 6 from the coast and the 2b friction current: 123.42 mA (model 225.75 mA x s_det 0.4438 x tau_ci / tau_c 1.2318, mean speed 2.73 rev/s); J that agrees with the 2b friction: 2.956e-06 kg m^2
+INF 82.881820 motor dyn: coast: detent phase check: rms 1.68 / 1.70 / 1.73 counts at -5 / 0 / +5 deg: best shift -15.0 deg (h phi frame)
+WRN 82.893948 motor dyn: coast: tau_c 3.271 +- 0.509 mN m, B -0.0773 +- 0.0259 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+INF 82.911167 motor dyn: sequence done
+INF 83.554342 TMC6200 disabled

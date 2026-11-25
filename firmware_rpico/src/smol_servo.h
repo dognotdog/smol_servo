@@ -12,6 +12,7 @@ void smol_usb_pd_init(void);
 void smol_usb_pd_run(void);
 void smol_usb_pd_run_startup(void);
 uint32_t smol_usb_pd_contract_mv(void);
+uint32_t smol_usb_pd_contract_ma(void);
 
 void smol_drv_init(void);
 void smol_drv_log_status(void);

@@ -1065,12 +1065,20 @@ static int _prepare(void) {
 		err_println("foc: theta0 is not known: run id_spin (step 2a) and id_speed (2b) first, or dyn_set theta0_deg");
 		return -1;
 	}
+	if (m.phases != 2u) {
+		err_println("foc: %" PRIu32 "-phase motor: the FOC servo supports 2-phase motors only", m.phases);
+		return -1;
+	}
 	if (m.shared > 2u) {
 		err_println("foc: shared terminal %" PRIu32 " not possible", m.shared);
 		return -1;
 	}
 	if (!psi_ok)
 		warn_println("foc: psi_m is not measured (no id_speed): the default %.3f mWb is used", 1e3f * m.psi);
+	if (m.det_valid && (m.det_h != 4u)) {
+		warn_println("foc: the detent of step 2a has the harmonic %" PRIu32 " (the FOC servo uses 4): no detent and ripple feedforward", m.det_h);
+		m.det_valid = false;
+	}
 	if (!m.det_valid)
 		warn_println("foc: no detent from step 2a: no detent and ripple feedforward");
 	const float vb = smol_adc_vbus();
@@ -1084,6 +1092,12 @@ static int _prepare(void) {
 	_k.ts = m.shared;
 	_k.ta = (m.shared == 0u) ? 1u : 0u;
 	_k.tc = (m.shared == 2u) ? 1u : 2u;
+	if (m.seq) {
+		// the phase sequence of stage 2 (dyn_set seq): terminals a and c swapped
+		const uint32_t t = _k.ta;
+		_k.ta = _k.tc;
+		_k.tc = t;
+	}
 	_k.np = m.np;
 	_k.theta0 = m.theta0;
 	for (int i = 0; i < SMOL_INL_N; ++i)

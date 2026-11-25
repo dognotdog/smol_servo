@@ -43,6 +43,8 @@ typedef enum {
 typedef struct {
 	// supply and bridge
 	double vbus;
+	// input current of the PD contract, A (smol_usb_pd_contract_ma())
+	double pd_i;
 	double r_on;
 	double r_shunt;
 	double v_diode;

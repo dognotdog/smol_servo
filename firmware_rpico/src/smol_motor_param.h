@@ -13,6 +13,10 @@
 #define SMOL_INL_N (6)
 
 typedef struct {
+	// 2: 2-phase (the FOC servo supports only this), 3: 3-phase wye (smol_motor_dyn.c)
+	uint32_t phases;
+	// phase sequence: 1 swaps the terminals a and c (2-phase)
+	uint32_t seq;
 	// shared terminal 0..2, pole pairs
 	uint32_t shared;
 	uint32_t np;
@@ -36,6 +40,8 @@ typedef struct {
 	float det_a[2];
 	float det_b[2];
 	float det_th0;
+	// detent harmonic of step 2a (the FOC servo uses 4)
+	uint32_t det_h;
 	// harmonics 1 and 2 per electrical period of the same torque current (step 2a): rip_a[h] sin((h + 1) phi) + rip_b[h] cos((h + 1) phi).
 	// The cause is not known: a current sense offset or a real torque ripple (notes/foc-servo.md 4). For the torque, the feedforward is the same.
 	float rip_a[2];

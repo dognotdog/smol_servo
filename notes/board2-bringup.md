@@ -126,6 +126,191 @@ Sequence: `drv_en`, `id_cal` (defaults), `drv_dis`, `cal_show`. Contract 20 V (P
 - The A noise increases with VBUS: A1 has an sd of up to 171 to 182 mA at cc 640..720 and 1110..1200 at 20 V (90 to 104 mA at 15 V). B and C do not change. This agrees with a source on the 20 V side, for example the LT3990 buck. This is not verified.
 - Fit error: the median of the knot maximum is 24 mA (15 V: 23 mA). The recovery regions have larger errors at 20 V: cc 297..329 up to 379 mA (15 V: 250 mA), cc 889..937 up to 273 mA (15 V: 175 mA).
 
+## Stage 2 (dynamic id), 3-phase mode (2026-11-24)
+
+Firmware with the 3-phase mode (`motor-id-dynamic.md` 6). Contract 20 V, isense table from 19.95 V, `drv_en` before and `drv_dis` after. The parameters are in RAM only. Set them after each boot:
+
+```
+dyn_set phases 3
+dyn_set np 4
+dyn_set r 1.22
+dyn_set r_dt 0.2
+dyn_set l_mh 0.75
+dyn_set psi_mwb 6.1
+dyn_set j_gcm2 24
+```
+
+- L: half of the id_auto pair values (1.43–1.66 mH). ψ_m: 4.4 V/krpm line to line (the sim config). J: 42BLF01 datasheet value (`n17-servo-design.tex`). R: from the 1 A spin (1.22 V gave 0.995 A).
+- Logs: `board2-id-dyn-2026-11-24.log` (`id_dyn`), `board2-id-heat-2026-11-24.log` (`id_heat 20 1000 1500`).
+- No abort, no fault. GSTAT 0x00 after each test.
+
+### R: id_sq
+
+`id_sq 0` (pair A-B, defaults): R 6.68 Ω, R_eff 4.02 Ω, L 26.5 mH. Not usable. In each drive part, the current increases to 146 mA at k 24 and then decreases to 110 mA at k 128. A probable cause: the rotor moves with the square wave (light rotor, low detent). The A channel noise (approx. 110 mA) is also large against these currents.
+
+### Step 2a: spin
+
+| Value | 500 mA | 1000 mA | 1000 mA (`id_dyn`) |
+|---|---|---|---|
+| i rms (measured) | 0.42 A (R 1.1) | 1.06 A (R 1.3) | 0.995 A (R 1.22) |
+| Forward part, encoder / field | 15839 / 16384, 67 empty bins | 16383 / 16384 | 16379 / 16384 |
+| θ0 | 207.48° el. | 207.45° el. | 207.36° el. |
+| Friction | 8.35 mN·m | 6.58 mN·m | 6.74 mN·m |
+| h 6 term | 6.11 mN·m | 9.98 mN·m | 9.77 mN·m, sd over the periods 3.0 mA |
+| h 12 term | 0.60 mN·m | 1.41 mN·m | 1.52 mN·m |
+| Harmonics 1, 2 per el. period | 30, 28 mA | 40, 14 mA | not printed here |
+| INL 1/turn, 2/turn | 17.6, 29.0 counts | 6.0, 12.3 counts | 4.6, 12.6 counts |
+| INL 4/turn (not used, alias of el. harmonic 1) | 44.1 counts | 23.7 counts | 28.9 counts |
+
+- The encoder works: 260201 valid readings, 0 not valid. The phase sequence A B C agrees with the encoder direction.
+- At 500 mA, the friction plus the detent (approx. 14 mN·m) is almost the available torque (k_t · 0.42 A ≈ 15 mN·m). The rotor lagged by 545 counts. Use 1000 mA or more.
+- The h 6 term increases with the current (6.1 → 10.0 mN·m). A detent does not change with the current. Thus a large part of this term is probably a torque ripple of the motor (back EMF not sinusoidal), proportional to the current. This is not verified.
+- The INL changes with the current (1/turn 17.6 → 6.0 counts). With np 4, the stiffness is low, and a torque that changes over one turn moves the load angle. Thus 2a probably gives a part of that torque as INL. The 17HS16 (np 50) did not show this (4.4).
+
+### Step 2b: speed levels
+
+| w (rev/s) | +0.5 | +1.0 | +1.5 | +2.5 | −0.5 | −1.0 | −1.5 | −2.5 |
+|---|---|---|---|---|---|---|---|---|
+| u_q (V) | 0.097 | 0.248 | 0.383 | 0.583 | −0.083 | −0.245 | −0.386 | −0.579 |
+| i_q (mA) | 174 | 149 | 129 | 97 | −167 | −142 | −120 | −101 |
+
+- ψ_m 6.153 mWb with R 1.22 Ω fixed, but rms 113 mV. With R free: ψ_m 9.62 mWb, R −0.058 Ω (rms 21 mV). Neither is consistent.
+- With R 1.0 Ω, (u_q − R i_q) / ω_e changes from −6.1 mWb (0.5 rev/s) to +7.7 mWb (2.5 rev/s). With R 0, it changes from 7.7 to 10.2 mWb.
+- The coast and the spin agree with the friction current (approx. 0.18 A, see 2c). Thus i_q is probably correct. Then the applied u_q is probably not the commanded u_q at these small currents (for example a dead-time effect of the bridge). This is not verified.
+- ψ_m 9.6 mWb is probably wrong: at 4000 rpm the line-to-line EMF would be approx. 28 V peak, more than the rated 24 V.
+- t_d 185.5 µs, ε0 −0.19° el. Friction from the current: τ_ci 6.79 mN·m, B_i −0.21 mN·m·s (negative: i_q decreases with the speed).
+
+### Step 2b with a constant i_d (2026-11-24)
+
+Test setting `dyn_set id_run_ma <mA>` (`smol_motor_dyn.c`): the speed levels have a constant i_d. The test prints the results and sets no parameters. Sim (42BLF01, sense mode 1, i_d 800 mA): ψ_m 6.32 mWb, R free 0.99 Ω, rms 1.6 mV (i_d 0: 6.24 mWb, 1.07 Ω). Board sequence: `id_spin 1000`, then `id_speed` with i_d 0, +800 and −800 mA. Log: `board2-id-speed-id-2026-11-24.log`.
+
+| i_d | ψ_m, R 1.22 Ω fixed | R free: ψ_m, R, rms | u_d / i_d | τ_ci, B_i |
+|---|---|---|---|---|
+| 0 | 6.148 mWb, rms 106 mV | 9.497 mWb, −0.027 Ω, 20.6 mV | — | 6.51 mN·m, −0.19 mN·m·s |
+| +800 mA | 6.655 mWb, rms 85 mV | 9.322 mWb, 0.253 Ω, 35.9 mV | 0.994 V / 0.8 A = 1.24 Ω | 6.66 mN·m, −0.16 mN·m·s |
+| −800 mA | 5.695 mWb, rms 117 mV | 9.224 mWb, −0.006 Ω, 17.3 mV | 1.000 V / 0.8 A = 1.25 Ω | 6.79 mN·m, −0.21 mN·m·s |
+
+- With i_d 800 mA, the current amplitude is approx. 0.81 A at all levels. The q-axis problem does not change. Thus the cause is not a bridge error at small current amplitudes.
+- On the d axis, u_d / i_d is 1.24 to 1.25 Ω. This agrees with the 1 A spin (1.22 Ω) and with 2d (1.108 Ω without the dead-time part).
+- The u_q difference between +800 and −800 mA (ω_e L i_d) gives L ≈ 1.0 mH at 2.5 rev/s. The change of u_d with the speed (−ω_e L i_q) gives L ≈ 1.2 to 2 mH. id_auto gave 0.6 to 0.83 mH per phase.
+- Power at 0.5 rev/s, i_d 0: 1.5 u_q i_q = 1.5 · 0.113 V · 0.168 A = 0.028 W. The copper loss alone is 1.5 · 1.108 Ω · 0.168² A² = 0.047 W. The electrical power is less than the copper loss, for any ψ_m ≥ 0. Thus at this level, the measured i_q is larger than the real q current, or the bridge applies more u_q than the command. The test cannot tell these apart.
+- Other models do not fit the 8 levels (i_d 0): u_q = V sgn ω + R i_q + ψ ω_e gives R −2.9 Ω. A sense error proportional to the voltage (i = i_true + g u_q) leaves the rms at 21 mV for all g.
+- With R ≈ 0, u_q / ω_e is 9.0 to 9.8 mWb. With ψ_m 9.4 mWb, i_q 0.10 A at 2.5 rev/s is 5.7 mN·m. This agrees with the coast (approx. 5 mN·m with J 24 g·cm²). But ψ_m 9.4 mWb does not agree with the 42BLF01 rating (2b, above). Thus ψ_m stays not determined.
+- Board 1 (17HS16) also has a 2b fit rms of 17–21 mV (sim 3 mV, `motor-id-dynamic.md` 4.2). The EMF there is 3.5 V, thus the error is small. A common cause is possible. This is not verified.
+
+### R test at standstill along d and q (2026-11-24)
+
+New command `id_rfix [s] [mA1] [mA2] [angle deg el.]` (default 20 50 100 90): the 2d square wave (10 ms per level) in a fixed frame at the angle from the rotor d axis (θ0 from `id_spin`). R = ΔU/ΔI along the frame d axis. The test also prints the rotor motion and Δω_e/ΔI (encoder speed of the 2 levels). The EMF of the motion on the frame d axis is ψ_m ω_e sin(angle). Thus R = ΔU/ΔI − ψ_m sin(angle) Δω_e/ΔI. The test sets no parameters. Sim (42BLF01, locked, sense mode 1): 0.965 Ω (d, 50/100 mA), 1.004 Ω (q, 50/100 mA), 0.928 Ω (q, 1.0/1.5 A), sim winding 0.9 Ω. Log: `board2-id-rfix-2026-11-24.log` (run 2 has the speed term).
+
+| Frame, currents | ΔU/ΔI | Rotor motion max | Δω_e/ΔI | R at ψ_m 6.1 mWb | R at ψ_m 9.4 mWb |
+|---|---|---|---|---|---|
+| 0° (d), 50/100 mA | 1.361, 1.369 Ω | 14 counts | −1.3 rad/s per A | 1.369 Ω | 1.369 Ω |
+| 180° (−d), 50/100 mA | 1.339 Ω | 8 counts | not measured | — | — |
+| 90° (q), 50/100 mA | 2.133, 1.930 Ω | 51–55 counts | +130 | 1.135 Ω | 0.706 Ω |
+| 270° (−q), 50/100 mA | 2.816, 2.954 Ω | 90–93 counts | −274 | 1.280 Ω | 0.375 Ω |
+| 90° (q), 30/60 mA | 1.540 Ω | 41 counts | +68 | 1.126 Ω | 0.902 Ω |
+| 270° (−q), 30/60 mA | 1.775 Ω | 40 counts | −109 | 1.108 Ω | 0.747 Ω |
+
+- The q current makes a torque. The rotor moved by up to 8° el., thus the EMF is in ΔU. The firmware print of run 2 had the sign of the correction wrong for 270°. The table has the correct sign. The firmware is now corrected.
+- Line fit over the 4 q runs (run 2), ΔU/ΔI = R + ψ_m sin(angle) Δω_e/ΔI: R 1.040 Ω, ψ_m 6.94 mWb, rms 0.021 Ω.
+- Thus along q at standstill, R is approx. 1.0 to 1.3 Ω, as along d. ψ_m 6.9 mWb agrees with the 42BLF01 rating (6.1 mWb from 4.4 V/krpm), not with the 2b value 9.4 mWb.
+- R along d at 50/100 mA is 1.34 to 1.37 Ω, at 1.0/1.5 A 1.108 Ω (2d). The small-current value is higher, not lower.
+- Conclusion: the 2b error (R ≈ 0 along q) is not a property of the q axis. It occurs only at constant rotation. Possible causes: a current sense error when the 3 duties change with the rotation (the isense table is from equal duties), or an error of the commanded voltage with rotating duties. This is not verified.
+
+### Step 2b trace: all signals (2026-11-24)
+
+New command `dyn_speed_dump`. It prints a trace of the last speed levels: 1 mech. rev per level, 256 box means. The channels are the phase currents (both samples), the duties, i_d, i_q, u_d, u_q, the speed and the frame angle. Log: board2-id-speed-trace-dump-2026-11-24.log (run: board2-id-speed-trace-2026-11-24.log). Graphs and script: fig-2b-trace/ (`plot_trace.py board.log sim.log outdir`, summary.txt).
+
+Results:
+
+1. The dq transform is correct. dq values computed again in Python from the raw phase currents and duties agree with the firmware values (i_q, u_q within 1 %).
+2. The 2b fit uses `iq_net = i_q - det_y`, the i_q without the detent feedforward. On board 2 the time mean of det_y is large (approx. -157 mA at 0.5 rev/s), because the speed ripple is large (rms 146 % of the mean at 0.5 rev/s, 17 % at 2.5 rev/s). The mean of det_y over a turn is 0 only at constant speed.
+3. With the total measured i_q, the u_q fit is consistent: R 1.356 Ohm, psi_m 6.943 mWb, rms 4.2 mV. This agrees with the R test along d (1.34..1.37 Ohm) and the standstill q fit (psi_m 6.94 mWb). The sim gives R 0.93 Ohm, psi_m 6.23 mWb (set 1.1 Ohm, 6.1 mWb).
+4. DC parts: all 3 phase currents have the same DC part, +38 mA at the start, +107 mA at the end (approx. 20 s). The sum of the phase currents of a wye motor is 0, so this is a common-mode error of the current sense (an offset drift after the baseline). The Clarke transform removes it, so i_d and i_q do not include it. The DC parts of the duties are less than 2 cc (32 mV).
+5. Sample 0 minus sample 1 of each phase is constant: A -185, B -118, C -109 mA (sim: -85, -64, -47 mA). The mean of the two samples is used.
+6. The electrical power (sum of u_ph i_ph) is more than the copper loss at all levels. The "P_el < P_cu" of the iq_net fit does not occur with the measured currents.
+
+Next: in 2b, use the total i_q, or subtract the detent part only when the speed ripple is small. Find why the detent feedforward does not decrease the speed ripple on the 42BLF01.
+
+### Step 2b with the detent fit and whole turns (2026-11-24)
+
+Changes in 2b (see motor-id-dynamic.md 6.4): means over whole turns, i_q with the detent part, friction from <w i_q> / <w>, detent from the speed levels. Log: board2-id-speed-detent-2026-11-24.log (spin, then 2b two times, then dyn_speed_dump of run 2).
+
+| Value | Run 1 (detent feedforward from 2a, 256 mA) | Run 2 (feedforward from run 1, 226 mA) |
+|---|---|---|
+| Friction current, 8 levels | 89.3..93.8 mA | 91.7..93.9 mA |
+| tau_ci, B_i | 4.03 mN m, 0.0008 mN m s | 4.15 mN m, 0.0019 mN m s |
+| R free: R, psi_m, rms | 1.290 Ohm, 7.044 mWb, 2.70 mV | 1.313 Ohm, 7.030 mWb, 1.84 mV |
+| R 1.1 fixed: psi_m, rms | 7.419 mWb, 4.37 mV | 7.488 mWb, 6.14 mV |
+| Detent h 6 (J 2.4e-6), levels | 219..235 mA, mean 225.9 mA at -1.6 deg, sd 13.2 mA | 206..217 mA, mean 210.8 mA at -1.4 deg, sd 10.6 mA |
+| Detent h 6, J free | 238.5 mA, J 1.44e-6 kg m^2 | 216.6 mA, J 1.53e-6 kg m^2 |
+| Speed ripple h 6 (trace): 0.5 / 2.5 rev/s | 0.93 / 0.35 rev/s | 0.69 / 0.20 rev/s |
+
+- The friction is now constant over the speed and the direction. The old value (tau_ci 6.8..7.0 mN m, B_i -0.21 mN m s) had the bias of the detent feedforward.
+- R free gives 1.29..1.31 Ohm. The R test along d gives 1.34..1.37 Ohm. R 1.1 Ohm (from 2d) is too low at speed: psi_m with R fixed is 7.4..7.5 mWb.
+- The new detent decreases the speed ripple by approx. 25..45 %. But the detent result depends on the feedforward of the run (226 mA, then 211 mA). Possible causes: J (the J-free fit gives 1.4..1.5e-6, the start value is 2.4e-6), or a term that the model does not include. Not known.
+
+- Model check (fig-2b-trace/model_fit.py, time-domain fit of k_t i_q = tau_f sgn w + J dw/dt + h6 + h12, both runs): at >= 1 rev/s, h6 212.9 mA (run 1) and 214.1 mA (run 2) at -0.2..+1.1 deg, J 2.46e-6 kg m^2 (both runs), friction 97.5 mA. Residual rms 31..37 mA of i_q rms 191..195 mA, mainly h1 15, h2 15, h3 25, h4 11 mA per electrical period (not in the model). At 0.5 rev/s the model does not fit (J 1e-5, h6 137 mA): the speed ripple is more than the mean speed.
+
+### High-speed coast: a detent check without current (2026-11-24)
+
+The coast start speed limit is now 75 % of the |u| limit as EMF (board 2: approx. 15.8 rev/s), not 3 rev/s. The coast print now shows the detent from the coast in current units, s_det |y_det| tau_ci / tau_c (no J, no k_t), and a detent phase check (fits at -5 / 0 / +5 deg). Sim 42BLF01 from 15 rev/s: 54.6 / 54.5 mA (true 54.6 mA), J from the 2b friction 2.41e-6 (true 2.4e-6).
+
+Board 2 (logs: board2-id-coast-hs-2026-11-24.log, board2-id-coast-dump-2026-11-24.log, analysis fig-2b-trace/coast_check.py, coast-residual.png):
+
+- Firmware coast fit (RK4, J 2.4e-6 fixed) from 15 rev/s: rms residual 5.0..5.9 counts (sim 0.29). s_det 0.29..0.61, the detent from the coast 117..232 mA, the phase check has no clear minimum. Not usable as a check on this board.
+- Energy fit (Python, 1/2 w^2 against the angle, friction, B, detent h6 and h12), 2 coasts from -15 rev/s at the same start angle: tau_c/J 893 / 918 rad/s^2, B/J 4.3 / 4.8 1/s, h6/J 1801 / 1840 rad/s^2 at +7 / +12 deg. The two coasts agree.
+- Detent / friction (torque ratio, no current sense, no J): coast 2.01. 2b (with current): 213 / 92 = 2.32 (trace fit), 2.29..2.45 (firmware). They agree within approx. 15 %.
+- Absolute values do not agree. With J 2.4e-6, the coast gives tau_c 2.2 mN m and h6 4.4 mN m. The 2b current gives 4.0 mN m and 8.9 mN m (k_t 0.0416 N m/A), the spin (1 A) friction 7.8 mN m. Possible causes: J approx. 4.4e-6 (not the datasheet value), a current sense gain or k_t error of approx. 1.9, or a drag that increases with the current. The data here cannot separate them.
+- The speed from the coast angle has a fast ripple that increases with the speed (approx. 5 counts rms position error over many harmonics): probably encoder error above the INL terms 1/2/4 per turn.
+- A known added inertia (for example a disk on the shaft) would give J from two coasts without the current sense. Then the coast gives absolute torques, and a comparison with k_t i gives the current sense gain.
+
+### Speeds scaled to the EMF, PD input current limit, J from fast ramps (2026-11-24)
+
+The 2b levels, the 2c ramps and the default coast speed now scale with the EMF speed w_top = 0.75 |u|limit / (2 pi np psi_m) (motor-id-dynamic.md 6.5). Board 2 at 20 V: w_top approx. 16.7 rev/s. Logs: board2-id-dyn-scaled-2026-11-24.log, board2-id-speed-j42-2026-11-24.log, board2-id-speed-j42-run2-2026-11-24.log.
+
+| Value | Result |
+|---|---|
+| 2b levels | 0.5, 1, 1.5, 2.5, 6.7, 10.0, 13.4, 16.7 rev/s, each direction. 2 loops at the voltage limit at 16.7 rev/s |
+| psi_m, R free | 6.97..6.99 mWb, 1.29..1.32 Ohm (rms 4.4..5.0 mV) |
+| Friction current | 87..90 mA up to 2.5 rev/s, 107..125 mA at 6.7..16.7 rev/s: tau_ci 3.71..3.93 mN m, B_i 0.016..0.017 mN m s |
+| 2c ramps 3.3 <-> 13.3 rev/s at 981 rev/s^2 | J 42.44 g cm^2 (up 42.45, down 42.42), 40 ramps, sd of one ramp 2.74, sd of the mean 0.43 g cm^2 |
+| Coasts from 16.6..16.9 rev/s (J 42.44) | tau_c 3.59..4.21 mN m, B 0.014..0.023 mN m s, s_det 0.91..1.03, rms 5.5..6.4 counts |
+| Detent from the coasts (tau_ci / tau_c) | 197, 211, 210 mA |
+| 2b detent, J 42.44, feedforward 226 mA, then 195 mA | 195.3 mA (sd of the levels 15.2), then 197.9 mA (sd 11.3), phase -1.4..-1.6 deg, h 12 3.6..5.1 mA |
+
+- J is 42.4 g cm^2, not the start value of 24 g cm^2. The coasts agree: the J that makes the coast friction equal to the 2b friction current is 3.7..4.4e-6 kg m^2. The value includes all parts on the shaft (magnet, hub).
+- With this J, the friction of the coast (no current) and the 2b friction current agree, and the detent converges to approx. 197 mA (2b) / 197..211 mA (coast).
+- The J-free value of the 2b detent fit (1.8..3.0e-6) is not usable: the J term is only a small part of the signal. The earlier J values from the detent dynamics (1.4..2.7e-6) are wrong for the same reason.
+- All J and torque values use k_t i_q. A gain error of the current sense scales them together. The ratios (detent / friction) do not need the current sense.
+- The PD contract current is now available (smol_usb_pd_contract_ma). The tests limit the speed loop current to 80 % of the contract current (worst case kp |u|limit i, bridge efficiency 0.85). At 20 V this did not limit the tests.
+- The 4th coast did not run: drv_dis came too early in the console script.
+
+### Step 2c: ramps and coasts
+
+- Ramps: J 29.4 ± 9.9 g·cm², sd of one ramp 62 g·cm². Not usable. The friction (6.8 mN·m) and the h 6 term (approx. 10 mN·m) are larger than J·α (7.5 mN·m at 500 rev/s², J 24 g·cm²). This is the same problem as the 17HS16 on board 1 (`motor-id-dynamic.md` 4.3).
+- Coasts: 6 runs, all rejected. The rotor stops in 4.5–6.3 ms (0.007–0.013 turns). J·α from the first coast is approx. 5 mN·m (J 24 g·cm²). This agrees with the friction from 2a.
+- The second coast started at −1.93 rev/s (command −2.5, filter speed −2.90): the speed loop had not settled.
+
+### Step 2d: heat (`id_heat 20 1000 1500`)
+
+- R0 1.108 Ω per phase (copper, FET, shunt, no dead-time part), line to line 2.22 Ω (datasheet 1.8 Ω). R end 1.132 Ω.
+- Power 2.97 W, temperature rise 5.5 K, τ 4.5 s, R_th 2.03 K/W, C_th 2.21 J/K. The run is short. These values are probably only the first time constant.
+- Hot speed levels: the same problem as 2b (R free −0.057 Ω). α_ψ 0.029 1/K is not usable.
+
+### Results
+
+| Value | Board 2 | Use |
+|---|---|---|
+| Pole pairs, phase sequence | 4, A B C | confirmed |
+| θ0 | 207.2–207.5° el. | probably usable |
+| R per phase | 1.108 Ω (2d), R_eff 1.22 Ω at 1 A (2a) | usable |
+| Friction at low speed | 6.6–6.7 mN·m | probably usable |
+| ψ_m | 6.94 mWb (R test at standstill, 4 q runs), 2b: 6.15 mWb (R fixed, rms 113 mV) | probably 6 to 7 mWb, 2b not usable |
+| J | — | not determined (use 24 g·cm²) |
+| INL, detent | — | contaminated by torque effects |
+
 ## Not done
 
-- No encoder (AS5047D) read: the console has no command for it.
+- The cause of the 2b error at constant rotation. The standstill R test along q is normal (R 1.04 Ω, ψ_m 6.94 mWb). The isense table is probably not the cause: near cc 625 its slope is 0.93 mA/cc (A0) or less, and the duties change by only approx. ±7 cc at 0.5 rev/s. This gives approx. 1 mA in i_q, not approx. 0.1 A. Possible next tests: a phase current measurement with a current probe during 2b (independent of the current sense), and 2b with R free on board 1 (17HS16) to see if the effect is specific to board 2.
+- 2c with a method that works with a high drag torque (`motor-id-dynamic.md` 5).

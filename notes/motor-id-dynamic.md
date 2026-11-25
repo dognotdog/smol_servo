@@ -183,3 +183,92 @@ Mean load angle of each run, converted to counts (`dyn_spin_dump`, scratchpad sc
 - The cause of the baseline change (4.3, item 3) is not examined.
 - The current sense error at speed (2.3) is not corrected.
 - The results are not stored. `id_dyn` does not include 2d.
+
+## 6. 3-phase mode (2026-11-24)
+
+Stage 2 supports a 3-phase wye motor (42BLF01 on board 2). The frames are in the comment at the top of `smol_motor_dyn.c`.
+
+### 6.1 Changes
+
+- `dyn_set phases 3`: amplitude-invariant Clarke on the 3 terminal currents. The output is u_a, u_b, u_c from u_α, u_β, with a common voltage that centers max and min on cc 625. The |u| limit is 0.95 · (857 − 409) / 1250 · VBUS / √3 (3.94 V at 20 V).
+- R, L and ψ_m are per-phase values. k_t = 1.5 np ψ_m. The heat test multiplies the power and the sum of i² by 1.5.
+- `dyn_set det_h <h>`: the detent harmonics are h and 2h per electrical period. `dyn_set phases` sets the default: 4 (2-phase), 6 (3-phase, 12 slots, 8 poles).
+- `dyn_set seq 1`: the reversed phase sequence (3-phase: B and C swapped, 2-phase: a and c swapped).
+- Direction check in 2a: the encoder angle of the forward part at constant speed must be within 10 % of +turns · 16384 counts. If it is less than −50 %, the test changes `seq` and stops ("Do the test again"). If the rotor does not follow, the test stops.
+- INL: a term h/turn with h a multiple of np has the frequency of an electrical harmonic. 2a cannot separate the two. 2a sets this term to 0 (42BLF01, np 4: the 4/turn term).
+- Coast fit: a detent scale factor s_det is a free parameter (J fixed). The check fit has J free too (6 parameters).
+- `id_rfix [s] [mA1] [mA2] [angle deg el.]`: the 2d square wave in a fixed frame at an angle from the rotor d axis (default 20 s, 50/100 mA, 90°: q axis). It prints the rotor motion and Δω_e/ΔI for the EMF correction. It sets no parameters. The heat window ring has 2 more values (the speed sums of the 2 levels).
+- `dyn_set id_run_ma <mA>`: test setting, a constant i_d in the speed levels (2b). The results set no parameters.
+- `smol_motor_param_t` has `phases`, `seq` and `det_h`. The FOC servo stops for a 3-phase motor, uses `seq` for 2-phase, and switches the detent feedforward off if `det_h` is not 4.
+- Stack: `_coast_fit` 1040 bytes (before: 1208 bytes). `cov` and `c2` are static.
+
+### 6.2 Sim (board.cfg, bldc_42blf01.cfg, `locked 0`, sense mode 0)
+
+Start values: `phases 3`, `np 4`, `r 0.95`, `r_dt 0.05`, `l_mh 0.27`, `psi_mwb 6.1`, `j_gcm2 24`. Sim: ψ_m 6.1 mWb, J 24 g·cm², τ_c 1.0 mN·m, B 0.02 mN·m·s, cogging 2 mN·m at harmonic 6.
+
+| Value | Result | True |
+|---|---|---|
+| Direction check | +16383 of +16384 counts. With `seq 1`: −16382, then `seq` changes to 0 | — |
+| θ0 | −0.04° el. | 0° |
+| Detent (h 6) | 56.03 mA = 2.051 mN·m at 0.05° | 2.0 mN·m at 0° |
+| ψ_m | 6.24 mWb (R fixed), 6.21 mWb (R free, R 0.99 Ω) | 6.1 mWb |
+| τ_ci, B_i | 1.025 mN·m, 0.0186 mN·m·s | 1.0, 0.02 |
+| J (ramps) | 24.04–24.66 g·cm², sd of one ramp 0.84 | 24 |
+| Coast, `id_coast 3` after 2a, true J | τ_c 1.011 mN·m, B 0.0243 mN·m·s, s_det 0.97–0.99 | 1.0, 0.02 |
+| Coast in `id_dyn` (J 24.66 from the ramps) | τ_c 1.133 mN·m (forward 0.948, back 1.319), B 0.0161 mN·m·s | 1.0, 0.02 |
+
+- Before the s_det change, the coast gave τ_c 0.45 mN·m and B 0.062 mN·m·s. Without cogging (`cog_nm 0`), it gave 1.000 and 0.0200. The cause is the 2a detent error of +2.5 %: at 0.05 rev/s, 2a gives 1.998 mN·m.
+- A probable cause of the +2.5 %: the inertial torque of the rotor oscillation at the cogging frequency. A correction with the load angle ripple gave 1.987–1.994 mN·m on the 42BLF01. On the 17HS16, it gave 40.9 mA instead of 44.4 mA (without the correction: 44.2 mA). The load angle is the current angle, not the rotor angle. Thus the correction is not in the firmware.
+- The coast of the 42BLF01 lasts approx. 19 ms (0.038 turns). The cogging torque is twice the friction. Thus a 3 % error of J gives τ_c errors of up to 30 % in one direction.
+- Sense mode 1 (amplifier table): J 24.62 g·cm² (sd of one ramp 3.48), one coast rejected (sd of τ_c > 20 %).
+- 2-phase regression (stepper_17hs16.cfg, `id_dyn`): ψ_m 4.5115 mWb, J 54.53 g·cm², coast τ_c 2.034–2.076 mN·m, B 0.0997–0.0998 mN·m·s, s_det 1.00–1.02. Before the change: 4.51, 54.5, 2.034, 0.0997.
+
+### 6.3 Board 2 (42BLF01): see `board2-bringup.md`
+
+- `id_sq` does not work with this motor: the light rotor moves with the square wave.
+- 2b gives inconsistent values: R free gives R −0.06 Ω (2d: R0 1.108 Ω per phase). A constant i_d of ±0.8 A does not change this, and u_d / i_d is 1.24 Ω. At 0.5 rev/s, 1.5 u_q i_q is less than the copper loss. At standstill, `id_rfix` along q gives R 1.04 Ω and ψ_m 6.94 mWb (normal). Thus the error occurs only at constant rotation. The cause is not known.
+- 2c: J and the coast are not usable. The friction (approx. 6.7 mN·m) and the detent term (approx. 10 mN·m at 1 A) are larger than J·α (7.5 mN·m at 500 rev/s²). The coast stops in approx. 5 ms.
+
+### 6.4 2b: whole turns, measured i_q, friction from the energy, detent fit (2026-11-24)
+
+On the 42BLF01, the detent (approx. 10 mN m) is large and J is small. The speed has a large ripple at the detent frequency (board 2: up to 150 % at 0.5 rev/s). The time mean of the detent feedforward is then not 0, and `iq_net` (i_q minus the feedforward) had a bias. The changes:
+
+- The means use whole turns: from acc0 until the encoder turned `turns` turns (the window is 20 % longer than the nominal time). A warning shows a window with fewer turns.
+- u_q, u_d fit: the time mean of the measured i_q (with the detent part), and the time means of w_e i_d and w_e i_q. The voltage equation is linear in time, so the ripple has no effect.
+- Friction: k_t <w i_q> / <w> (energy over whole turns: the detent and the kinetic energy at the end are the values at the start). This needs an accurate filter speed: only for levels with a detent frequency of up to 75 Hz (DYN_DET_FMAX). Above, the time mean of i_q - feedforward (the speed ripple is small there).
+- Detent: per level, a_h = 2 <c sin(h phi) w> / <w>, c = i_q - J dw/dt / k_t. The J term uses the integral of w^3 cos(h phi) (no dw/dt). Only levels with a detent frequency of up to 75 Hz. The result replaces the 2a detent if at least 2 levels and sd of the levels <= 10 % of the amplitude (not hot, no test i_d). Also a fit with J free (information only).
+- New command `dyn_speed_dump` (trace of the levels, see board2-bringup.md).
+
+Sim:
+
+| Motor (sense mode) | Detent | Friction | psi_m |
+|---|---|---|---|
+| 42BLF01 (1), true 54.6 mA, tau_c 1.0 mN m | 55.0 mA (levels sd 1.0 mA), J free 2.8e-6 (true 2.4e-6). Second run: 54.5 mA | 31..35 mA, tau_ci 1.13 mN m | 6.09 mWb fixed R, 6.22 free (true 6.1) |
+| 17HS16 (0), true 44 mA, tau_c 2.0 mN m, B 0.1 mN m s | detent frequency 100..500 Hz: 2a result stays (44.2 mA) | tau_ci 2.03 mN m, B_i 0.078 mN m s | 4.5045 mWb (true 4.5) |
+
+- 17HS16 with all levels: phase -3..-45 deg and amplitude 49..78 mA (filter speed and current at 100..500 Hz). Thus the 75 Hz limit.
+- 17HS16 in sense mode 1: i_q at speed has an error of approx. -10 mA at 1.5 rev/s with both friction methods (the known current sense error at speed, larger with the default R, L).
+
+Board 2: see board2-bringup.md, "Step 2b with the detent fit and whole turns".
+
+### 6.5 Test speeds scaled to the EMF, PD input current limit (2026-11-24)
+
+A BLDC with few pole pairs needs a much higher mechanical speed than the stepper for the same EMF (42BLF01 at 2.5 rev/s: u_q 0.58 V of 3.9 V. 17HS16: 3.54 V). The tests now use the EMF speed w_top = 0.75 |u|limit / (2 pi np psi_m), at most 30 rev/s (_w_emf):
+
+- 2b levels: 0.5, 1, 1.5, 2.5 rev/s up to 0.95 w_top, then 0.4, 0.6, 0.8, 1.0 w_top above 3 rev/s, else w_top. 17HS16: 0.5, 1, 1.5, w_top (approx. 2.4). 42BLF01: 8 levels up to approx. 16..19 rev/s. Ramps between levels: 5 rev/s^2, faster for a large step (approx. 1 s). The hot levels are the 3rd and the 2nd highest cold levels (the pairing tolerance for alpha_psi is now 5 % or 0.05 rev/s).
+- 2c ramps: w_hi = 0.8 w_top, w_lo = w_hi / 4. Ramp 500 rev/s^2 x w_hi / 2 rev/s, the acceleration current at most 0.35 i_run with the J start value. 17HS16: 0.5 <-> 2.0 rev/s at approx. 490 rev/s^2 (as before).
+- Coast: limit w_top. `id_coast` speed 0 (default) and `id_dyn`: w_top.
+- Input current: smol_usb_pd_contract_ma() (new, the operating current of the Request, set at PS_RDY). The speed loop current limit i_run = min(i_max, 0.8 I_contract 0.85 VBUS / (kp |u|limit)). Spin: kp u_spin i_spin, heat: kp 1.3 (R + R_dt) i2^2 in 0.8 I_contract, else an error. Sim: parameter pd_i (A, default 3).
+
+Sim (sense mode 0):
+
+| Motor | Result | True |
+|---|---|---|
+| 42BLF01, id_dyn | levels up to 19.3 rev/s, psi_m 6.19 mWb (R fixed) / 6.17 (R free, R 1.04), J 24.28 g cm^2 (sd of one ramp 0.20), coast tau_c 1.011 mN m, B 0.0202 mN m s, detent 2b 55.1 mA, coast 53.7..60.5 mA | 6.1 mWb, 24 g cm^2, 1.0, 0.02, 54.6 mA |
+| 17HS16, id_dyn | psi_m 4.509 mWb, J 54.69 g cm^2 (ramps 0.5 <-> 2.0), coast tau_c 1.91..2.12 mN m, B 0.093..0.112 mN m s | 4.5, 54, 2.0, 0.1 |
+| 42BLF01, pd_i 0.25 A | i_run 0.577 A | - |
+
+- 17HS16 with the default psi_m start value (3.5 mWb): w_top is 3.2 rev/s in 2b, and that level is at the voltage limit (not used). With the 2b psi_m, the ramps and the coasts use the correct w_top.
+
+Board 2: J 42.4 g cm^2 from the ramps (see board2-bringup.md, "Speeds scaled to the EMF").
+

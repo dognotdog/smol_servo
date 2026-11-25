@@ -1,0 +1,152 @@
+WRN 7.142242 unknown command: 
+INF 8.424442 TMC6200 enabled, VS 20000 mV
+INF 9.694963 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 9.714432 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 10.947563 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 10.967014 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 12.218047 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 12.237504 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 13.491712 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 13.511164 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 14.750425 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 14.769880 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 15.995622 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 16.015070 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 17.239817 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 17.259271 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 2.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 18.492563 motor dyn: spin, open loop 1.000 A (1.220 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 20.01 V
+INF 31.528225 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260201 valid, 0 not valid, i rms 0.994 / 0.990 A
+INF 31.541818 motor dyn: spin: forward part: encoder +16380 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 31.604439 motor dyn: spin: INL 4/turn (14.96 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 31.699175 motor dyn: spin: theta0 -152.55 deg el. (before 0.00), mean i_q forward 180.38 mA, back -179.54 mA: friction 179.96 mA = 6.586 mN m (k_t 0.0366 N m/A from psi 6.10 mWb), offset 0.42 mA
+INF 31.716740 motor dyn: spin: torque current harmonic 1 per electrical period: 23.97 mA = 0.877 mN m, theta_det 154.54 deg el. (of 360)
+INF 31.728882 motor dyn: spin: torque current harmonic 2 per electrical period: 11.83 mA = 0.433 mN m, theta_det 61.24 deg el. (of 180)
+INF 31.740916 motor dyn: spin: torque current harmonic 6 per electrical period: 266.46 mA = 9.753 mN m, theta_det 0.21 deg el. (of 60)
+INF 31.752862 motor dyn: spin: torque current harmonic 12 per electrical period: 40.91 mA = 1.497 mN m, theta_det 0.21 deg el. (of 30)
+INF 31.764824 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 266.46 mA, sd 3.62 mA, min 261.32, max 270.46 mA
+INF 31.776866 motor dyn: spin: encoder INL 1/turn 5.62 counts at 164.6 deg, 2/turn 11.21 counts at -36.5 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 2.93 counts
+INF 31.794020 motor dyn: spin: parameters set: theta0 207.45 deg el., INL. Detent (h 6, 12) kept for the coast fit
+INF 31.807575 motor dyn: sequence done
+INF 34.802256 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 0.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 35.927503 motor dyn: heat 1 s: R 1.3114 Ohm, power 0.003 W, i rms 0.119 A
+INF 45.928089 motor dyn: heat 11 s: R 1.3928 Ohm, power 0.002 W, i rms 0.120 A
+INF 54.945098 motor dyn: heat: 20 windows (0 lost), 20 s, R start 1.3525 Ohm, end 1.3552 Ohm (ratio 1.0019), power into the motor 0.002 W, i rms 0.120 A
+INF 54.958626 motor dyn: heat: fit R0 1.3525 Ohm, A 15.2922 Ohm, tau 20000.0 s, rms 29.05 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 54.970655 motor dyn: heat: temperature rise 2.9 K at the end. tau 20000 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 54.984590 motor dyn: heat: R of the windows: mean 1.3606 Ohm, sd 0.0301 Ohm (20 windows), frame 0.0 deg el. from the rotor d axis, rotor motion max 14 counts (1.23 deg el.)
+INF 55.000167 motor dyn: R test: no parameters set
+INF 55.008096 motor dyn: sequence done
+INF 59.132406 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 90.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 60.278329 motor dyn: heat 1 s: R 2.6502 Ohm, power 0.005 W, i rms 0.120 A
+INF 70.279067 motor dyn: heat 11 s: R 2.0749 Ohm, power 0.006 W, i rms 0.121 A
+INF 79.278604 motor dyn: settle phase 131 ms (the rotor moved at the start)
+INF 79.302946 motor dyn: heat: 20 windows (0 lost), 20 s, R start 2.7586 Ohm, end 1.8607 Ohm (ratio 0.6745), power into the motor 0.006 W, i rms 0.121 A
+INF 79.316450 motor dyn: heat: fit R0 2.7586 Ohm, A -0.7231 Ohm, tau 3.2 s, rms 110.44 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 79.328213 motor dyn: heat: temperature rise -66.6 K at the end. tau 3 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 79.341973 motor dyn: heat: R of the windows: mean 2.1328 Ohm, sd 0.1848 Ohm (20 windows), frame 90.0 deg el. from the rotor d axis, rotor motion max 55 counts (4.83 deg el.)
+INF 79.357634 motor dyn: R test: no parameters set
+INF 79.365565 motor dyn: sequence done
+INF 83.474788 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 180.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 84.632947 motor dyn: heat 1 s: R 1.3762 Ohm, power 0.004 W, i rms 0.120 A
+INF 94.633584 motor dyn: heat 11 s: R 1.3592 Ohm, power 0.002 W, i rms 0.121 A
+INF 103.633315 motor dyn: settle phase 143 ms (the rotor moved at the start)
+INF 103.657724 motor dyn: heat: 20 windows (0 lost), 20 s, R start 1.3341 Ohm, end 1.3087 Ohm (ratio 0.9809), power into the motor 0.003 W, i rms 0.121 A
+INF 103.671314 motor dyn: heat: fit R0 1.3341 Ohm, A 9.4960 Ohm, tau 20000.0 s, rms 25.80 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 103.683328 motor dyn: heat: temperature rise 1.8 K at the end. tau 20000 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 103.697346 motor dyn: heat: R of the windows: mean 1.3391 Ohm, sd 0.0266 Ohm (20 windows), frame 180.0 deg el. from the rotor d axis, rotor motion max 8 counts (0.70 deg el.)
+INF 103.713089 motor dyn: R test: no parameters set
+INF 103.721191 motor dyn: sequence done
+INF 107.834550 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 270.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 108.960169 motor dyn: heat 1 s: R 3.0354 Ohm, power 0.003 W, i rms 0.121 A
+INF 118.959985 motor dyn: heat 11 s: R 2.8984 Ohm, power 0.002 W, i rms 0.122 A
+INF 127.977752 motor dyn: heat: 20 windows (0 lost), 20 s, R start 3.1740 Ohm, end 2.5307 Ohm (ratio 0.7973), power into the motor 0.002 W, i rms 0.122 A
+INF 127.991339 motor dyn: heat: fit R0 3.1740 Ohm, A -2.6548 Ohm, tau 71.0 s, rms 90.38 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 128.003182 motor dyn: heat: temperature rise -52.3 K at the end. tau 71 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 128.017113 motor dyn: heat: R of the windows: mean 2.8164 Ohm, sd 0.2127 Ohm (20 windows), frame 270.0 deg el. from the rotor d axis, rotor motion max 93 counts (8.17 deg el.)
+INF 128.032944 motor dyn: R test: no parameters set
+INF 128.041050 motor dyn: sequence done
+INF 132.168436 TMC6200 disabled
+INF 133.424606 drv_io: UH 0 UL 0 VH 0 VL 0 WH 0 WL 0 DRV_EN 0, GSTAT 0x00000000, GCONF 0x00000033
+=== run 2 (with the speed term)
+WRN 7.115750 unknown command: 
+INF 8.425319 TMC6200 enabled, VS 20000 mV
+INF 9.731614 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 9.751070 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 11.021186 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 11.040630 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 12.322756 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 12.342193 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 13.631321 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 13.650762 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 14.899587 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 14.919034 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 16.214965 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 16.234410 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 5.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 17.506235 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 75.0 us, det_h 6
+INF 17.525682 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 2.400e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A
+INF 18.785331 motor dyn: spin, open loop 1.000 A (1.220 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 19.99 V
+INF 31.828428 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260351 valid, 0 not valid, i rms 0.994 / 0.991 A
+INF 31.842020 motor dyn: spin: forward part: encoder +16385 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 31.904661 motor dyn: spin: INL 4/turn (11.26 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 31.999392 motor dyn: spin: theta0 -152.57 deg el. (before 0.00), mean i_q forward 180.94 mA, back -180.39 mA: friction 180.66 mA = 6.612 mN m (k_t 0.0366 N m/A from psi 6.10 mWb), offset 0.28 mA
+INF 32.016936 motor dyn: spin: torque current harmonic 1 per electrical period: 18.50 mA = 0.677 mN m, theta_det 119.41 deg el. (of 360)
+INF 32.029066 motor dyn: spin: torque current harmonic 2 per electrical period: 11.86 mA = 0.434 mN m, theta_det 60.70 deg el. (of 180)
+INF 32.041084 motor dyn: spin: torque current harmonic 6 per electrical period: 266.36 mA = 9.749 mN m, theta_det 0.26 deg el. (of 60)
+INF 32.053014 motor dyn: spin: torque current harmonic 12 per electrical period: 41.05 mA = 1.502 mN m, theta_det 0.22 deg el. (of 30)
+INF 32.064972 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 266.37 mA, sd 2.50 mA, min 263.57, max 269.98 mA
+INF 32.077018 motor dyn: spin: encoder INL 1/turn 5.78 counts at 168.1 deg, 2/turn 11.78 counts at -38.1 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 4.63 counts
+INF 32.094177 motor dyn: spin: parameters set: theta0 207.43 deg el., INL. Detent (h 6, 12) kept for the coast fit
+INF 32.107737 motor dyn: sequence done
+INF 35.170636 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 0.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 36.295898 motor dyn: heat 1 s: R 1.3409 Ohm, power 0.004 W, i rms 0.120 A
+INF 46.295830 motor dyn: heat 11 s: R 1.3627 Ohm, power 0.002 W, i rms 0.121 A
+INF 55.313723 motor dyn: heat: 20 windows (0 lost), 20 s, R start 1.3767 Ohm, end 1.3718 Ohm (ratio 0.9965), power into the motor 0.002 W, i rms 0.121 A
+INF 55.327254 motor dyn: heat: fit R0 1.3767 Ohm, A -15.3613 Ohm, tau 20000.0 s, rms 20.24 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 55.339366 motor dyn: heat: temperature rise -2.8 K at the end. tau 20000 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 55.353420 motor dyn: heat: R of the windows: mean 1.3686 Ohm, sd 0.0213 Ohm (20 windows), frame 0.0 deg el. from the rotor d axis, rotor motion max 14 counts (1.23 deg el.)
+INF 55.368994 motor dyn: heat: d omega_e / dI -1.320 rad/s per A (sd 0.884): EMF part psi_m times this value, R without it 1.3767 Ohm (psi_m 6.10 mWb), 1.3810 Ohm (psi_m 9.4 mWb)
+INF 55.384743 motor dyn: R test: no parameters set
+INF 55.392682 motor dyn: sequence done
+INF 59.445514 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 90.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 60.570883 motor dyn: heat 1 s: R 2.6836 Ohm, power 0.005 W, i rms 0.121 A
+INF 70.570702 motor dyn: heat 11 s: R 1.8871 Ohm, power 0.005 W, i rms 0.122 A
+INF 79.588902 motor dyn: heat: 20 windows (0 lost), 20 s, R start 2.7039 Ohm, end 1.6914 Ohm (ratio 0.6255), power into the motor 0.005 W, i rms 0.122 A
+INF 79.602417 motor dyn: heat: fit R0 2.7039 Ohm, A -0.9647 Ohm, tau 4.5 s, rms 93.21 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 79.614094 motor dyn: heat: temperature rise -89.7 K at the end. tau 4 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 79.627880 motor dyn: heat: R of the windows: mean 1.9297 Ohm, sd 0.2406 Ohm (20 windows), frame 90.0 deg el. from the rotor d axis, rotor motion max 51 counts (4.48 deg el.)
+INF 79.643542 motor dyn: heat: d omega_e / dI 130.237 rad/s per A (sd 36.272): EMF part psi_m times this value, R without it 1.1352 Ohm (psi_m 6.10 mWb), 0.7055 Ohm (psi_m 9.4 mWb)
+INF 79.659467 motor dyn: R test: no parameters set
+INF 79.667416 motor dyn: sequence done
+INF 83.722301 motor dyn: R test, current 0.050 / 0.100 A (square wave, 10 ms per level) in a fixed frame at 270.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 84.849442 motor dyn: heat 1 s: R 3.1527 Ohm, power 0.001 W, i rms 0.121 A
+INF 94.849742 motor dyn: heat 11 s: R 2.8189 Ohm, power 0.002 W, i rms 0.122 A
+INF 103.867330 motor dyn: heat: 20 windows (0 lost), 20 s, R start 3.3165 Ohm, end 2.7813 Ohm (ratio 0.8386), power into the motor 0.000 W, i rms 0.122 A
+INF 103.880928 motor dyn: heat: fit R0 3.3165 Ohm, A -0.7008 Ohm, tau 12.6 s, rms 84.28 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 103.892778 motor dyn: heat: temperature rise -42.7 K at the end. tau 13 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 103.906738 motor dyn: heat: R of the windows: mean 2.9535 Ohm, sd 0.1776 Ohm (20 windows), frame 270.0 deg el. from the rotor d axis, rotor motion max 90 counts (7.91 deg el.)
+INF 103.922570 motor dyn: heat: d omega_e / dI -274.376 rad/s per A (sd 20.282): EMF part psi_m times this value, R without it 4.6272 Ohm (psi_m 6.10 mWb), 5.5326 Ohm (psi_m 9.4 mWb)
+INF 103.938667 motor dyn: R test: no parameters set
+INF 103.946780 motor dyn: sequence done
+INF 108.089215 motor dyn: R test, current 0.030 / 0.060 A (square wave, 10 ms per level) in a fixed frame at 90.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 109.256664 motor dyn: heat 1 s: R 1.7764 Ohm, power -0.006 W, i rms 0.095 A
+INF 119.256852 motor dyn: heat 11 s: R 1.3983 Ohm, power -0.006 W, i rms 0.096 A
+INF 128.257462 motor dyn: settle phase 152 ms (the rotor moved at the start)
+INF 128.282011 motor dyn: heat: 20 windows (0 lost), 20 s, R start 1.7925 Ohm, end 1.4683 Ohm (ratio 0.8192), power into the motor -0.005 W, i rms 0.096 A
+INF 128.295686 motor dyn: heat: fit R0 1.7925 Ohm, A -0.3660 Ohm, tau 7.1 s, rms 43.44 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 128.307453 motor dyn: heat: temperature rise -48.8 K at the end. tau 7 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 128.321326 motor dyn: heat: R of the windows: mean 1.5402 Ohm, sd 0.0998 Ohm (20 windows), frame 90.0 deg el. from the rotor d axis, rotor motion max 41 counts (3.60 deg el.)
+INF 128.337071 motor dyn: heat: d omega_e / dI 67.866 rad/s per A (sd 14.363): EMF part psi_m times this value, R without it 1.1262 Ohm (psi_m 6.10 mWb), 0.9023 Ohm (psi_m 9.4 mWb)
+INF 128.352998 motor dyn: R test: no parameters set
+INF 128.361110 motor dyn: sequence done
+INF 132.466506 motor dyn: R test, current 0.030 / 0.060 A (square wave, 10 ms per level) in a fixed frame at 270.0 deg el. from the rotor d axis, 20 s, R in windows of 1.0 s
+INF 133.597084 motor dyn: heat 1 s: R 2.0602 Ohm, power -0.005 W, i rms 0.095 A
+INF 143.597143 motor dyn: heat 11 s: R 1.6409 Ohm, power -0.006 W, i rms 0.096 A
+INF 152.614454 motor dyn: heat: 20 windows (0 lost), 20 s, R start 2.0628 Ohm, end 1.6887 Ohm (ratio 0.8186), power into the motor -0.006 W, i rms 0.096 A
+INF 152.628136 motor dyn: heat: fit R0 2.0628 Ohm, A -0.4614 Ohm, tau 8.9 s, rms 85.84 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 152.639896 motor dyn: heat: temperature rise -50.8 K at the end. tau 9 s is not determined (the run is too short or the change too small): no R_th, C_th
+INF 152.653760 motor dyn: heat: R of the windows: mean 1.7754 Ohm, sd 0.1415 Ohm (20 windows), frame 270.0 deg el. from the rotor d axis, rotor motion max 40 counts (3.52 deg el.)
+INF 152.669590 motor dyn: heat: d omega_e / dI -109.366 rad/s per A (sd 20.886): EMF part psi_m times this value, R without it 2.4426 Ohm (psi_m 6.10 mWb), 2.8035 Ohm (psi_m 9.4 mWb)
+INF 152.685690 motor dyn: R test: no parameters set
+INF 152.693805 motor dyn: sequence done
+INF 156.733678 TMC6200 disabled
+INF 158.013891 drv_io: UH 0 UL 0 VH 0 VL 0 WH 0 WL 0 DRV_EN 0, GSTAT 0x00000000, GCONF 0x00000033

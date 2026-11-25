@@ -369,6 +369,9 @@ static bool _contract_is_pps = false;
 // _contract_mv is read on both cores, see smol_usb_pd_contract_mv().
 static uint32_t _requested_mv = 0;
 static volatile uint32_t _contract_mv = 0;
+// operating current of the last Request, and the current that the contract allows now (mA). 0 = no contract. See smol_usb_pd_contract_ma().
+static uint32_t _requested_ma = 0;
+static volatile uint32_t _contract_ma = 0;
 // time of the last Request / EPR_Request, for SinkPPSPeriodicTimer
 static uint64_t _last_request_us = 0;
 static bool _src_epr_capable = false;
@@ -440,6 +443,8 @@ static void _pd_reset_contract(void) {
 	_contract_is_pps = false;
 	_requested_mv = 0;
 	_contract_mv = 0;
+	_requested_ma = 0;
+	_contract_ma = 0;
 	_src_epr_capable = false;
 	_epr_mode = false;
 	_epr_entry_attempts = 0;
@@ -911,6 +916,7 @@ static void _pd_respond_to_src_caps(void) {
 	_requested_pos = pdo_index + 1;
 	_requested_is_pps = cap->is_pps;
 	_requested_mv = voltage;
+	_requested_ma = cap->is_battery ? ((voltage > 0u) ? cap->max_power * 1000u / voltage : 0u) : current;
 	_last_request_us = smol_time64(timer0_hw);
 
 	// in EPR Mode, every request is an EPR_Request with a copy of the requested PDO
@@ -1066,6 +1072,8 @@ static void _parse_pd_command(uint32_t cmd) {
 				// VBUS changes from the old to the new voltage until PS_RDY: only the lower voltage is guaranteed
 				if (_requested_mv < _contract_mv)
 					_contract_mv = _requested_mv;
+				if (_requested_ma < _contract_ma)
+					_contract_ma = _requested_ma;
 				dbg_println("PD request accepted");
 			}
 			else if (m_usb_pd_state == SMOL_USB_PD_SOFT_RESET_SENT) {
@@ -1108,11 +1116,12 @@ static void _parse_pd_command(uint32_t cmd) {
 				_contract_is_epr = _requested_pos > MAX_NUM_SPR_CAPS;
 				_contract_is_pps = _requested_is_pps;
 				_contract_mv = _requested_mv;
+				_contract_ma = _requested_ma;
 				_contract_target_mv = _target_mv;
 				_hard_reset_counter = 0;
 				_startup_soft_reset = false;
 				_pd_set_state(SMOL_USB_PD_READY);
-				info_println("PD PS_RDY, %s%s contract established, PDO %u, %u mV", _contract_is_epr ? "EPR" : "SPR", _contract_is_pps ? " PPS" : "", _requested_pos, _contract_mv);
+				info_println("PD PS_RDY, %s%s contract established, PDO %u, %u mV, %u mA", _contract_is_epr ? "EPR" : "SPR", _contract_is_pps ? " PPS" : "", _requested_pos, _contract_mv, _contract_ma);
 			}
 			break;
 		case PD_CMD_SOFT_RESET:
@@ -1782,6 +1791,14 @@ void smol_usb_pd_run(void) {
  */
 uint32_t smol_usb_pd_contract_mv(void) {
 	return _contract_mv;
+}
+
+/**
+ * Input current in mA that the Explicit Contract allows now (the operating current of the Request), 0 = no contract.
+ * During a change of the contract (Accept to PS_RDY), this is the lower of the old and the new current.
+ */
+uint32_t smol_usb_pd_contract_ma(void) {
+	return _contract_ma;
 }
 
 /**

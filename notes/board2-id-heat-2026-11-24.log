@@ -1,0 +1,25 @@
+INF 250.700400 motor dyn: heating, d-axis current 1.000 / 1.500 A (square wave, 10 ms per level) in a fixed frame, 20 s, R in windows of 1.0 s
+INF 251.825185 motor dyn: heat 1 s: R 1.1104 Ohm, power 2.933 W, i rms 1.562 A
+INF 261.825430 motor dyn: heat 11 s: R 1.1292 Ohm, power 2.970 W, i rms 1.562 A
+INF 270.842870 motor dyn: heat: 20 windows (0 lost), 20 s, R start 1.1080 Ohm, end 1.1316 Ohm (ratio 1.0214), power into the motor 2.970 W, i rms 1.562 A
+INF 270.856491 motor dyn: heat: fit R0 1.1080 Ohm, A 0.0241 Ohm, tau 4.5 s, rms 2.38 mOhm, alpha_Cu 0.00393 1/K (R0 is all copper)
+INF 270.868098 motor dyn: heat: winding temperature rise 5.5 K at the end, 5.5 K final, copper power 2.732 W: R_th 2.03 K/W, C_th 2.21 J/K
+INF 270.883944 motor dyn: speed levels (hot), 5 segments, approx. 9.3 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 19.97 V, |u| limit 3.92 V
+INF 280.282845 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all)
+INF 280.293383 motor dyn: speed:  0  +0.997 +0.0022 +0.2457    -0.00  +154.55    0
+INF 280.300814 motor dyn: speed:  1  +1.499 +0.0024 +0.3688    +0.00  +132.90    0
+INF 280.308222 motor dyn: speed:  2  -0.998 +0.0030 -0.2563    +0.00  -140.62    0
+INF 280.315627 motor dyn: speed:  3  -1.501 -0.0064 -0.3891    -0.01  -112.23    0
+INF 280.323116 motor dyn: speed: psi_m 4.9910 mWb (R 1.244 Ohm fixed, rms 52.50 mV), with R free: psi_m 10.2708 mWb, R -0.057 Ohm (rms 7.63 mV)
+INF 280.335911 motor dyn: speed: frame error eps0 0.955 deg el., speed term 454.75 us: delay t_d -269.3 us (advance was 185.5 us), rms 3.67 mV
+INF 280.348588 motor dyn: speed: friction from the measured current: tau_c 5.909 mN m, B -0.2376 mN m s (-1.4926 mN m per rev/s), rms 0.263 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 280.369940 motor dyn: hot: segment at 1.6 s: w +1.00 rev/s, psi_m 2.1337 mWb, cold 2.6045 mWb, ratio 0.8192, temperature rise 3.8 K
+INF 280.382025 motor dyn: hot: segment at 3.7 s: w +1.50 rev/s, psi_m 5.4000 mWb, cold 6.0062 mWb, ratio 0.8991, temperature rise 2.4 K
+INF 280.394069 motor dyn: hot: segment at 6.1 s: w -1.00 rev/s, psi_m 3.2473 mWb, cold 2.8065 mWb, ratio 1.1571, temperature rise 1.4 K
+INF 280.406098 motor dyn: hot: segment at 8.2 s: w -1.50 rev/s, psi_m 6.6135 mWb, cold 6.3422 mWb, ratio 1.0428, temperature rise 0.9 K
+INF 280.418122 motor dyn: hot: psi_m 4.9910 mWb, cold 6.1529 mWb, ratio 0.8112, mean temperature rise 1.9 K (5.5 K at the heat end): alpha_psi 0.02949 1/K (rotor at the winding temperature)
+INF 280.438280 motor dyn: sequence done
+INF 292.027274 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.220 Ohm (R_dt 0.200), L 0.750 mH, psi_m 6.1529 mWb (k_t 0.0369 N m/A), theta0 207.17 deg el., t_adv 185.5 us, det_h 6
+INF 292.047059 motor dyn: parameters: INL 1.98 -4.19 -7.73 9.91 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 6.785 mN m, B_i -0.2083 mN m s (current), J 2.944e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz
+INF 293.304351 TMC6200 disabled
+INF 294.602836 drv_io: UH 0 UL 0 VH 0 VL 0 WH 0 WL 0 DRV_EN 0, GSTAT 0x00000000, GCONF 0x00000033
