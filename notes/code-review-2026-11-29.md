@@ -22,6 +22,13 @@ Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the co
 - Sim BLDC run (42BLF01): spin test, speed levels, speed levels with L, torque map at ±2 rev/s. Correct after the fixes.
 - Sim `tools/jp_matrix.sh` (14 cases): all cases run. The ramps give J within 1 % of the plant in the cases without position torque or sense error.
 
+## 2.1 Board 2 after the commits: a missing theta0 check (fixed in a later commit)
+
+- Run 1 (`board2-tmap-no-theta0-2026-11-29.log`): my command list sent `id_tmap 2` after the boot, before `id_spin`. I wanted to check the speed limit of the command (section 1). But J was set (`dyn_set j_gcm2`), so the torque map started with theta0 0, the default value. The speed loop ran in a wrong frame: target +2 rev/s, mean −56.4 rev/s, mean i_q 365 mA, 13 s. No abort, no fault. Then `id_spin` was refused (a sequence ran), and the speed levels ran without theta0: all loops at the voltage limit, "only 0 levels".
+- Cause: only the J pulses checked `_res.theta0_valid`. The torque map, the speed levels, the ramps, the L_q ramps and the coasts use the speed loop and did not check it. The speed levels had this gap before this work too. The `id_dyn` sequence is not affected: it starts with the spin test.
+- Fix: `_need_theta0()` in these 5 prepares. Sim: all 5 commands give the error before `id_spin`, and the torque map after `id_spin` is correct.
+- Run 2 (`board2-theta0-check-2026-11-29.log`, 20 V, kf 0): `id_speed` before `id_spin` gives the error. Then the spin test (theta0 207.67° el.) and the speed levels: psi_m 7.0611 mWb, t_d − timing −13.2 µs, no overrun in 913979 loops, loop end mean 42.81 µs, max 43.82 µs.
+
 ## 3. Open points (not changed)
 
 1. **J pulses are low in the sim:** after the k_t scaling, 17–54 % below the plant J (bldc 11.1, bldc_b2 20.0, step 41.0 g·cm²). This agrees with `current-sample-selection.md` 4.5 and open point 6: the J pulse band grew with the voltage limit, and the window store is full. The ramps set J later.

@@ -1946,6 +1946,14 @@ static bool _need_j(const char* what) {
 	return false;
 }
 
+// the speed loop needs the rotor frame: without theta0 the frame is wrong, and the loop can turn the rotor fast in the other direction
+static bool _need_theta0(const char* what) {
+	if (_res.theta0_valid)
+		return true;
+	err_println("motor dyn: %s: theta0 is not known: run id_spin (spin test) first, or dyn_set theta0_deg", what);
+	return false;
+}
+
 // set psi_m; a measured J scales with k_t (J / k_t is the measured value: the model then predicts the same acceleration)
 static void _set_psi(float psi) {
 	_p.psi = psi;
@@ -2024,7 +2032,7 @@ static void _add_level(float w0, float w, float ramp, float settle_s, float acc_
 // torque map: the speed loop holds each speed of _seq.tq_w for _seq.tq_turns whole turns. Core 1 sums i_q and w per shaft angle bin (_tq_*),
 // and the trace (_trc) records the first turn of each speed (box means in time). The result sets no parameters.
 static int _prepare_tmap(void) {
-	if (!_need_j("torque map") || (_prepare_common(DYN_RUN) != 0))
+	if (!_need_theta0("torque map") || !_need_j("torque map") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
@@ -2081,7 +2089,7 @@ static int _prepare_tmap(void) {
  * The delay fit then uses this L (notes/timing-review.md 5.3). The result sets no parameters.
  */
 static int _prepare_speed(bool hot, float l_id) {
-	if (!_need_j("speed levels") || (_prepare_common(DYN_RUN) != 0))
+	if (!_need_theta0("speed levels") || !_need_j("speed levels") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
@@ -2193,7 +2201,7 @@ static void _band(const float b[2], float def_hi, float def_lo, float* w_lo, flo
 }
 
 static int _prepare_ramps(void) {
-	if (!_need_j("ramps") || (_prepare_common(DYN_RUN) != 0))
+	if (!_need_theta0("ramps") || !_need_j("ramps") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
@@ -2244,7 +2252,7 @@ static int _prepare_ramps(void) {
  * Means over the middle half of each ramp (the same speeds up and down, no corner transient). Sets no parameters.
  */
 static int _prepare_lq(void) {
-	if (!_need_j("L_q ramps") || (_prepare_common(DYN_RUN) != 0))
+	if (!_need_theta0("L_q ramps") || !_need_j("L_q ramps") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
@@ -2372,7 +2380,7 @@ static int _prepare_jpulse(void) {
 static int _prepare_coast(float w) {
 	if (!_res.spin_valid)
 		warn_println("motor dyn: coast: no detent from the spin test: the fit uses no detent torque");
-	if (!_need_j("coast") || (_prepare_common(DYN_RUN) != 0))
+	if (!_need_theta0("coast") || !_need_j("coast") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	// highest speed: _w_emf(). The EMF is then below VBUS: no current flows when the bridge is off. w = 0 (+0 or -0): this speed.
 	const float w_max = _w_emf();
