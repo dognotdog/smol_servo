@@ -32,8 +32,9 @@ static inline void irq_set_pending_fast(uint num) {
     nvic_hw->ispr[num/32] = 1 << (num % 32);
 }
 
+// the parentheses are necessary: != binds more tightly than &. Without them, the result was (0 != ispr) & (1 << n), thus 0 for each n that is not a multiple of 32.
 static inline bool irq_get_pending_fast(uint num) {
-	return 0 != nvic_hw->ispr[num/32] & 1 << (num % 32);
+	return 0u != (nvic_hw->ispr[num / 32u] & (1u << (num % 32u)));
 }
 
 void __not_in_flash_func(smol_servo_signal_loop)(void) {
@@ -54,6 +55,8 @@ static smol_loop_state_t _req_taken = SMOL_LOOP_OFF;
 // overcurrent values for the log, core 1 writes them before FAULT
 static volatile uint32_t _fault_phase = 0;
 static volatile float _fault_a = 0.0f;
+// the FAULT is a loop overrun (the loop IRQ was pending again at the loop end), not an overcurrent
+static volatile bool _fault_overrun = false;
 
 // states that switch the bridge
 static bool __not_in_flash_func(_switches_bridge)(smol_loop_state_t state) {
@@ -330,9 +333,22 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 		_end_n += 1;
 	}
 
-	// for sanity checking, we could check if the IRQ is pending again by the end of the function. If it is, we've taken too long and cannot keep up with the hardware trigger rate.
-	assert_fast(0 == irq_get_pending_fast(_loop_irq_number));
-	// assert(0 == NVIC_GetPendingIRQ(_loop_irq_number));
+	/**
+	 * Overrun check: the loop IRQ is pending again at the loop end, thus this loop took longer than the loop period. The next loop would start late
+	 * (the ADC read then gets samples of other periods, and a loop can be lost). Bridge off first: all half bridges off now (PWM and the CC buffers),
+	 * and the CC words of the next fill are zero, thus a continue in the debugger does not switch the bridge on again. State FAULT: core 0 disables
+	 * the TMC6200 and logs the overrun if core 1 stops at the breakpoint (without a debugger: HardFault, then lockup in _exception_dummy_handler).
+	 */
+	if (irq_get_pending_fast(_loop_irq_number)) {
+		smol_pwm_all_off();
+		for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k)
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+				_bridge_cc.word[k][p] = 0u;
+		smol_bridge_out_off(&_bridge_out);
+		_fault_overrun = true;
+		_state = SMOL_LOOP_FAULT;
+		__breakpoint();
+	}
 #ifdef DEBUG_LOOP_IRQ_WITH_GPIO
 	gpio_out_put_fast(DEBUG_LOOP_IRQ_WITH_GPIO, 0);
 #endif
@@ -600,8 +616,12 @@ static void _core0_run(void) {
 		case SMOL_LOOP_FAULT:
 			// the loop switched the bridge off. Switch the power stage off, too.
 			smol_drv_disable();
-			err_println("loop fault in state %s: overcurrent phase %u, %.2f A (limit %.1f A), TMC6200 disabled",
-				smol_servo_loop_state_name(_req_state), (unsigned)_fault_phase, _fault_a, SMOL_ISENSE_FAULT_A);
+			if (_fault_overrun)
+				err_println("loop fault in state %s: loop overrun (the loop IRQ was pending again at the loop end), bridge off, TMC6200 disabled", smol_servo_loop_state_name(_req_state));
+			else
+				err_println("loop fault in state %s: overcurrent phase %u, %.2f A (limit %.1f A), TMC6200 disabled",
+					smol_servo_loop_state_name(_req_state), (unsigned)_fault_phase, _fault_a, SMOL_ISENSE_FAULT_A);
+			_fault_overrun = false;
 			smol_servo_loop_request_state(SMOL_LOOP_OFF);
 			break;
 		case SMOL_LOOP_MOTOR_ID:

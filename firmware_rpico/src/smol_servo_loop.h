@@ -32,7 +32,7 @@ typedef enum {
 	SMOL_LOOP_CONTROL,
 	// bridge PWM test pattern for a scope, until a new request
 	SMOL_LOOP_PWM_TEST,
-	// overcurrent in a state that switches the bridge, bridge off. Core 0 disables the TMC6200 and requests OFF.
+	// overcurrent in a state that switches the bridge, or a loop overrun (then core 1 stops at a breakpoint), bridge off. Core 0 disables the TMC6200 and requests OFF.
 	SMOL_LOOP_FAULT,
 	SMOL_LOOP_NUM_STATES,
 } smol_loop_state_t;
