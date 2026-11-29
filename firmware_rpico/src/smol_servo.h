@@ -26,7 +26,7 @@ int smol_drv_set_switching(int32_t bbmclks, int32_t drvstrength);
 int32_t smol_drv_bbmclks(void);
 // break-before-make time of the configuration (BBMCLKS clocks at the nominal TMC_FCLK_HZ, ns)
 int32_t smol_drv_bbm_ns(void);
-// test only: read (trim < 0) or lower the TMC6200 FCLKTRIM (driver disabled). Returns FCLKTRIM or -1.
+// test only: read (trim < 0) or lower the TMC6200 FCLKTRIM below its OTP factory value (driver disabled). Returns FCLKTRIM or -1.
 int32_t smol_drv_fclktrim(int32_t trim);
 void smol_drv_disable(void);
 bool smol_drv_is_enabled(void);

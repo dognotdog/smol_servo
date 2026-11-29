@@ -29,6 +29,12 @@ Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the co
 - Fix: `_need_theta0()` in these 5 prepares. Sim: all 5 commands give the error before `id_spin`, and the torque map after `id_spin` is correct.
 - Run 2 (`board2-theta0-check-2026-11-29.log`, 20 V, kf 0): `id_speed` before `id_spin` gives the error. Then the spin test (theta0 207.67° el.) and the speed levels: psi_m 7.0611 mWb, t_d − timing −13.2 µs, no overrun in 913979 loops, loop end mean 42.81 µs, max 43.82 µs.
 
+## 2.2 FCLKTRIM limit from the OTP (user decision 2026-11-29)
+
+- The limit of `drv_fclk` was the first read of FACTORY_CONF. FACTORY_CONF is the volatile configuration register: an earlier `drv_fclk` write changes it, and an MCU reset (for example a flash with picotool) does not reset the TMC6200. Thus the first read after a reboot can be a value that a test wrote.
+- Now the limit is the factory trim in the OTP: OTP_READ (0x07) bits 4..0 (datasheet 5.1.1, "pre-programmed by factory clock trimming"). Each call reads it. A read with bits above the OTP byte set gives an error.
+- Board 2 (`board2-fclk-otp-limit-2026-11-29.log`): OTP_READ 0x0e (14). `drv_fclk 15` is refused, `drv_fclk 12` and `drv_fclk 14` work, a change with the driver enabled is refused. End state: FCLKTRIM 14.
+
 ## 3. Open points (not changed)
 
 1. **J pulses are low in the sim:** after the k_t scaling, 17–54 % below the plant J (bldc 11.1, bldc_b2 20.0, step 41.0 g·cm²). This agrees with `current-sample-selection.md` 4.5 and open point 6: the J pulse band grew with the voltage limit, and the window store is full. The ramps set J later.

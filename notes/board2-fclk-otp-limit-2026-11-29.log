@@ -1,0 +1,90 @@
+DBG 4.002451 bar 4.002450
+DBG 4.004847 t_chip 30.316
+DBG 4.007349 vbus 19.986, vdd 10.282
+### 0.5 s: send 
+
+DBG 4.107375 process_line: 
+DBG 4.109945 process_command: 
+WRN 4.112997 unknown command: 
+DBG 5.002656 bar 5.002655
+DBG 5.005054 t_chip 29.848
+DBG 5.007550 vbus 19.986, vdd 10.290
+### 1.8 s: send drv_fclk
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk
+DBG 5.401174 process_line: drv_fclk
+DBG 5.404445 process_command: drv_fclk
+INF 5.408279 TMC6200 FACTORY_CONF 0x0000000e, FCLKTRIM 14 (OTP factory value 14, OTP_READ 0x0e; FACTORY_CONF is volatile)
+DBG 6.002951 bar 6.002950
+DBG 6.005347 t_chip 30.316
+DBG 6.007840 vbus 20.005, vdd 10.282
+### 3.1 s: send drv_fclk 15
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk drv_fclk 1drv_fclk 15drv_fclk 15
+DBG 6.699714 process_line: drv_fclk 15
+DBG 6.703243 process_command: drv_fclk
+ERR 6.707052 TMC6200 FCLKTRIM 15 above the OTP factory value 14 (shorter BBM) not allowed
+DBG 7.003073 bar 7.003072
+DBG 7.005469 t_chip 29.848
+DBG 7.007960 vbus 19.986, vdd 10.282
+### 4.4 s: send drv_fclk 12
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk drv_fclk 1drv_fclk 12drv_fclk 12
+DBG 7.984912 process_line: drv_fclk 12
+DBG 7.988447 process_command: drv_fclk
+INF 7.992375 TMC6200 FACTORY_CONF 0x0000000c, FCLKTRIM 12 (OTP factory value 14, OTP_READ 0x0e; FACTORY_CONF is volatile)
+DBG 8.004022 bar 8.004022
+DBG 8.006419 t_chip 30.316
+DBG 8.008905 vbus 19.966, vdd 10.282
+DBG 9.004052 bar 9.004051
+DBG 9.006444 t_chip 30.316
+DBG 9.008922 vbus 19.986, vdd 10.278
+### 5.7 s: send drv_fclk
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk
+DBG 9.275990 process_line: drv_fclk
+DBG 9.279256 process_command: drv_fclk
+INF 9.283054 TMC6200 FACTORY_CONF 0x0000000c, FCLKTRIM 12 (OTP factory value 14, OTP_READ 0x0e; FACTORY_CONF is volatile)
+DBG 10.004247 bar 10.004246
+DBG 10.006825 t_chip 29.848
+DBG 10.009400 vbus 19.966, vdd 10.282
+### 7.0 s: send drv_fclk 14
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk drv_fclk 1drv_fclk 14drv_fclk 14
+DBG 10.554006 process_line: drv_fclk 14
+DBG 10.557615 process_command: drv_fclk
+INF 10.561624 TMC6200 FACTORY_CONF 0x0000000e, FCLKTRIM 14 (OTP factory value 14, OTP_READ 0x0e; FACTORY_CONF is volatile)
+DBG 11.004921 bar 11.004920
+DBG 11.007490 t_chip 30.316
+DBG 11.010064 vbus 20.005, vdd 10.290
+### 8.2 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 11.826106 process_line: drv_en
+DBG 11.829286 process_command: drv_en
+DBG 11.833584 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004
+INF 11.844382 TMC6200 enabled, VS 20000 mV
+DBG 12.005187 bar 12.005186
+DBG 12.007756 t_chip 29.848
+DBG 12.010335 vbus 20.005, vdd 10.303
+DBG 13.005258 bar 13.005257
+DBG 13.007824 t_chip 30.316
+DBG 13.010388 vbus 20.005, vdd 10.295
+### 9.5 s: send drv_fclk 13
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk drv_fclk 1drv_fclk 13drv_fclk 13
+DBG 13.119811 process_line: drv_fclk 13
+DBG 13.123438 process_command: drv_fclk
+ERR 13.127326 TMC6200 FCLKTRIM change not allowed while the driver is enabled
+DBG 14.005370 bar 14.005369
+DBG 14.007941 t_chip 30.316
+DBG 14.010517 vbus 20.005, vdd 10.290
+### 10.8 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 14.414146 process_line: drv_dis
+DBG 14.417416 process_command: drv_dis
+INF 14.421097 TMC6200 disabled
+DBG 15.005740 bar 15.005739
+DBG 15.008312 t_chip 30.316
+DBG 15.010886 vbus 19.986, vdd 10.286
+### 12.1 s: send drv_fclk
+ddrdrvdrv_drv_fdrv_fcdrv_fcldrv_fclkdrv_fclk
+DBG 15.709601 process_line: drv_fclk
+DBG 15.712990 process_command: drv_fclk
+INF 15.716865 TMC6200 FACTORY_CONF 0x0000000e, FCLKTRIM 14 (OTP factory value 14, OTP_READ 0x0e; FACTORY_CONF is volatile)
+DBG 16.005799 bar 16.005798
+DBG 16.008371 t_chip 29.848
+DBG 16.010942 vbus 20.025, vdd 10.286

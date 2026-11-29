@@ -291,37 +291,42 @@ static uint32_t _read_factory_conf(void) {
 
 /**
  * Test only (notes/current-sample-selection.md 5.2): FCLKTRIM (FACTORY_CONF bits 4..0) sets the TMC6200 clock and thus the BBM step.
- * trim < 0: read only. Else write it (driver disabled only). The register is volatile: a TMC6200 reset loads the OTP value again.
- * Only values up to the first value read are allowed: a lower clock gives a longer BBM time, a higher clock a shorter one (cross-conduction).
+ * trim < 0: read only. Else write it (driver disabled only). FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value again.
+ * The limit is the factory trim in the OTP (OTP_READ bits 4..0, datasheet 5.1.1), not FACTORY_CONF: an earlier write changes FACTORY_CONF,
+ * and an MCU reset does not reset the TMC6200. Only values up to the OTP value are allowed: a lower clock gives a longer BBM time,
+ * a higher clock a shorter one (cross-conduction).
  * Returns the FCLKTRIM value after the call, or -1.
  */
 int32_t smol_drv_fclktrim(int32_t trim) {
-	static int32_t trim_first = -1;
 	if (_init_result != DRV_INIT_OK) {
 		err_println("TMC6200 FCLKTRIM: init not complete");
 		return -1;
 	}
+	// OTP_READ has the OTP byte 0 (bits 7..0), FACTORY_CONF only FCLKTRIM (bits 4..0): other bits set are a bad SPI read (for example MISO high)
+	const uint32_t otp = tmc6200_read_register(TMC_REG_OTP_READ);
+	if (otp & ~0xFFu) {
+		err_println("TMC6200 OTP_READ read 0x%08" PRIx32 " not valid (bits above the OTP byte set)", otp);
+		return -1;
+	}
+	const int32_t trim_otp = (int32_t)(otp & 0x1Fu);
 	uint32_t reg = _read_factory_conf();
-	// FACTORY_CONF has only FCLKTRIM (bits 4..0): other bits set are a bad SPI read (for example MISO high), not a value to keep as the limit
 	if (reg & ~0x1Fu) {
 		err_println("TMC6200 FACTORY_CONF read 0x%08" PRIx32 " not valid (bits above FCLKTRIM set)", reg);
 		return -1;
 	}
-	if (trim_first < 0)
-		trim_first = (int32_t)(reg & 0x1Fu);
 	if (trim >= 0) {
 		if (_drv_enabled) {
 			err_println("TMC6200 FCLKTRIM change not allowed while the driver is enabled");
 			return -1;
 		}
-		if (trim > trim_first) {
-			err_println("TMC6200 FCLKTRIM %" PRId32 " above the first value %" PRId32 " (shorter BBM) not allowed", trim, trim_first);
+		if (trim > trim_otp) {
+			err_println("TMC6200 FCLKTRIM %" PRId32 " above the OTP factory value %" PRId32 " (shorter BBM) not allowed", trim, trim_otp);
 			return -1;
 		}
-		tmc6200_write_register(TMC_REG_FACTORY_CONF, (reg & ~0x1Fu) | (uint32_t)trim);
+		tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)trim);
 		reg = _read_factory_conf();
 	}
-	info_println("TMC6200 FACTORY_CONF 0x%08" PRIx32 ", FCLKTRIM %" PRIu32 " (first value %" PRId32 ", volatile)", reg, reg & 0x1Fu, trim_first);
+	info_println("TMC6200 FACTORY_CONF 0x%08" PRIx32 ", FCLKTRIM %" PRIu32 " (OTP factory value %" PRId32 ", OTP_READ 0x%02" PRIx32 "; FACTORY_CONF is volatile)", reg, reg & 0x1Fu, trim_otp, otp);
 	return (int32_t)(reg & 0x1Fu);
 }
 
