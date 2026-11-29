@@ -291,7 +291,7 @@ static uint32_t _read_factory_conf(void) {
 
 /**
  * Test only (notes/current-sample-selection.md 5.2): FCLKTRIM (FACTORY_CONF bits 4..0) sets the TMC6200 clock and thus the BBM step.
- * trim < 0: read only. Else write it (driver disabled only). FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value again.
+ * trim < 0: read only. Else write it, also while the driver is enabled. FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value again.
  * The limit is the factory trim in the OTP (OTP_READ bits 4..0, datasheet 5.1.1), not FACTORY_CONF: an earlier write changes FACTORY_CONF,
  * and an MCU reset does not reset the TMC6200. Only values up to the OTP value are allowed: a lower clock gives a longer BBM time,
  * a higher clock a shorter one (cross-conduction).
@@ -315,10 +315,6 @@ int32_t smol_drv_fclktrim(int32_t trim) {
 		return -1;
 	}
 	if (trim >= 0) {
-		if (_drv_enabled) {
-			err_println("TMC6200 FCLKTRIM change not allowed while the driver is enabled");
-			return -1;
-		}
 		if (trim > trim_otp) {
 			err_println("TMC6200 FCLKTRIM %" PRId32 " above the OTP factory value %" PRId32 " (shorter BBM) not allowed", trim, trim_otp);
 			return -1;

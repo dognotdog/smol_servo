@@ -281,7 +281,7 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 			st.IOIN.UH, st.IOIN.UL, st.IOIN.VH, st.IOIN.VL, st.IOIN.WH, st.IOIN.WL, st.IOIN.DRV_EN, st.GSTAT.reg, st.GCONF.reg);
 	}
 	else if (0 == strcmp("drv_fclk", cmd)) {
-		// drv_fclk [trim 0..31]: TMC6200 FCLKTRIM (clock trim), test only. No argument: read. Only values up to the OTP factory value (a lower clock), driver disabled. Volatile.
+		// drv_fclk [trim 0..31]: TMC6200 FCLKTRIM (clock trim), test only. No argument: read. Only values up to the OTP factory value (a lower clock), also with the driver enabled. Volatile.
 		int32_t trim = -1;
 		if (args[0]) {
 			char* end = NULL;
