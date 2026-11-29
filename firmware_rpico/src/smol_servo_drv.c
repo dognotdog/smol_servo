@@ -55,6 +55,9 @@ static drv_init_result_t _init_result = DRV_INIT_NOT_RUN;
 static tmc_state_t _state_before;
 static tmc_state_t _state_after;
 static tmc_state_t _config;
+// FCLKTRIM: the OTP factory value, and FACTORY_CONF before the init (-1: not read)
+static int32_t _fclktrim_otp = -1;
+static int32_t _fclktrim_before = -1;
 static bool _drv_enabled = false;
 
 static void _log_state(const char* label, const tmc_state_t* state) {
@@ -118,12 +121,24 @@ void smol_drv_init(void) {
 
 	_write_config();
 
+	// FACTORY_CONF (FCLKTRIM) is volatile, and an MCU reset does not reset the TMC6200: set it to the OTP factory value (OTP_READ bits 4..0),
+	// so that a value from drv_fclk does not stay after a reset. OTP_READ has only the OTP byte (bits 7..0): other bits are a bad SPI read.
+	const uint32_t otp = tmc6200_read_register(TMC_REG_OTP_READ);
+	if (otp & ~0xFFu) {
+		_init_result = DRV_INIT_READ_FAILED;
+		return;
+	}
+	_fclktrim_otp = (int32_t)(otp & 0x1Fu);
+	_fclktrim_before = (int32_t)(tmc6200_read_register(TMC_REG_FACTORY_CONF) & 0x1Fu);
+	tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)_fclktrim_otp);
+
 	if (tmc6200_read_state(&_state_after) != 0) {
 		_init_result = DRV_INIT_READ_FAILED;
 		return;
 	}
 
-	_init_result = _config_matches(&_state_after) ? DRV_INIT_OK : DRV_INIT_READBACK_FAILED;
+	const bool fclk_ok = (tmc6200_read_register(TMC_REG_FACTORY_CONF) == (uint32_t)_fclktrim_otp);
+	_init_result = (_config_matches(&_state_after) && fclk_ok) ? DRV_INIT_OK : DRV_INIT_READBACK_FAILED;
 }
 
 /**
@@ -148,12 +163,13 @@ void smol_drv_log_status(void) {
 	_log_state("after init", &_state_after);
 
 	if (_init_result == DRV_INIT_READBACK_FAILED) {
-		err_println("TMC6200 readback GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 ", expected GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32,
-			_state_after.GCONF.reg, _state_after.DRV_CONF.reg, _config.GCONF.reg, _config.DRV_CONF.reg);
+		err_println("TMC6200 readback GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32 ", expected GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32,
+			_state_after.GCONF.reg, _state_after.DRV_CONF.reg, tmc6200_read_register(TMC_REG_FACTORY_CONF), _config.GCONF.reg, _config.DRV_CONF.reg, (uint32_t)_fclktrim_otp);
 		return;
 	}
 
-	info_println("TMC6200 configured, defaults: gain %.0f, BBMCLKS %d, DRVSTRENGTH %d", smol_drv_isense_gain(), TMC_BBMCLKS, TMC_DRVSTRENGTH);
+	info_println("TMC6200 configured, defaults: gain %.0f, BBMCLKS %d, DRVSTRENGTH %d, FCLKTRIM %" PRId32 " (OTP, before the init %" PRId32 ")",
+		smol_drv_isense_gain(), TMC_BBMCLKS, TMC_DRVSTRENGTH, _fclktrim_otp, _fclktrim_before);
 }
 
 static int _gain_to_code(int32_t gain) {
@@ -291,7 +307,7 @@ static uint32_t _read_factory_conf(void) {
 
 /**
  * Test only (notes/current-sample-selection.md 5.2): FCLKTRIM (FACTORY_CONF bits 4..0) sets the TMC6200 clock and thus the BBM step.
- * trim < 0: read only. Else write it, also while the driver is enabled. FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value again.
+ * trim < 0: read only. Else write it, also while the driver is enabled. FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value again, and smol_drv_init sets it to the OTP value.
  * The limit is the factory trim in the OTP (OTP_READ bits 4..0, datasheet 5.1.1), not FACTORY_CONF: an earlier write changes FACTORY_CONF,
  * and an MCU reset does not reset the TMC6200. Only values up to the OTP value are allowed: a lower clock gives a longer BBM time,
  * a higher clock a shorter one (cross-conduction).
