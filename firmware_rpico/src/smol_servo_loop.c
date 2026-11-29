@@ -1,4 +1,5 @@
 
+#include "smol_mag_period.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_fast.h"
@@ -237,6 +238,8 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 
 	uint32_t mag_reading_values[2];
 	smol_mag_get_reading_values(mag_reading_values);
+	// mag_period: the ANGLEUNC changes for the sample period fit (only while a recording is active)
+	smol_mag_period_record(mag_reading_values, now_clocks);
 
 	/**
 	 * This is our core servo loop. We need to figure out what the next set of 3 PWM cycles should look like.

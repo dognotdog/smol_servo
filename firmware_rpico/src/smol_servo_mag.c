@@ -54,8 +54,9 @@ static int _mag_rx_dma_channel = -1;
 
 static size_t _angle_indices[2] = {3,1};
 
-// AS5047D has an intrinsic ~100us (90-110us per datasheet) processing delay.
-#define MAG_SENSOR_DELAY_NS (100 * 1000)
+// AS5047D has an intrinsic ~100us (90-110us per datasheet) processing delay. ANGLEUNC also has a sample period of approx. 90 us
+// (not synchronized to the loop): the mean age of the sample at the latch is 45 us (smol_servo.h, notes/timing-review.md 12, 13).
+#define MAG_SENSOR_DELAY_NS (SMOL_MAG_CORE_DELAY_NS + SMOL_MAG_SAMPLE_AGE_NS)
 
 static uint32_t _angle_delays_ns[2] = {MAG_SENSOR_DELAY_NS + 50490, MAG_SENSOR_DELAY_NS + 25490};
 

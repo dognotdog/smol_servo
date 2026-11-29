@@ -62,6 +62,20 @@ float smol_adc_last_voltage(size_t channel);
 float smol_adc_last_voltage2(size_t channel);
 void smol_adc_get_isense_values(float values[3][2]);
 
+/**
+ * AS5047D ANGLEUNC timing (notes/timing-review.md 12, 13):
+ * - SMOL_MAG_CORE_DELAY_NS: the core delay from the angle to the register value at its update (datasheet 90..110 us, DAEC on board 1 approx. 95 +- 10 us).
+ * - SMOL_MAG_SAMPLE_PERIOD_NS: the sample period of ANGLEUNC, an assumed value of 90 us. The register gets a new angle only once per period.
+ *   Measured (mag_period, only 2 boards, thus not used here): board 1 90.24 us, board 2 88.18 us. The samples are not synchronized to the loop.
+ *   Between two samples the register keeps the last value. Thus the SPI read at the latch gets a value of 0..T age, mean T / 2.
+ * - SMOL_MAG_SAMPLE_AGE_NS: the mean sample age that the timing uses, T / 2 = 45 us. The variable part (0..T) is an angle error with the sd
+ *   w T / sqrt(12) (the FOC encoder variance has this speed term).
+ * smol_mag_get_reading_ages_ns: SPI latch time plus the core delay plus the mean sample age.
+ */
+#define SMOL_MAG_CORE_DELAY_NS (100000)
+#define SMOL_MAG_SAMPLE_PERIOD_NS (90000)
+#define SMOL_MAG_SAMPLE_AGE_NS (SMOL_MAG_SAMPLE_PERIOD_NS / 2)
+
 void smol_mag_get_reading_values(uint32_t values[2]);
 void smol_mag_get_reading_ages_ns(int32_t ages[2]);
 

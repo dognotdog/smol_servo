@@ -1,4 +1,5 @@
 #include "smol_console.h"
+#include "smol_mag_period.h"
 #include "smol_servo.h"
 
 #include "pico_debug.h"
@@ -171,8 +172,10 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		// id_sq_dump: the segment means of the last id_sq run
 		smol_motor_id_sq_dump();
 	}
+	else if (smol_mag_period_command(cmd, args)) {
+	}
 	else if (smol_motor_dyn_command(cmd, args)) {
-		// stage 2 (smol_motor_dyn.h): id_spin, id_speed, id_ramps, id_heat, id_dyn, dyn_param, dyn_set
+		// stage 2 (smol_motor_dyn.h): id_spin, id_jpulse, id_speed, id_ramps, id_heat, id_dyn, dyn_param, dyn_set
 	}
 	else if (smol_foc_command(cmd, args)) {
 		// FOC servo (smol_foc.h): foc_start, foc_iq, foc_speed, foc_pos, foc_move, foc_status, foc_log, foc_trace, foc_dump, foc_param, foc_set

@@ -30,6 +30,7 @@ set(SIM_SOURCES
     src/sim_plant.c
     # firmware files, without changes
     ${FW_SRC}/smol_servo_loop.c
+    ${FW_SRC}/smol_mag_period.c
     ${FW_SRC}/smol_servo_pwm.c
     ${FW_SRC}/smol_motor_id.c
     ${FW_SRC}/smol_motor_id_math.c
