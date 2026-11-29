@@ -1,0 +1,2238 @@
+### 0.5 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 33.644913 process_line: drv_en
+DBG 33.648097 process_command: drv_en
+DBG 33.652465 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004
+INF 33.663267 TMC6200 enabled, VS 20000 mV
+DBG 34.011441 bar 34.011439
+DBG 34.014011 t_chip 27.507
+DBG 34.016608 vbus 20.045, vdd 10.243
+### 1.8 s: send id_dyn
+iidid_id_did_dyid_dynid_dyn
+DBG 34.881618 process_line: id_dyn
+DBG 34.884791 process_command: id_dyn
+INF 34.889284 motor dyn: spin, open loop 0.500 A (0.775 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 2-phase, shared terminal B, VBUS 20.05 V
+DBG 34.902948 loop state request motor_id
+DBG 35.011654 bar 35.011652
+DBG 35.014215 t_chip 27.507
+DBG 35.016784 vbus 19.986, vdd 10.230
+DBG 36.011842 bar 36.011840
+DBG 36.014404 t_chip 27.507
+DBG 36.016964 vbus 19.966, vdd 10.256
+DBG 37.012093 bar 37.012091
+DBG 37.014659 t_chip 27.975
+DBG 37.017227 vbus 20.005, vdd 10.248
+DBG 38.012368 bar 38.012366
+DBG 38.014929 t_chip 27.975
+DBG 38.017491 vbus 19.966, vdd 10.235
+DBG 39.012555 bar 39.012553
+DBG 39.015118 t_chip 27.507
+DBG 39.017680 vbus 19.986, vdd 10.248
+DBG 40.012805 bar 40.012804
+DBG 40.015369 t_chip 27.975
+DBG 40.017937 vbus 19.966, vdd 10.252
+DBG 41.013054 bar 41.013052
+DBG 41.015616 t_chip 27.507
+DBG 41.018180 vbus 19.986, vdd 10.248
+DBG 42.013294 bar 42.013292
+DBG 42.015856 t_chip 27.507
+DBG 42.018415 vbus 19.966, vdd 10.252
+DBG 43.013517 bar 43.013515
+DBG 43.016081 t_chip 27.975
+DBG 43.018650 vbus 20.005, vdd 10.243
+DBG 44.013715 bar 44.013714
+DBG 44.016272 t_chip 27.507
+DBG 44.018842 vbus 20.005, vdd 10.248
+DBG 45.013972 bar 45.013970
+DBG 45.016530 t_chip 27.975
+DBG 45.019093 vbus 20.005, vdd 10.235
+DBG 46.014235 bar 46.014234
+DBG 46.016799 t_chip 27.038
+DBG 46.019368 vbus 20.005, vdd 10.252
+DBG 47.014483 bar 47.014482
+DBG 47.017047 t_chip 27.038
+DBG 47.019610 vbus 19.966, vdd 10.256
+INF 47.931163 motor dyn: settle phase 128 ms (the rotor moved at the start)
+DBG 47.937929 motor dyn: settle 2558 loops, current baseline A -91.50 B -111.05 C -99.16 mA
+INF 47.949534 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260559 valid, 0 not valid, i rms 0.466 / 0.466 A
+INF 47.963123 motor dyn: spin: forward part: encoder +16385 counts, field +16384 counts (2-phase, shared terminal B)
+INF 48.109247 motor dyn: spin: theta0 -112.18 deg el. (before 0.00), mean i_q forward 63.75 mA, back -63.92 mA: friction 63.84 mA = 11.171 mN m (k_t 0.1750 N m/A from psi 3.50 mWb), offset -0.08 mA
+INF 48.126766 motor dyn: spin: torque current harmonic 1 per electrical period: 1.62 mA = 0.284 mN m, theta_det 154.89 deg el. (of 360)
+INF 48.138825 motor dyn: spin: torque current harmonic 2 per electrical period: 16.90 mA = 2.957 mN m, theta_det 83.42 deg el. (of 180)
+INF 48.150848 motor dyn: spin: torque current harmonic 4 per electrical period: 28.11 mA = 4.919 mN m, theta_det 2.25 deg el. (of 90)
+INF 48.162695 motor dyn: spin: torque current harmonic 8 per electrical period: 0.81 mA = 0.141 mN m, theta_det 8.25 deg el. (of 45)
+INF 48.174620 motor dyn: spin: detent (4 per el. period) in 50 electrical periods: mean 28.32 mA, sd 2.41 mA, min 23.52, max 32.71 mA
+INF 48.186482 motor dyn: spin: encoder INL 1/turn 9.31 counts at -137.2 deg, 2/turn 9.49 counts at -62.0 deg, 4/turn 3.33 counts at 11.1 deg (a sin(h phi + phase)), 3/turn (not used) 0.27 counts
+INF 48.203695 motor dyn: spin: parameters set: theta0 247.82 deg el., INL. Detent (h 4, 8) kept for the coast fit
+DBG 48.213809 loop state request off
+INF 48.217575 motor dyn: J pulses (try 1): 0.40 <-> 1.59 rev/s, up 95.8 mA, down 0.0 mA, 8 cycles each direction, no speed loop, k_t 0.1750 N m/A
+DBG 48.230488 loop state request motor_id
+DBG 48.234290 bar 48.234286
+DBG 48.236855 t_chip 27.507
+DBG 48.239431 vbus 19.986, vdd 10.243
+DBG 49.234313 bar 49.234311
+DBG 49.236883 t_chip 27.507
+DBG 49.239466 vbus 20.005, vdd 10.252
+DBG 49.304940 motor dyn: settle 2245 loops, current baseline A -12.04 B 12.87 C 14.34 mA
+INF 49.312961 motor dyn: J pulses: encoder noise at rest: second difference over 40 loops 12.61 counts^2 (sd 0.67, 20 blocks, 7840 samples), 1.45 counts rms for white noise; noise of dw 0.681 rad/s per window pair
+INF 49.546229 motor dyn: J pulses: J 3.506e-06 kg m^2 (35.06 g cm^2), sd 2.33 g cm^2; forward 36.63 (sd 3.58), back 33.68 (sd 4.79) g cm^2; 169 window pairs, rms of the residual 14.32 mA, mean time up 24.1 ms, down 4.4 ms
+INF 49.565788 motor dyn: J pulses: noise model: without the encoder noise correction J 29.04 g cm^2; the noise is 13.7 % of sum dw^2 (forward 14.3 %, back 13.1 %); sd of J: 0.39 from the noise variance, 2.30 with correlated residuals (HAC, 16 pairs), 2.68 for independent residuals (g cm^2)
+INF 49.591269 motor dyn: J pulses: friction tau_c 13.172 mN m, B 0.1501 mN m s: friction current 77.4 mA at 0.40 rev/s, 83.8 mA at 1.59 rev/s. Position torque (detent model error and ripple), per electrical period: 1: 9.6, 2: 3.9, 4: 6.0, 8: 1.9 mA (det_h 4); 1 per turn 5.89 mA
+WRN 49.615722 motor dyn: J pulses: the rms of the residual (14.3 mA) is more than 10 % of i_up - i_dn: a torque that is not in the fit (it adds noise to J, the sd includes it)
+INF 49.631214 motor dyn: J pulses: parameter set: J 3.506e-06 kg m^2 (k_t 0.1750 N m/A: J scales with a new psi_m)
+DBG 49.641429 loop state request off
+INF 49.644996 motor dyn: speed levels, 11 segments, approx. 28.1 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.05 V, |u| limit 4.65 V
+DBG 49.658439 loop state request motor_id
+DBG 50.234320 bar 50.234318
+DBG 50.236889 t_chip 27.507
+DBG 50.239475 vbus 19.986, vdd 10.248
+DBG 51.234593 bar 51.234591
+DBG 51.237155 t_chip 27.507
+DBG 51.239716 vbus 19.966, vdd 10.243
+DBG 52.234946 bar 52.234944
+DBG 52.237518 t_chip 27.975
+DBG 52.240097 vbus 20.005, vdd 10.252
+DBG 53.235219 bar 53.235218
+DBG 53.237781 t_chip 27.507
+DBG 53.240341 vbus 19.986, vdd 10.260
+DBG 54.235467 bar 54.235466
+DBG 54.238027 t_chip 27.507
+DBG 54.240591 vbus 19.986, vdd 10.252
+DBG 55.235748 bar 55.235746
+DBG 55.238316 t_chip 27.507
+DBG 55.240886 vbus 20.005, vdd 10.239
+DBG 56.236050 bar 56.236049
+DBG 56.238611 t_chip 27.507
+DBG 56.241174 vbus 20.005, vdd 10.239
+DBG 57.236248 bar 57.236246
+DBG 57.238807 t_chip 27.975
+DBG 57.241369 vbus 19.986, vdd 10.248
+DBG 58.236543 bar 58.236542
+DBG 58.239105 t_chip 27.507
+DBG 58.241676 vbus 19.986, vdd 10.235
+DBG 59.236780 bar 59.236778
+DBG 59.239340 t_chip 27.507
+DBG 59.241902 vbus 19.966, vdd 10.252
+DBG 60.236976 bar 60.236974
+DBG 60.239539 t_chip 28.443
+DBG 60.242100 vbus 20.005, vdd 10.260
+DBG 61.237232 bar 61.237230
+DBG 61.239796 t_chip 27.975
+DBG 61.242365 vbus 19.986, vdd 10.243
+DBG 62.237480 bar 62.237478
+DBG 62.240039 t_chip 27.507
+DBG 62.242601 vbus 20.005, vdd 10.243
+DBG 63.237635 bar 63.237633
+DBG 63.240196 t_chip 28.443
+DBG 63.242759 vbus 19.966, vdd 10.248
+DBG 64.237913 bar 64.237911
+DBG 64.240474 t_chip 27.975
+DBG 64.243041 vbus 19.986, vdd 10.248
+DBG 65.238117 bar 65.238116
+DBG 65.240679 t_chip 27.507
+DBG 65.243242 vbus 20.005, vdd 10.256
+DBG 66.238377 bar 66.238375
+DBG 66.240935 t_chip 27.975
+DBG 66.243496 vbus 20.005, vdd 10.226
+DBG 67.238631 bar 67.238629
+DBG 67.241194 t_chip 27.975
+DBG 67.243765 vbus 20.005, vdd 10.235
+DBG 68.238858 bar 68.238856
+DBG 68.241420 t_chip 27.975
+DBG 68.243980 vbus 20.005, vdd 10.243
+DBG 69.239075 bar 69.239073
+DBG 69.241637 t_chip 27.975
+DBG 69.244199 vbus 19.966, vdd 10.252
+DBG 70.239298 bar 70.239296
+DBG 70.241862 t_chip 27.507
+DBG 70.244429 vbus 19.966, vdd 10.256
+DBG 71.239518 bar 71.239516
+DBG 71.242079 t_chip 28.443
+DBG 71.244645 vbus 20.005, vdd 10.260
+DBG 72.239711 bar 72.239709
+DBG 72.242269 t_chip 27.507
+DBG 72.244834 vbus 19.946, vdd 10.235
+DBG 73.239975 bar 73.239973
+DBG 73.242539 t_chip 27.975
+DBG 73.245111 vbus 19.946, vdd 10.235
+DBG 74.240205 bar 74.240203
+DBG 74.242769 t_chip 27.975
+DBG 74.245331 vbus 19.946, vdd 10.252
+DBG 75.240415 bar 75.240413
+DBG 75.242978 t_chip 27.507
+DBG 75.245537 vbus 19.966, vdd 10.252
+DBG 76.240692 bar 76.240691
+DBG 76.243258 t_chip 27.507
+DBG 76.245831 vbus 19.986, vdd 10.239
+DBG 77.240884 bar 77.240883
+DBG 77.243445 t_chip 27.975
+DBG 77.246004 vbus 19.926, vdd 10.243
+DBG 77.907984 motor dyn: settle 2200 loops, current baseline A -24.33 B 7.70 C 32.81 mA
+INF 77.915813 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (7175 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 77.940618 motor dyn: speed:  0  +0.507 -0.0212 +0.7487    -0.01   +81.09    0  friction current   +83.44 mA
+INF 77.950592 motor dyn: speed:  1  +1.000 -0.0562 +1.3775    -0.01   +85.99    0  friction current   +84.85 mA
+INF 77.960532 motor dyn: speed:  2  +1.502 -0.1300 +2.0094    +0.01   +89.75    0  friction current   +89.32 mA
+INF 77.970463 motor dyn: speed:  3  +2.499 -0.4178 +3.2583    +0.04  +101.83    0  friction current  +101.77 mA
+WRN 77.980371 motor dyn: speed: segment 4: 2154 of 18882 loops at the voltage limit, not used
+INF 77.988713 motor dyn: speed:  5  -0.475 -0.0561 -0.7021    +0.00   -77.46    0  friction current   -83.30 mA
+INF 77.998637 motor dyn: speed:  6  -1.002 -0.1183 -1.3660    -0.00   -86.07    0  friction current   -86.98 mA
+INF 78.008564 motor dyn: speed:  7  -1.498 -0.2020 -1.9817    +0.01   -92.58    0  friction current   -92.12 mA
+INF 78.018490 motor dyn: speed:  8  -2.499 -0.5140 -3.1992    +0.02   -99.10    8  friction current   -98.98 mA
+WRN 78.028400 motor dyn: speed: segment 9: 2259 of 18879 loops at the voltage limit, not used
+INF 78.036840 motor dyn: speed: psi_m 3.9209 mWb (R 1.550 Ohm fixed, rms 16.68 mV), with R free: psi_m 3.9086 mWb, R 1.623 Ohm (rms 16.47 mV)
+INF 78.049455 motor dyn: speed: frame error eps0 1.042 deg el., speed term -97.76 us: delay t_d 172.8 us (advance was 75.0 us), rms 23.44 mV
+INF 78.061956 motor dyn: speed: friction from the measured current: tau_c 15.322 mN m, B 0.2713 mN m s (1.7048 mN m per rev/s), rms 0.265 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 78.083119 motor dyn: speed: detent: 0 levels with a detent frequency <= 40 Hz: the detent from the spin test stays
+INF 78.093659 motor dyn: J 3.506e-06 -> 3.928e-06 kg m^2 (k_t 0.1960 N m/A from psi_m 3.9209 mWb)
+INF 78.102474 motor dyn: speed: parameters set: psi_m 3.9209 mWb, theta0 248.86 deg el., t_adv 172.8 us, current friction tau_ci 15.322 mN m, B_i 0.2713 mN m s
+DBG 78.116587 loop state request off
+INF 78.120195 motor dyn: speed ramps 0.6 <-> 2.3 rev/s at 568 rev/s^2, 63 segments, approx. 3.0 s, J start value 3.93e-06 kg m^2, k_t 0.1960 N m/A
+DBG 78.133225 loop state request motor_id
+DBG 78.241147 bar 78.241145
+DBG 78.243718 t_chip 27.975
+DBG 78.246294 vbus 19.966, vdd 10.252
+DBG 79.241503 bar 79.241501
+DBG 79.244070 t_chip 27.507
+DBG 79.246644 vbus 19.946, vdd 10.248
+DBG 80.241728 bar 80.241727
+DBG 80.244292 t_chip 27.975
+DBG 80.246863 vbus 20.005, vdd 10.235
+DBG 81.241973 bar 81.241971
+DBG 81.244534 t_chip 27.507
+DBG 81.247094 vbus 19.887, vdd 10.235
+DBG 82.242229 bar 82.242227
+DBG 82.244792 t_chip 27.975
+DBG 82.247364 vbus 20.025, vdd 10.230
+DBG 83.242478 bar 83.242477
+DBG 83.245044 t_chip 27.507
+DBG 83.247608 vbus 19.907, vdd 10.243
+DBG 84.242724 bar 84.242722
+DBG 84.245281 t_chip 27.975
+DBG 84.247845 vbus 19.946, vdd 10.239
+DBG 85.242988 bar 85.242986
+DBG 85.245548 t_chip 27.975
+DBG 85.248115 vbus 20.005, vdd 10.230
+DBG 86.243234 bar 86.243232
+DBG 86.245794 t_chip 27.975
+DBG 86.248354 vbus 20.005, vdd 10.239
+DBG 87.243522 bar 87.243520
+DBG 87.246084 t_chip 27.038
+DBG 87.248645 vbus 20.005, vdd 10.239
+DBG 88.243724 bar 88.243723
+DBG 88.246290 t_chip 27.975
+DBG 88.248861 vbus 20.005, vdd 10.226
+DBG 88.400837 motor dyn: settle 2200 loops, current baseline A 58.31 B 100.68 C 112.41 mA
+INF 88.411547 motor dyn: ramps: J of each ramp (g cm^2): 100 10 89 70 28 75 45 170 65 61 9 90 13 51 23 67 13 109 -8 88 -155 45 101 96 56 103 67 185 13 90 81 -70 58 35 49 93 25 98 34 105. 0 loops at the voltage limit
+INF 88.430504 motor dyn: ramps: J 6.135e-06 kg m^2 (61.35 g cm^2), up 56.73, down 66.07 g cm^2, 40 ramps, sd of one ramp 57.80 g cm^2 (sd of the mean 9.14), k_t 0.1960 N m/A
+INF 88.445908 motor dyn: ramps: (up - down) / 2 -4.67 g cm^2: friction error or a speed-dependent torque
+WRN 88.455216 motor dyn: ramps: J 61.35 g cm^2 (sd of the mean 9.14) not usable (J <= 0 or sd of the mean more than 10 % of J): the start value 39.28 g cm^2 stays
+DBG 88.469586 loop state request off
+INF 88.473088 motor dyn: coast from 2.84 rev/s, bridge off for 0.20 s, J 3.928e-06 kg m^2, k_t 0.1960 N m/A
+DBG 88.482707 loop state request motor_id
+DBG 89.234901 motor dyn: settle 2200 loops, current baseline A 48.00 B 120.18 C 158.23 mA
+INF 89.366882 motor dyn: coast: start 2.955 rev/s, 4.0 ms to 30 % (80 samples, 0 not valid), 0.008 turns: tau_c 29.851 +- 9.732 mN m, B -1.1635 +- 0.6880 mN m s, detent scale 1.2654 +- 0.8804, rms 1.62 counts (J 3.928e-06 fixed)
+INF 89.387049 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: 18.26 mA (model 28.11 mA x s_det 1.2654 x tau_ci / tau_c 0.5133, mean speed 2.09 rev/s); J that agrees with the speed-level friction: 2.016e-06 kg m^2
+INF 89.664523 motor dyn: coast: detent phase check: rms 1.61 / 1.62 / 1.63 counts at -5 / 0 / +5 deg: best shift -96.7 deg (h phi frame)
+WRN 89.676645 motor dyn: coast: tau_c 29.851 +- 9.732 mN m, B -1.1635 +- 0.6880 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+DBG 89.690586 loop state request off
+INF 89.694122 motor dyn: coast from -2.84 rev/s, bridge off for 0.20 s, J 3.928e-06 kg m^2, k_t 0.1960 N m/A
+DBG 89.703824 loop state request motor_id
+DBG 89.707630 bar 89.707628
+DBG 89.710190 t_chip 27.975
+DBG 89.712761 vbus 20.005, vdd 10.230
+DBG 90.456290 motor dyn: settle 2200 loops, current baseline A 51.81 B 76.18 C 121.94 mA
+INF 90.570281 motor dyn: coast: start -2.573 rev/s, 3.2 ms to 30 % (65 samples, 0 not valid), -0.007 turns: tau_c 42.799 +- 23.868 mN m, B -2.3441 +- 1.8369 mN m s, detent scale -1.0343 +- 1.2528, rms 1.31 counts (J 3.928e-06 fixed)
+INF 90.590777 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: -10.41 mA (model 28.11 mA x s_det -1.0343 x tau_ci / tau_c 0.3580, mean speed 2.01 rev/s); J that agrees with the speed-level friction: 1.406e-06 kg m^2
+INF 90.859647 motor dyn: coast: detent phase check: rms 1.31 / 1.31 / 1.30 counts at -5 / 0 / +5 deg: best shift +138.6 deg (h phi frame)
+WRN 90.871874 motor dyn: coast: tau_c 42.799 +- 23.868 mN m, B -2.3441 +- 1.8369 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+DBG 90.885904 loop state request off
+INF 90.889431 motor dyn: coast from 2.84 rev/s, bridge off for 0.20 s, J 3.928e-06 kg m^2, k_t 0.1960 N m/A
+DBG 90.899063 loop state request motor_id
+DBG 90.902874 bar 90.902873
+DBG 90.905442 t_chip 28.443
+DBG 90.908011 vbus 19.966, vdd 10.243
+DBG 91.651586 motor dyn: settle 2200 loops, current baseline A 3.58 B 77.22 C 102.67 mA
+INF 91.768979 motor dyn: coast: start 3.410 rev/s, 3.2 ms to 30 % (65 samples, 0 not valid), 0.007 turns: tau_c -20.660 +- 18.594 mN m, B 2.6765 +- 1.4961 mN m s, detent scale 1.4504 +- 1.0624, rms 1.70 counts (J 3.928e-06 fixed)
+INF 92.019573 motor dyn: coast: detent phase check: rms 1.70 / 1.70 / 1.69 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+WRN 92.032735 motor dyn: coast: tau_c -20.660 +- 18.594 mN m, B 2.6765 +- 1.4961 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+DBG 92.046758 loop state request off
+INF 92.050278 motor dyn: coast from -2.84 rev/s, bridge off for 0.20 s, J 3.928e-06 kg m^2, k_t 0.1960 N m/A
+DBG 92.059985 loop state request motor_id
+DBG 92.063792 bar 92.063790
+DBG 92.066354 t_chip 27.975
+DBG 92.068920 vbus 20.005, vdd 10.235
+DBG 92.812471 motor dyn: settle 2200 loops, current baseline A 30.97 B 68.42 C 90.04 mA
+INF 92.949072 motor dyn: coast: start -3.105 rev/s, 3.6 ms to 30 % (72 samples, 0 not valid), -0.007 turns: tau_c -2.643 +- 13.749 mN m, B 1.1956 +- 1.1070 mN m s, detent scale -0.9976 +- 0.8207, rms 1.64 counts (J 3.928e-06 fixed)
+INF 93.236455 motor dyn: coast: detent phase check: rms 1.64 / 1.64 / 1.65 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+WRN 93.249615 motor dyn: coast: tau_c -2.643 +- 13.749 mN m, B 1.1956 +- 1.1070 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+DBG 93.263553 loop state request off
+INF 93.267063 motor dyn: coast from 2.84 rev/s, bridge off for 0.20 s, J 3.928e-06 kg m^2, k_t 0.1960 N m/A
+DBG 93.276675 loop state request motor_id
+DBG 93.280481 bar 93.280479
+DBG 93.283044 t_chip 27.975
+DBG 93.285611 vbus 20.005, vdd 10.252
+DBG 94.028780 motor dyn: settle 2200 loops, current baseline A 20.33 B 61.36 C 82.95 mA
+INF 94.161810 motor dyn: coast: start 2.725 rev/s, 3.5 ms to 30 % (70 samples, 0 not valid), 0.007 turns: tau_c 19.429 +- 6.278 mN m, B -0.5024 +- 0.5104 mN m s, detent scale 2.2629 +- 0.6396, rms 1.30 counts (J 3.928e-06 fixed)
+INF 94.181959 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: 50.16 mA (model 28.11 mA x s_det 2.2629 x tau_ci / tau_c 0.7886, mean speed 2.07 rev/s); J that agrees with the speed-level friction: 3.098e-06 kg m^2
+INF 94.458818 motor dyn: coast: detent phase check: rms 1.31 / 1.30 / 1.30 counts at -5 / 0 / +5 deg: best shift +74.9 deg (h phi frame)
+WRN 94.470932 motor dyn: coast: tau_c 19.429 +- 6.278 mN m, B -0.5024 +- 0.5104 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+DBG 94.484860 loop state request off
+INF 94.488378 motor dyn: coast from -2.84 rev/s, bridge off for 0.20 s, J 3.928e-06 kg m^2, k_t 0.1960 N m/A
+DBG 94.498078 loop state request motor_id
+DBG 94.501883 bar 94.501881
+DBG 94.504445 t_chip 27.507
+DBG 94.507016 vbus 19.986, vdd 10.256
+DBG 95.253052 motor dyn: settle 2252 loops, current baseline A 18.55 B 59.11 C 74.18 mA
+INF 95.379104 motor dyn: coast: start -3.246 rev/s, 3.6 ms to 30 % (72 samples, 0 not valid), -0.007 turns: tau_c 10.699 +- 8.201 mN m, B 0.3784 +- 0.6720 mN m s, detent scale -1.4602 +- 0.6760, rms 1.41 counts (J 3.928e-06 fixed)
+INF 95.399415 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: -58.78 mA (model 28.11 mA x s_det -1.4602 x tau_ci / tau_c 1.4321, mean speed 2.04 rev/s); J that agrees with the speed-level friction: 5.625e-06 kg m^2
+INF 95.708932 motor dyn: coast: detent phase check: rms 1.41 / 1.41 / 1.41 counts at -5 / 0 / +5 deg: best shift +3.4 deg (h phi frame)
+WRN 95.720958 motor dyn: coast: tau_c 10.699 +- 8.201 mN m, B 0.3784 +- 0.6720 mN m s not determined: not used (the rotor stops too fast, high drag torque?)
+DBG 95.734807 loop state request off
+INF 95.738166 motor dyn: sequence done
+DBG 95.741701 bar 95.741700
+DBG 95.744265 t_chip 27.507
+DBG 95.746832 vbus 20.045, vdd 10.239
+DBG 96.741973 bar 96.741971
+DBG 96.744542 t_chip 27.507
+DBG 96.747124 vbus 20.045, vdd 10.243
+DBG 97.742191 bar 97.742190
+DBG 97.744752 t_chip 27.507
+DBG 97.747319 vbus 20.045, vdd 10.243
+DBG 98.742320 bar 98.742319
+DBG 98.744883 t_chip 27.975
+DBG 98.747442 vbus 20.045, vdd 10.226
+DBG 99.742506 bar 99.742504
+DBG 99.745067 t_chip 27.975
+DBG 99.747637 vbus 20.065, vdd 10.235
+DBG 100.742614 bar 100.742612
+DBG 100.745351 t_chip 27.975
+DBG 100.748000 vbus 20.065, vdd 10.235
+DBG 101.742671 bar 101.742669
+DBG 101.745406 t_chip 27.507
+DBG 101.748057 vbus 20.104, vdd 10.239
+DBG 102.742745 bar 102.742744
+DBG 102.745482 t_chip 27.975
+DBG 102.748136 vbus 20.045, vdd 10.252
+DBG 103.742876 bar 103.742874
+DBG 103.745611 t_chip 27.975
+DBG 103.748260 vbus 20.065, vdd 10.230
+DBG 104.742954 bar 104.742952
+DBG 104.745689 t_chip 27.507
+DBG 104.748333 vbus 20.085, vdd 10.243
+DBG 105.743058 bar 105.743056
+DBG 105.745796 t_chip 27.507
+DBG 105.748451 vbus 20.085, vdd 10.248
+DBG 106.743139 bar 106.743137
+DBG 106.745876 t_chip 27.507
+DBG 106.748523 vbus 20.065, vdd 10.235
+DBG 107.743238 bar 107.743237
+DBG 107.745975 t_chip 27.975
+DBG 107.748618 vbus 20.065, vdd 10.226
+DBG 108.743358 bar 108.743356
+DBG 108.746095 t_chip 27.975
+DBG 108.748750 vbus 20.045, vdd 10.243
+DBG 109.743419 bar 109.743417
+DBG 109.746153 t_chip 27.975
+DBG 109.748804 vbus 20.104, vdd 10.230
+DBG 110.743442 bar 110.743441
+DBG 110.746180 t_chip 27.507
+DBG 110.748830 vbus 20.104, vdd 10.230
+DBG 111.743590 bar 111.743589
+DBG 111.746329 t_chip 27.507
+DBG 111.748984 vbus 20.045, vdd 10.235
+DBG 112.743671 bar 112.743669
+DBG 112.746405 t_chip 27.975
+DBG 112.749054 vbus 20.065, vdd 10.243
+DBG 113.743726 bar 113.743725
+DBG 113.746461 t_chip 27.975
+DBG 113.749113 vbus 20.085, vdd 10.248
+DBG 114.743845 bar 114.743843
+DBG 114.746582 t_chip 27.507
+DBG 114.749237 vbus 20.045, vdd 10.226
+DBG 115.743922 bar 115.743920
+DBG 115.746655 t_chip 28.443
+DBG 115.749303 vbus 20.045, vdd 10.239
+DBG 116.744003 bar 116.744001
+DBG 116.746736 t_chip 27.975
+DBG 116.749385 vbus 20.085, vdd 10.226
+DBG 117.744119 bar 117.744118
+DBG 117.746859 t_chip 28.443
+DBG 117.749516 vbus 20.065, vdd 10.222
+DBG 118.744217 bar 118.744215
+DBG 118.746948 t_chip 27.975
+DBG 118.749597 vbus 20.085, vdd 10.248
+DBG 119.744297 bar 119.744296
+DBG 119.747033 t_chip 27.507
+DBG 119.749680 vbus 20.104, vdd 10.235
+DBG 120.744397 bar 120.744395
+DBG 120.747136 t_chip 27.975
+DBG 120.749793 vbus 20.085, vdd 10.243
+DBG 121.744457 bar 121.744456
+DBG 121.747196 t_chip 27.507
+DBG 121.749848 vbus 20.045, vdd 10.243
+DBG 122.744575 bar 122.744573
+DBG 122.747311 t_chip 27.975
+DBG 122.749954 vbus 20.065, vdd 10.226
+DBG 123.744725 bar 123.744723
+DBG 123.747463 t_chip 27.975
+DBG 123.750125 vbus 20.065, vdd 10.239
+DBG 124.744844 bar 124.744842
+DBG 124.747582 t_chip 27.507
+DBG 124.750230 vbus 20.065, vdd 10.235
+DBG 125.744962 bar 125.744960
+DBG 125.747697 t_chip 27.975
+DBG 125.750342 vbus 20.104, vdd 10.239
+DBG 126.745082 bar 126.745080
+DBG 126.747821 t_chip 27.507
+DBG 126.750475 vbus 20.085, vdd 10.248
+DBG 127.745099 bar 127.745097
+DBG 127.747835 t_chip 27.507
+DBG 127.750481 vbus 20.085, vdd 10.230
+DBG 128.745129 bar 128.745127
+DBG 128.747864 t_chip 28.443
+DBG 128.750510 vbus 20.045, vdd 10.235
+DBG 129.745254 bar 129.745252
+DBG 129.747989 t_chip 27.507
+DBG 129.750643 vbus 20.085, vdd 10.248
+DBG 130.745288 bar 130.745286
+DBG 130.748028 t_chip 27.975
+DBG 130.750675 vbus 20.104, vdd 10.230
+DBG 131.745380 bar 131.745378
+DBG 131.748116 t_chip 27.975
+DBG 131.750765 vbus 20.065, vdd 10.235
+DBG 132.745429 bar 132.745427
+DBG 132.748167 t_chip 27.975
+DBG 132.750824 vbus 20.085, vdd 10.226
+DBG 133.745471 bar 133.745470
+DBG 133.748209 t_chip 28.443
+DBG 133.750854 vbus 20.065, vdd 10.235
+DBG 134.745504 bar 134.745503
+DBG 134.748242 t_chip 27.507
+DBG 134.750884 vbus 20.065, vdd 10.243
+DBG 135.745599 bar 135.745597
+DBG 135.748336 t_chip 28.443
+DBG 135.750989 vbus 20.045, vdd 10.248
+DBG 136.745695 bar 136.745693
+DBG 136.748431 t_chip 27.975
+DBG 136.751081 vbus 20.045, vdd 10.248
+DBG 137.745714 bar 137.745712
+DBG 137.748452 t_chip 27.975
+DBG 137.751101 vbus 20.045, vdd 10.235
+DBG 138.745871 bar 138.745869
+DBG 138.748606 t_chip 27.975
+DBG 138.751264 vbus 20.045, vdd 10.248
+DBG 139.745924 bar 139.745922
+DBG 139.748661 t_chip 27.975
+DBG 139.751310 vbus 20.025, vdd 10.252
+DBG 140.746034 bar 140.746032
+DBG 140.748768 t_chip 27.507
+DBG 140.751418 vbus 20.045, vdd 10.235
+DBG 141.746122 bar 141.746120
+DBG 141.748861 t_chip 27.975
+DBG 141.751514 vbus 20.045, vdd 10.239
+DBG 142.746203 bar 142.746201
+DBG 142.748939 t_chip 27.975
+DBG 142.751586 vbus 20.085, vdd 10.239
+DBG 143.746278 bar 143.746276
+DBG 143.749012 t_chip 28.443
+DBG 143.751661 vbus 20.025, vdd 10.235
+DBG 144.746462 bar 144.746460
+DBG 144.749199 t_chip 27.507
+DBG 144.751853 vbus 20.045, vdd 10.248
+DBG 145.746542 bar 145.746540
+DBG 145.749278 t_chip 27.507
+DBG 145.751926 vbus 20.065, vdd 10.235
+DBG 146.746595 bar 146.746593
+DBG 146.749327 t_chip 27.975
+DBG 146.751972 vbus 20.104, vdd 10.248
+DBG 147.746688 bar 147.746686
+DBG 147.749424 t_chip 27.975
+DBG 147.752084 vbus 20.045, vdd 10.243
+DBG 148.746782 bar 148.746780
+DBG 148.749519 t_chip 27.038
+DBG 148.752167 vbus 20.085, vdd 10.243
+DBG 149.746861 bar 149.746859
+DBG 149.749594 t_chip 27.975
+DBG 149.752240 vbus 20.085, vdd 10.243
+DBG 150.746937 bar 150.746935
+DBG 150.749673 t_chip 27.507
+DBG 150.752332 vbus 20.085, vdd 10.239
+DBG 151.747072 bar 151.747071
+DBG 151.749810 t_chip 27.975
+DBG 151.752461 vbus 20.065, vdd 10.235
+DBG 152.747122 bar 152.747120
+DBG 152.749857 t_chip 27.975
+DBG 152.752500 vbus 20.085, vdd 10.230
+DBG 153.747213 bar 153.747211
+DBG 153.749951 t_chip 27.975
+DBG 153.752607 vbus 20.085, vdd 10.235
+DBG 154.747262 bar 154.747261
+DBG 154.749995 t_chip 27.507
+DBG 154.752641 vbus 20.085, vdd 10.243
+DBG 155.747282 bar 155.747280
+DBG 155.750017 t_chip 27.975
+DBG 155.752663 vbus 20.085, vdd 10.248
+DBG 156.747435 bar 156.747434
+DBG 156.750173 t_chip 27.975
+DBG 156.752831 vbus 20.065, vdd 10.235
+DBG 157.747450 bar 157.747449
+DBG 157.750187 t_chip 27.507
+DBG 157.752836 vbus 20.045, vdd 10.243
+DBG 158.747596 bar 158.747594
+DBG 158.750330 t_chip 28.443
+DBG 158.752975 vbus 20.025, vdd 10.235
+DBG 159.747658 bar 159.747656
+DBG 159.750396 t_chip 27.975
+DBG 159.753052 vbus 20.065, vdd 10.239
+DBG 160.747756 bar 160.747754
+DBG 160.750491 t_chip 27.975
+DBG 160.753145 vbus 20.065, vdd 10.230
+DBG 161.747860 bar 161.747858
+DBG 161.750597 t_chip 27.507
+DBG 161.753244 vbus 20.045, vdd 10.252
+DBG 162.748015 bar 162.748014
+DBG 162.750751 t_chip 27.507
+DBG 162.753409 vbus 20.085, vdd 10.230
+DBG 163.748056 bar 163.748054
+DBG 163.750792 t_chip 28.443
+DBG 163.753442 vbus 20.065, vdd 10.235
+DBG 164.748097 bar 164.748095
+DBG 164.750833 t_chip 27.975
+DBG 164.753481 vbus 20.045, vdd 10.252
+DBG 165.748184 bar 165.748182
+DBG 165.750920 t_chip 27.975
+DBG 165.753574 vbus 20.104, vdd 10.235
+DBG 166.748262 bar 166.748261
+DBG 166.751000 t_chip 27.507
+DBG 166.753647 vbus 20.085, vdd 10.239
+DBG 167.748352 bar 167.748350
+DBG 167.751088 t_chip 27.975
+DBG 167.753735 vbus 20.045, vdd 10.239
+DBG 168.748489 bar 168.748487
+DBG 168.751227 t_chip 27.975
+DBG 168.753880 vbus 20.085, vdd 10.248
+DBG 169.748595 bar 169.748594
+DBG 169.751332 t_chip 27.507
+DBG 169.753982 vbus 20.085, vdd 10.248
+DBG 170.748677 bar 170.748675
+DBG 170.751411 t_chip 28.443
+DBG 170.754056 vbus 20.045, vdd 10.235
+DBG 171.748773 bar 171.748771
+DBG 171.751510 t_chip 27.975
+DBG 171.754164 vbus 20.045, vdd 10.252
+DBG 172.748809 bar 172.748808
+DBG 172.751544 t_chip 27.975
+DBG 172.754192 vbus 20.065, vdd 10.235
+DBG 173.748832 bar 173.748830
+DBG 173.751567 t_chip 27.507
+DBG 173.754211 vbus 20.045, vdd 10.243
+DBG 174.748950 bar 174.748948
+DBG 174.751687 t_chip 27.975
+DBG 174.754343 vbus 20.045, vdd 10.235
+DBG 175.749063 bar 175.749061
+DBG 175.751800 t_chip 27.975
+DBG 175.754447 vbus 20.045, vdd 10.239
+DBG 176.749174 bar 176.749172
+DBG 176.751909 t_chip 27.975
+DBG 176.754557 vbus 20.045, vdd 10.235
+DBG 177.749246 bar 177.749245
+DBG 177.751984 t_chip 27.975
+DBG 177.754637 vbus 20.045, vdd 10.252
+DBG 178.749262 bar 178.749261
+DBG 178.751999 t_chip 27.507
+DBG 178.754643 vbus 20.045, vdd 10.248
+DBG 179.749311 bar 179.749310
+DBG 179.752047 t_chip 27.975
+DBG 179.754693 vbus 20.085, vdd 10.230
+DBG 180.749399 bar 180.749397
+DBG 180.752136 t_chip 27.975
+DBG 180.754790 vbus 20.085, vdd 10.226
+DBG 181.749493 bar 181.749492
+DBG 181.752228 t_chip 28.443
+DBG 181.754874 vbus 20.065, vdd 10.235
+DBG 182.749616 bar 182.749615
+DBG 182.752352 t_chip 27.975
+DBG 182.754999 vbus 20.085, vdd 10.248
+DBG 183.749678 bar 183.749676
+DBG 183.752412 t_chip 28.443
+DBG 183.755064 vbus 20.045, vdd 10.248
+DBG 184.749789 bar 184.749788
+DBG 184.752528 t_chip 27.975
+DBG 184.755176 vbus 20.104, vdd 10.239
+DBG 185.749842 bar 185.749840
+DBG 185.752576 t_chip 27.507
+DBG 185.755223 vbus 20.065, vdd 10.230
+DBG 186.749972 bar 186.749970
+DBG 186.752710 t_chip 27.975
+DBG 186.755365 vbus 20.104, vdd 10.248
+DBG 187.750048 bar 187.750046
+DBG 187.752785 t_chip 27.507
+DBG 187.755432 vbus 20.085, vdd 10.230
+DBG 188.750111 bar 188.750110
+DBG 188.752846 t_chip 27.507
+DBG 188.755493 vbus 20.045, vdd 10.239
+DBG 189.750202 bar 189.750201
+DBG 189.752940 t_chip 27.507
+DBG 189.755599 vbus 20.065, vdd 10.243
+DBG 190.750278 bar 190.750276
+DBG 190.753018 t_chip 27.507
+DBG 190.755670 vbus 20.025, vdd 10.235
+DBG 191.750350 bar 191.750348
+DBG 191.753085 t_chip 27.507
+DBG 191.755731 vbus 20.065, vdd 10.235
+DBG 192.750400 bar 192.750398
+DBG 192.753138 t_chip 27.507
+DBG 192.755793 vbus 20.065, vdd 10.235
+DBG 193.750472 bar 193.750470
+DBG 193.753207 t_chip 27.975
+DBG 193.755855 vbus 20.065, vdd 10.243
+DBG 194.750588 bar 194.750586
+DBG 194.753326 t_chip 27.038
+DBG 194.755973 vbus 20.065, vdd 10.239
+DBG 195.750705 bar 195.750703
+DBG 195.753441 t_chip 27.975
+DBG 195.756100 vbus 20.065, vdd 10.239
+DBG 196.750830 bar 196.750828
+DBG 196.753564 t_chip 27.975
+DBG 196.756215 vbus 20.045, vdd 10.252
+DBG 197.750915 bar 197.750913
+DBG 197.753653 t_chip 27.507
+DBG 197.756300 vbus 20.025, vdd 10.239
+DBG 198.751029 bar 198.751027
+DBG 198.753765 t_chip 27.975
+DBG 198.756419 vbus 20.065, vdd 10.256
+DBG 199.751097 bar 199.751095
+DBG 199.753835 t_chip 27.975
+DBG 199.756484 vbus 20.065, vdd 10.235
+DBG 200.751115 bar 200.751114
+DBG 200.753850 t_chip 27.975
+DBG 200.756497 vbus 20.065, vdd 10.235
+DBG 201.751181 bar 201.751179
+DBG 201.753919 t_chip 27.975
+DBG 201.756573 vbus 20.065, vdd 10.235
+DBG 202.751254 bar 202.751253
+DBG 202.753989 t_chip 27.975
+DBG 202.756639 vbus 20.045, vdd 10.243
+DBG 203.751321 bar 203.751319
+DBG 203.754057 t_chip 27.975
+DBG 203.756706 vbus 20.085, vdd 10.256
+DBG 204.751449 bar 204.751448
+DBG 204.754189 t_chip 27.507
+DBG 204.756847 vbus 20.065, vdd 10.243
+DBG 205.751545 bar 205.751544
+DBG 205.754283 t_chip 27.975
+DBG 205.756935 vbus 20.085, vdd 10.235
+DBG 206.751606 bar 206.751604
+DBG 206.754342 t_chip 27.507
+DBG 206.756989 vbus 20.085, vdd 10.239
+DBG 207.751728 bar 207.751726
+DBG 207.754468 t_chip 27.975
+DBG 207.757122 vbus 20.045, vdd 10.243
+DBG 208.751805 bar 208.751804
+DBG 208.754541 t_chip 27.975
+DBG 208.757193 vbus 20.065, vdd 10.243
+DBG 209.751851 bar 209.751849
+DBG 209.754587 t_chip 27.507
+DBG 209.757236 vbus 20.085, vdd 10.248
+DBG 210.751993 bar 210.751991
+DBG 210.754731 t_chip 27.975
+DBG 210.757389 vbus 20.085, vdd 10.256
+DBG 211.752090 bar 211.752088
+DBG 211.754829 t_chip 27.038
+DBG 211.757475 vbus 20.085, vdd 10.239
+DBG 212.752105 bar 212.752103
+DBG 212.754841 t_chip 27.975
+DBG 212.757491 vbus 20.104, vdd 10.248
+DBG 213.752190 bar 213.752188
+DBG 213.754926 t_chip 27.975
+DBG 213.757579 vbus 20.045, vdd 10.235
+DBG 214.752227 bar 214.752225
+DBG 214.754963 t_chip 27.507
+DBG 214.757610 vbus 20.085, vdd 10.235
+DBG 215.752308 bar 215.752306
+DBG 215.755044 t_chip 27.507
+DBG 215.757690 vbus 20.085, vdd 10.256
+DBG 216.752474 bar 216.752473
+DBG 216.755214 t_chip 27.975
+DBG 216.757868 vbus 20.085, vdd 10.243
+DBG 217.752586 bar 217.752584
+DBG 217.755323 t_chip 27.975
+DBG 217.757972 vbus 20.085, vdd 10.248
+DBG 218.752656 bar 218.752654
+DBG 218.755392 t_chip 27.975
+DBG 218.758038 vbus 20.045, vdd 10.226
+DBG 219.752751 bar 219.752749
+DBG 219.755489 t_chip 27.507
+DBG 219.758152 vbus 20.025, vdd 10.239
+DBG 220.752896 bar 220.752894
+DBG 220.755630 t_chip 27.507
+DBG 220.758281 vbus 20.065, vdd 10.235
+DBG 221.752969 bar 221.752967
+DBG 221.755703 t_chip 27.975
+DBG 221.758351 vbus 20.045, vdd 10.252
+DBG 222.753083 bar 222.753081
+DBG 222.755819 t_chip 27.507
+DBG 222.758476 vbus 20.045, vdd 10.243
+DBG 223.753190 bar 223.753189
+DBG 223.755927 t_chip 27.507
+DBG 223.758577 vbus 20.065, vdd 10.243
+DBG 224.753259 bar 224.753257
+DBG 224.755995 t_chip 27.975
+DBG 224.758645 vbus 20.025, vdd 10.252
+DBG 225.753331 bar 225.753329
+DBG 225.756067 t_chip 27.975
+DBG 225.758724 vbus 20.085, vdd 10.230
+DBG 226.753447 bar 226.753445
+DBG 226.756183 t_chip 27.975
+DBG 226.758834 vbus 20.085, vdd 10.239
+DBG 227.753564 bar 227.753562
+DBG 227.756298 t_chip 27.507
+DBG 227.758945 vbus 20.085, vdd 10.235
+DBG 228.753651 bar 228.753650
+DBG 228.756390 t_chip 27.975
+DBG 228.759045 vbus 20.085, vdd 10.239
+DBG 229.753775 bar 229.753773
+DBG 229.756511 t_chip 27.507
+DBG 229.759166 vbus 20.045, vdd 10.243
+DBG 230.753840 bar 230.753839
+DBG 230.756577 t_chip 27.507
+DBG 230.759226 vbus 20.085, vdd 10.248
+DBG 231.753990 bar 231.753989
+DBG 231.756728 t_chip 27.507
+DBG 231.759384 vbus 20.045, vdd 10.248
+DBG 232.754056 bar 232.754054
+DBG 232.756795 t_chip 27.975
+DBG 232.759444 vbus 20.085, vdd 10.248
+DBG 233.754145 bar 233.754143
+DBG 233.756877 t_chip 27.507
+DBG 233.759524 vbus 20.045, vdd 10.243
+DBG 234.754269 bar 234.754268
+DBG 234.757005 t_chip 27.975
+DBG 234.759660 vbus 20.085, vdd 10.248
+DBG 235.754354 bar 235.754352
+DBG 235.757089 t_chip 27.975
+DBG 235.759736 vbus 20.065, vdd 10.230
+### 203.1 s: send id_tmap_turns 10
+iidid_id_tid_tmid_tmaid_tmapid_tmap_id_tmap_tid_tmap_tuid_tmap_turid_tmap_turnid_tmap_turnsid_tmap_turns id_tmap_turns 1id_tmap_turns 10id_tmap_turns 10
+DBG 236.194591 process_line: id_tmap_turns 10
+DBG 236.198733 process_command: id_tmap_turns
+INF 236.202985 motor dyn: torque map: 10 turns per speed
+DBG 236.754439 bar 236.754437
+DBG 236.757180 t_chip 27.507
+DBG 236.759841 vbus 20.065, vdd 10.226
+### 204.3 s: send id_tmap_adv 58
+iidid_id_tid_tmid_tmaid_tmapid_tmap_id_tmap_aid_tmap_adid_tmap_advid_tmap_adv id_tmap_adv 5id_tmap_adv 58id_tmap_adv 58
+DBG 237.430247 process_line: id_tmap_adv 58
+DBG 237.434198 process_command: id_tmap_adv
+INF 237.438211 motor dyn: torque map: angle advance of the current bins 58.0 us
+DBG 237.754768 bar 237.754766
+DBG 237.757512 t_chip 27.975
+DBG 237.760174 vbus 20.085, vdd 10.248
+### 205.5 s: send id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -1.9
+iidid_id_tid_tmid_tmaid_tmapid_tmap id_tmap 0id_tmap 0.id_tmap 0.5id_tmap 0.5 id_tmap 0.5 1id_tmap 0.5 1 id_tmap 0.5 1 1id_tmap 0.5 1 1.id_tmap 0.5 1 1.5id_tmap 0.5 1 1.5 id_tmap 0.5 1 1.5 1id_tmap 0.5 1 1.5 1.id_tmap 0.5 1 1.5 1.9id_tmap 0.5 1 1.5 1.9 id_tmap 0.5 1 1.5 1.9 -id_tmap 0.5 1 1.5 1.9 -0id_tmap 0.5 1 1.5 1.9 -0.id_tmap 0.5 1 1.5 1.9 -0.5id_tmap 0.5 1 1.5 1.9 -0.5 id_tmap 0.5 1 1.5 1.9 -0.5 -id_tmap 0.5 1 1.5 1.9 -0.5 -1id_tmap 0.5 1 1.5 1.9 -0.5 -1 id_tmap 0.5 1 1.5 1.9 -0.5 -1 -id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -1id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -1.id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -1.9id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -1.9
+DBG 238.753732 process_line: id_tmap 0.5 1 1.5 1.9 -0.5 -1 -1.5 -1.9
+DBG 238.759887 process_command: id_tmap
+INF 238.763943 motor dyn: torque map: 8 speeds, 10 turns each, approx. 108.0 s, 128 angle bins (INL removed, angle advance 58.0 us), speed loop 30 Hz, J 3.928e-06 kg m^2
+DBG 238.778955 loop state request motor_id
+DBG 238.783730 bar 238.783728
+DBG 238.786472 t_chip 27.507
+DBG 238.789134 vbus 19.946, vdd 10.252
+DBG 239.783951 bar 239.783949
+DBG 239.786695 t_chip 27.975
+DBG 239.789341 vbus 19.966, vdd 10.243
+DBG 240.784184 bar 240.784182
+DBG 240.786924 t_chip 27.507
+DBG 240.789585 vbus 19.986, vdd 10.243
+DBG 241.784428 bar 241.784427
+DBG 241.787166 t_chip 28.443
+DBG 241.789814 vbus 19.966, vdd 10.256
+DBG 242.784609 bar 242.784607
+DBG 242.787345 t_chip 27.975
+DBG 242.789994 vbus 20.005, vdd 10.230
+DBG 243.784833 bar 243.784831
+DBG 243.787571 t_chip 27.975
+DBG 243.790232 vbus 19.966, vdd 10.239
+DBG 244.785026 bar 244.785025
+DBG 244.787764 t_chip 27.975
+DBG 244.790415 vbus 20.025, vdd 10.248
+DBG 245.785215 bar 245.785213
+DBG 245.787951 t_chip 27.975
+DBG 245.790597 vbus 20.005, vdd 10.235
+DBG 246.785386 bar 246.785384
+DBG 246.788124 t_chip 27.507
+DBG 246.790780 vbus 20.005, vdd 10.235
+DBG 247.785557 bar 247.785555
+DBG 247.788292 t_chip 27.507
+DBG 247.790941 vbus 19.966, vdd 10.252
+DBG 248.785700 bar 248.785698
+DBG 248.788436 t_chip 27.507
+DBG 248.791086 vbus 19.986, vdd 10.248
+DBG 249.785841 bar 249.785839
+DBG 249.788576 t_chip 27.507
+DBG 249.791231 vbus 19.986, vdd 10.252
+DBG 250.785988 bar 250.785986
+DBG 250.788724 t_chip 27.975
+DBG 250.791374 vbus 20.025, vdd 10.256
+DBG 251.786152 bar 251.786150
+DBG 251.788889 t_chip 27.507
+DBG 251.791536 vbus 19.966, vdd 10.252
+DBG 252.786315 bar 252.786314
+DBG 252.789052 t_chip 27.507
+DBG 252.791707 vbus 20.005, vdd 10.239
+DBG 253.786530 bar 253.786529
+DBG 253.789266 t_chip 27.975
+DBG 253.791914 vbus 19.986, vdd 10.260
+DBG 254.786726 bar 254.786724
+DBG 254.789462 t_chip 27.975
+DBG 254.792116 vbus 19.946, vdd 10.235
+DBG 255.786946 bar 255.786944
+DBG 255.789684 t_chip 27.975
+DBG 255.792339 vbus 19.966, vdd 10.252
+DBG 256.787183 bar 256.787181
+DBG 256.789921 t_chip 27.975
+DBG 256.792570 vbus 19.986, vdd 10.243
+DBG 257.787303 bar 257.787301
+DBG 257.790040 t_chip 27.975
+DBG 257.792691 vbus 19.986, vdd 10.248
+DBG 258.787476 bar 258.787475
+DBG 258.790212 t_chip 27.507
+DBG 258.792864 vbus 20.025, vdd 10.243
+DBG 259.787635 bar 259.787633
+DBG 259.790371 t_chip 27.507
+DBG 259.793022 vbus 20.005, vdd 10.239
+DBG 260.787843 bar 260.787841
+DBG 260.790578 t_chip 27.975
+DBG 260.793227 vbus 20.005, vdd 10.256
+DBG 261.788048 bar 261.788046
+DBG 261.790783 t_chip 27.975
+DBG 261.793443 vbus 20.005, vdd 10.252
+DBG 262.788200 bar 262.788198
+DBG 262.790937 t_chip 27.975
+DBG 262.793588 vbus 19.986, vdd 10.252
+DBG 263.788366 bar 263.788364
+DBG 263.791099 t_chip 27.975
+DBG 263.793745 vbus 20.025, vdd 10.248
+DBG 264.788586 bar 264.788584
+DBG 264.791323 t_chip 27.507
+DBG 264.793981 vbus 19.986, vdd 10.248
+DBG 265.788839 bar 265.788837
+DBG 265.791576 t_chip 27.975
+DBG 265.794224 vbus 19.966, vdd 10.252
+DBG 266.789042 bar 266.789041
+DBG 266.791776 t_chip 27.507
+DBG 266.794426 vbus 20.005, vdd 10.252
+DBG 267.789203 bar 267.789202
+DBG 267.791939 t_chip 27.507
+DBG 267.794597 vbus 20.025, vdd 10.248
+DBG 268.789359 bar 268.789357
+DBG 268.792096 t_chip 27.975
+DBG 268.794745 vbus 20.025, vdd 10.230
+DBG 269.789505 bar 269.789503
+DBG 269.792236 t_chip 27.975
+DBG 269.794884 vbus 19.966, vdd 10.243
+DBG 270.789715 bar 270.789713
+DBG 270.792452 t_chip 27.975
+DBG 270.795111 vbus 19.966, vdd 10.235
+DBG 271.789889 bar 271.789887
+DBG 271.792625 t_chip 27.507
+DBG 271.795275 vbus 20.005, vdd 10.243
+DBG 272.790071 bar 272.790069
+DBG 272.792806 t_chip 27.507
+DBG 272.795451 vbus 19.986, vdd 10.256
+DBG 273.790271 bar 273.790269
+DBG 273.793005 t_chip 27.975
+DBG 273.795662 vbus 19.986, vdd 10.260
+DBG 274.790383 bar 274.790381
+DBG 274.793120 t_chip 27.975
+DBG 274.795767 vbus 20.005, vdd 10.256
+DBG 275.790551 bar 275.790549
+DBG 275.793286 t_chip 28.443
+DBG 275.795934 vbus 19.986, vdd 10.256
+DBG 276.790830 bar 276.790828
+DBG 276.793567 t_chip 28.443
+DBG 276.796223 vbus 19.926, vdd 10.252
+DBG 277.790973 bar 277.790971
+DBG 277.793708 t_chip 27.975
+DBG 277.796359 vbus 19.946, vdd 10.260
+DBG 278.791134 bar 278.791132
+DBG 278.793869 t_chip 27.975
+DBG 278.796516 vbus 19.966, vdd 10.235
+DBG 279.791346 bar 279.791345
+DBG 279.794082 t_chip 27.975
+DBG 279.796737 vbus 19.986, vdd 10.248
+DBG 280.791524 bar 280.791523
+DBG 280.794259 t_chip 28.443
+DBG 280.796909 vbus 19.946, vdd 10.252
+DBG 281.791694 bar 281.791693
+DBG 281.794429 t_chip 27.975
+DBG 281.797074 vbus 19.986, vdd 10.239
+DBG 282.791901 bar 282.791900
+DBG 282.794639 t_chip 27.975
+DBG 282.797295 vbus 19.966, vdd 10.239
+DBG 283.792056 bar 283.792055
+DBG 283.794793 t_chip 27.975
+DBG 283.797439 vbus 19.966, vdd 10.260
+DBG 284.792233 bar 284.792231
+DBG 284.794970 t_chip 27.975
+DBG 284.797618 vbus 20.025, vdd 10.243
+DBG 285.792413 bar 285.792411
+DBG 285.795152 t_chip 28.443
+DBG 285.797807 vbus 20.005, vdd 10.243
+DBG 286.792574 bar 286.792572
+DBG 286.795308 t_chip 27.507
+DBG 286.797964 vbus 20.005, vdd 10.243
+DBG 287.792767 bar 287.792766
+DBG 287.795503 t_chip 27.507
+DBG 287.798162 vbus 20.025, vdd 10.226
+DBG 288.792980 bar 288.792979
+DBG 288.795719 t_chip 27.975
+DBG 288.798377 vbus 20.045, vdd 10.252
+DBG 289.793174 bar 289.793172
+DBG 289.795910 t_chip 28.443
+DBG 289.798561 vbus 19.966, vdd 10.235
+DBG 290.793366 bar 290.793364
+DBG 290.796103 t_chip 27.975
+DBG 290.798752 vbus 20.025, vdd 10.248
+DBG 291.793549 bar 291.793547
+DBG 291.796286 t_chip 27.507
+DBG 291.798946 vbus 19.986, vdd 10.248
+DBG 292.793727 bar 292.793725
+DBG 292.796465 t_chip 27.975
+DBG 292.799118 vbus 19.986, vdd 10.239
+DBG 293.793883 bar 293.793882
+DBG 293.796616 t_chip 28.443
+DBG 293.799264 vbus 20.005, vdd 10.256
+DBG 294.794081 bar 294.794079
+DBG 294.796819 t_chip 27.975
+DBG 294.799478 vbus 19.966, vdd 10.248
+DBG 295.794296 bar 295.794294
+DBG 295.797031 t_chip 27.507
+DBG 295.799680 vbus 19.966, vdd 10.248
+DBG 296.794505 bar 296.794503
+DBG 296.797243 t_chip 27.975
+DBG 296.799889 vbus 20.025, vdd 10.230
+DBG 297.794754 bar 297.794753
+DBG 297.797493 t_chip 27.975
+DBG 297.800150 vbus 20.005, vdd 10.239
+DBG 298.794964 bar 298.794962
+DBG 298.797698 t_chip 27.507
+DBG 298.800347 vbus 19.966, vdd 10.239
+DBG 299.795156 bar 299.795155
+DBG 299.797895 t_chip 27.507
+DBG 299.800540 vbus 19.966, vdd 10.252
+DBG 300.795386 bar 300.795384
+DBG 300.798125 t_chip 27.975
+DBG 300.800782 vbus 19.986, vdd 10.230
+DBG 301.795554 bar 301.795552
+DBG 301.798292 t_chip 27.975
+DBG 301.800945 vbus 20.005, vdd 10.243
+DBG 302.795709 bar 302.795707
+DBG 302.798445 t_chip 28.443
+DBG 302.801090 vbus 19.966, vdd 10.239
+DBG 303.795896 bar 303.795894
+DBG 303.798635 t_chip 27.975
+DBG 303.801294 vbus 19.986, vdd 10.230
+DBG 304.796083 bar 304.796082
+DBG 304.798817 t_chip 27.975
+DBG 304.801468 vbus 19.986, vdd 10.248
+DBG 305.796243 bar 305.796242
+DBG 305.798976 t_chip 27.507
+DBG 305.801625 vbus 20.025, vdd 10.248
+DBG 306.796412 bar 306.796410
+DBG 306.799151 t_chip 27.975
+DBG 306.801810 vbus 19.986, vdd 10.248
+DBG 307.796594 bar 307.796593
+DBG 307.799331 t_chip 27.507
+DBG 307.801983 vbus 19.946, vdd 10.230
+DBG 308.796735 bar 308.796733
+DBG 308.799470 t_chip 28.443
+DBG 308.802121 vbus 20.005, vdd 10.239
+DBG 309.796890 bar 309.796888
+DBG 309.799627 t_chip 27.975
+DBG 309.802284 vbus 20.005, vdd 10.230
+DBG 310.797071 bar 310.797069
+DBG 310.799805 t_chip 27.975
+DBG 310.802456 vbus 19.986, vdd 10.243
+DBG 311.797258 bar 311.797257
+DBG 311.799995 t_chip 27.975
+DBG 311.802642 vbus 19.966, vdd 10.235
+DBG 312.797453 bar 312.797451
+DBG 312.800190 t_chip 27.975
+DBG 312.802852 vbus 19.966, vdd 10.239
+DBG 313.797626 bar 313.797625
+DBG 313.800362 t_chip 27.975
+DBG 313.803011 vbus 20.005, vdd 10.252
+DBG 314.797791 bar 314.797789
+DBG 314.800527 t_chip 27.507
+DBG 314.803178 vbus 19.966, vdd 10.235
+DBG 315.798027 bar 315.798025
+DBG 315.800764 t_chip 27.975
+DBG 315.803419 vbus 20.005, vdd 10.256
+DBG 316.798234 bar 316.798232
+DBG 316.800971 t_chip 27.975
+DBG 316.803619 vbus 19.966, vdd 10.256
+DBG 317.798391 bar 317.798390
+DBG 317.801128 t_chip 27.507
+DBG 317.803772 vbus 19.986, vdd 10.235
+DBG 318.798568 bar 318.798566
+DBG 318.801308 t_chip 27.975
+DBG 318.803965 vbus 20.005, vdd 10.235
+DBG 319.798714 bar 319.798712
+DBG 319.801449 t_chip 27.975
+DBG 319.804100 vbus 19.986, vdd 10.260
+DBG 320.798866 bar 320.798864
+DBG 320.801603 t_chip 28.443
+DBG 320.804250 vbus 20.025, vdd 10.230
+DBG 321.799065 bar 321.799064
+DBG 321.801805 t_chip 27.975
+DBG 321.804464 vbus 19.986, vdd 10.243
+DBG 322.799213 bar 322.799212
+DBG 322.801949 t_chip 27.975
+DBG 322.804600 vbus 19.966, vdd 10.235
+DBG 323.799333 bar 323.799331
+DBG 323.802070 t_chip 27.975
+DBG 323.804716 vbus 20.005, vdd 10.239
+DBG 324.799506 bar 324.799504
+DBG 324.802242 t_chip 27.975
+DBG 324.804894 vbus 19.986, vdd 10.243
+DBG 325.799663 bar 325.799661
+DBG 325.802395 t_chip 28.443
+DBG 325.805044 vbus 20.005, vdd 10.252
+DBG 326.799800 bar 326.799798
+DBG 326.802538 t_chip 27.975
+DBG 326.805190 vbus 19.966, vdd 10.256
+DBG 327.799974 bar 327.799973
+DBG 327.802712 t_chip 27.975
+DBG 327.805366 vbus 19.986, vdd 10.243
+DBG 328.800177 bar 328.800175
+DBG 328.802912 t_chip 28.443
+DBG 328.805560 vbus 20.005, vdd 10.239
+DBG 329.800315 bar 329.800313
+DBG 329.803051 t_chip 27.507
+DBG 329.805702 vbus 19.966, vdd 10.235
+DBG 330.800484 bar 330.800482
+DBG 330.803219 t_chip 27.507
+DBG 330.805873 vbus 19.986, vdd 10.248
+DBG 331.800681 bar 331.800680
+DBG 331.803417 t_chip 27.975
+DBG 331.806070 vbus 19.946, vdd 10.235
+DBG 332.800833 bar 332.800832
+DBG 332.803568 t_chip 28.443
+DBG 332.806216 vbus 19.986, vdd 10.248
+DBG 333.801000 bar 333.800998
+DBG 333.803735 t_chip 27.507
+DBG 333.806394 vbus 20.005, vdd 10.239
+DBG 334.801194 bar 334.801192
+DBG 334.803932 t_chip 27.975
+DBG 334.806581 vbus 19.966, vdd 10.252
+DBG 335.801437 bar 335.801436
+DBG 335.804172 t_chip 27.507
+DBG 335.806822 vbus 20.045, vdd 10.248
+DBG 336.801647 bar 336.801645
+DBG 336.804387 t_chip 27.975
+DBG 336.807045 vbus 20.005, vdd 10.248
+DBG 337.801773 bar 337.801771
+DBG 337.804509 t_chip 27.975
+DBG 337.807166 vbus 19.986, vdd 10.256
+DBG 338.801966 bar 338.801965
+DBG 338.804701 t_chip 27.975
+DBG 338.807350 vbus 19.966, vdd 10.235
+DBG 339.802156 bar 339.802154
+DBG 339.804894 t_chip 27.507
+DBG 339.807550 vbus 19.986, vdd 10.252
+DBG 340.802337 bar 340.802336
+DBG 340.805072 t_chip 27.975
+DBG 340.807722 vbus 19.986, vdd 10.235
+DBG 341.802481 bar 341.802480
+DBG 341.805215 t_chip 28.443
+DBG 341.807863 vbus 20.005, vdd 10.235
+DBG 342.802665 bar 342.802664
+DBG 342.805403 t_chip 27.507
+DBG 342.808056 vbus 20.025, vdd 10.239
+DBG 343.802840 bar 343.802838
+DBG 343.805573 t_chip 28.443
+DBG 343.808225 vbus 19.986, vdd 10.243
+DBG 344.802951 bar 344.802949
+DBG 344.805688 t_chip 28.443
+DBG 344.808336 vbus 19.946, vdd 10.248
+DBG 345.803212 bar 345.803210
+DBG 345.805950 t_chip 27.975
+DBG 345.808607 vbus 19.966, vdd 10.235
+DBG 346.803368 bar 346.803366
+DBG 346.806104 t_chip 27.975
+DBG 346.808752 vbus 20.005, vdd 10.243
+INF 346.858916 motor dyn: settle phase 128 ms (the rotor moved at the start)
+DBG 346.865770 motor dyn: settle 2552 loops, current baseline A -116.72 B -134.85 C -105.88 mA
+INF 346.874782 motor dyn: torque map: speed +0.50 rev/s (mean +0.500): mean i_q +75.07 mA (+14.716 mN m), angle profile rms 4.86 mA, peak to peak 25.42 mA, 128 of 128 bins, 400361 samples
+INF 346.891872 motor dyn: torque map: speed +1.00 rev/s (mean +1.001): mean i_q +81.67 mA (+16.012 mN m), angle profile rms 3.59 mA, peak to peak 14.92 mA, 128 of 128 bins, 199886 samples
+INF 346.908943 motor dyn: torque map: speed +1.50 rev/s (mean +1.499): mean i_q +91.21 mA (+17.882 mN m), angle profile rms 5.39 mA, peak to peak 24.63 mA, 128 of 128 bins, 133419 samples
+INF 346.926009 motor dyn: torque map: speed +1.90 rev/s (mean +1.902): mean i_q +95.36 mA (+18.695 mN m), angle profile rms 8.94 mA, peak to peak 35.61 mA, 128 of 128 bins, 105169 samples
+INF 346.943071 motor dyn: torque map: speed -0.50 rev/s (mean -0.500): mean i_q -84.73 mA (-16.611 mN m), angle profile rms 8.73 mA, peak to peak 42.64 mA, 128 of 128 bins, 400285 samples
+INF 346.960137 motor dyn: torque map: speed -1.00 rev/s (mean -1.001): mean i_q -83.39 mA (-16.349 mN m), angle profile rms 5.66 mA, peak to peak 23.88 mA, 128 of 128 bins, 199882 samples
+INF 346.977200 motor dyn: torque map: speed -1.50 rev/s (mean -1.500): mean i_q -87.51 mA (-17.155 mN m), angle profile rms 8.41 mA, peak to peak 32.75 mA, 128 of 128 bins, 133321 samples
+INF 346.994262 motor dyn: torque map: speed -1.90 rev/s (mean -1.901): mean i_q -93.13 mA (-18.257 mN m), angle profile rms 10.97 mA, peak to peak 38.45 mA, 128 of 128 bins, 105201 samples
+INF 347.010883 motor dyn: torque map: dyn_tmap_dump prints the angle bins, dyn_speed_dump the first turn of each speed
+DBG 347.021397 loop state request off
+INF 347.024832 motor dyn: sequence done
+DBG 347.803497 bar 347.803495
+DBG 347.806232 t_chip 28.443
+DBG 347.808887 vbus 20.065, vdd 10.230
+DBG 348.803571 bar 348.803569
+DBG 348.806311 t_chip 27.975
+DBG 348.808969 vbus 20.085, vdd 10.248
+DBG 349.803678 bar 349.803676
+DBG 349.806413 t_chip 27.975
+DBG 349.809067 vbus 20.104, vdd 10.230
+DBG 350.803730 bar 350.803728
+DBG 350.806464 t_chip 27.975
+DBG 350.809113 vbus 20.065, vdd 10.222
+DBG 351.803852 bar 351.803850
+DBG 351.806590 t_chip 28.443
+DBG 351.809246 vbus 20.025, vdd 10.235
+DBG 352.803973 bar 352.803971
+DBG 352.806710 t_chip 27.975
+DBG 352.809356 vbus 20.085, vdd 10.230
+DBG 353.804013 bar 353.804011
+DBG 353.806747 t_chip 28.443
+DBG 353.809393 vbus 20.045, vdd 10.248
+DBG 354.804133 bar 354.804131
+DBG 354.806868 t_chip 27.975
+DBG 354.809522 vbus 20.025, vdd 10.235
+DBG 355.804199 bar 355.804197
+DBG 355.806933 t_chip 28.443
+DBG 355.809580 vbus 20.065, vdd 10.235
+DBG 356.804279 bar 356.804277
+DBG 356.807016 t_chip 27.507
+DBG 356.809663 vbus 20.045, vdd 10.235
+DBG 357.804396 bar 357.804395
+DBG 357.807132 t_chip 27.975
+DBG 357.809788 vbus 20.104, vdd 10.230
+DBG 358.804470 bar 358.804469
+DBG 358.807205 t_chip 28.443
+DBG 358.809855 vbus 20.065, vdd 10.235
+DBG 359.804528 bar 359.804526
+DBG 359.807263 t_chip 27.975
+DBG 359.809910 vbus 20.065, vdd 10.222
+### 326.8 s: send dyn_tmap_dump
+ddydyndyn_dyn_tdyn_tmdyn_tmadyn_tmapdyn_tmap_dyn_tmap_ddyn_tmap_dudyn_tmap_dumdyn_tmap_dumpdyn_tmap_dump
+DBG 359.966711 process_line: dyn_tmap_dump
+DBG 359.970588 process_command: dyn_tmap_dump
+INF 359.974773 motor dyn: tmap dump: 8 speeds, 128 bins of 128 counts, np 50, theta0 0.69129 rev, k_t 0.19604 N m/A, J 3.928e-06 kg m^2, det_h 4, advance 58.0 us, loop 20000 Hz
+INF 359.990423 motor dyn: tmap speed 0 0.500
+INF 359.994490 motor dyn: tq 0 0 4736 7826 8015 2137 2123
+INF 359.999725 motor dyn: tq 0 1 2913 7446 7380 3263 3401
+INF 360.004936 motor dyn: tq 0 2 5100 7318 8275 1994 1919
+INF 360.010140 motor dyn: tq 0 3 3904 7919 7861 2462 2547
+INF 360.015345 motor dyn: tq 0 4 1699 6923 7511 5678 5824
+INF 360.020557 motor dyn: tq 0 5 4877 8128 8248 2065 2029
+INF 360.025767 motor dyn: tq 0 6 2718 7291 7656 3532 3638
+INF 360.030976 motor dyn: tq 0 7 2816 8473 7955 3552 3474
+INF 360.036183 motor dyn: tq 0 8 3658 7706 7895 2707 2705
+INF 360.041387 motor dyn: tq 0 9 2105 7396 7555 4492 4681
+INF 360.046596 motor dyn: tq 0 10 2788 7998 7677 3612 3519
+INF 360.051892 motor dyn: tq 0 11 3746 7393 8100 2591 2634
+INF 360.057188 motor dyn: tq 0 12 1736 7851 7138 5657 5607
+INF 360.062483 motor dyn: tq 0 13 3585 6889 7637 2787 2746
+INF 360.067780 motor dyn: tq 0 14 2118 7795 7254 4456 4675
+INF 360.073079 motor dyn: tq 0 15 3656 7495 7944 2777 2695
+INF 360.078376 motor dyn: tq 0 16 3601 7555 7735 2688 2726
+INF 360.083670 motor dyn: tq 0 17 1800 7395 7085 5483 5461
+INF 360.088967 motor dyn: tq 0 18 4981 7315 8119 2007 1961
+INF 360.094264 motor dyn: tq 0 19 2577 8058 7482 3667 3860
+INF 360.099558 motor dyn: tq 0 20 1952 6516 7186 5166 5042
+INF 360.104851 motor dyn: tq 0 21 3575 7912 7562 2765 2763
+INF 360.110145 motor dyn: tq 0 22 1970 6847 7154 4886 4959
+INF 360.115440 motor dyn: tq 0 23 3973 7826 7757 2540 2500
+INF 360.120735 motor dyn: tq 0 24 2829 7290 7384 3353 3489
+INF 360.126033 motor dyn: tq 0 25 4047 7966 8052 2495 2434
+INF 360.131331 motor dyn: tq 0 26 4914 8365 8082 1994 2010
+INF 360.136628 motor dyn: tq 0 27 1907 7038 7574 5008 5175
+INF 360.141925 motor dyn: tq 0 28 5078 8348 8250 1990 1939
+INF 360.147224 motor dyn: tq 0 29 2565 7148 7647 3731 3883
+INF 360.152521 motor dyn: tq 0 30 1690 7726 7298 5903 5776
+INF 360.157817 motor dyn: tq 0 31 4242 7534 8051 2331 2331
+INF 360.163113 motor dyn: tq 0 32 1937 7601 7423 4936 5120
+INF 360.168408 motor dyn: tq 0 33 4061 8514 8126 2490 2420
+INF 360.173704 motor dyn: tq 0 34 2629 7212 7601 3676 3772
+INF 360.179003 motor dyn: tq 0 35 2966 8983 7813 3392 3251
+INF 360.184299 motor dyn: tq 0 36 5141 7241 8372 1893 1930
+INF 360.189595 motor dyn: tq 0 37 1979 8017 7343 4823 5009
+INF 360.194892 motor dyn: tq 0 38 3263 7534 7789 3134 3000
+INF 360.200193 motor dyn: tq 0 39 2588 7871 7602 3685 3782
+INF 360.205488 motor dyn: tq 0 40 2095 7995 7542 4711 4611
+INF 360.210785 motor dyn: tq 0 41 4660 7796 8204 2141 2104
+INF 360.216082 motor dyn: tq 0 42 2228 7716 7337 4257 4360
+INF 360.221377 motor dyn: tq 0 43 4563 6985 8251 2243 2149
+INF 360.226674 motor dyn: tq 0 44 3521 8572 8101 2715 2755
+INF 360.231973 motor dyn: tq 0 45 1620 6766 7298 5976 5981
+INF 360.237267 motor dyn: tq 0 46 3679 8068 8075 2750 2654
+INF 360.242566 motor dyn: tq 0 47 2597 7034 7450 3660 3755
+INF 360.247861 motor dyn: tq 0 48 2675 7793 7890 3782 3591
+INF 360.253157 motor dyn: tq 0 49 4130 7790 7965 2362 2397
+INF 360.258455 motor dyn: tq 0 50 1636 7013 7377 5824 5932
+INF 360.263751 motor dyn: tq 0 51 5067 8606 8310 1978 1917
+INF 360.269046 motor dyn: tq 0 52 2458 7011 7463 3917 3995
+INF 360.274342 motor dyn: tq 0 53 2298 8077 7573 4365 4235
+INF 360.279635 motor dyn: tq 0 54 3290 7106 7707 2976 3003
+INF 360.284930 motor dyn: tq 0 55 1684 7382 7024 5643 5816
+INF 360.290226 motor dyn: tq 0 56 5068 7528 8174 2011 1924
+INF 360.295521 motor dyn: tq 0 57 2834 7545 7675 3380 3513
+INF 360.300821 motor dyn: tq 0 58 2076 8192 7455 4765 4770
+INF 360.306118 motor dyn: tq 0 59 3480 7195 7766 2848 2842
+INF 360.311416 motor dyn: tq 0 60 2014 7645 6992 4758 4921
+INF 360.316714 motor dyn: tq 0 61 3649 7175 7799 2802 2723
+INF 360.322006 motor dyn: tq 0 62 2698 7834 7295 3557 3675
+INF 360.327303 motor dyn: tq 0 63 1782 6941 7109 5521 5531
+INF 360.332596 motor dyn: tq 0 64 4538 7547 7769 2192 2197
+INF 360.337890 motor dyn: tq 0 65 2790 7473 7262 3432 3577
+INF 360.343187 motor dyn: tq 0 66 1994 6442 7162 5046 4937
+INF 360.348483 motor dyn: tq 0 67 4965 7587 7875 1966 2013
+INF 360.353777 motor dyn: tq 0 68 1774 6565 7153 5413 5594
+INF 360.359074 motor dyn: tq 0 69 4362 7478 7877 2318 2264
+INF 360.364371 motor dyn: tq 0 70 3531 7160 7938 2716 2826
+INF 360.369670 motor dyn: tq 0 71 1643 7187 6981 6006 5988
+INF 360.374964 motor dyn: tq 0 72 4154 7376 7557 2411 2387
+INF 360.380260 motor dyn: tq 0 73 1980 7044 7192 4697 4933
+INF 360.385555 motor dyn: tq 0 74 3420 7273 7492 2998 2896
+INF 360.390853 motor dyn: tq 0 75 3664 7121 7784 2632 2687
+INF 360.396151 motor dyn: tq 0 76 2332 8138 7348 4230 4149
+INF 360.401447 motor dyn: tq 0 77 4390 7093 7831 2276 2282
+INF 360.406744 motor dyn: tq 0 78 2187 7693 7092 4256 4470
+INF 360.412039 motor dyn: tq 0 79 2923 7024 7343 3476 3373
+INF 360.417335 motor dyn: tq 0 80 3920 7478 7728 2492 2507
+INF 360.422632 motor dyn: tq 0 81 1676 6950 6768 5855 5926
+INF 360.427929 motor dyn: tq 0 82 3885 6839 7627 2614 2503
+INF 360.433222 motor dyn: tq 0 83 2700 7709 7215 3462 3671
+INF 360.438518 motor dyn: tq 0 84 2582 6573 7225 3947 3790
+INF 360.443814 motor dyn: tq 0 85 3884 8019 7659 2506 2540
+INF 360.449112 motor dyn: tq 0 86 2136 6644 7078 4504 4615
+INF 360.454408 motor dyn: tq 0 87 3405 7247 7426 2991 2888
+INF 360.459704 motor dyn: tq 0 88 3300 7175 7284 2879 2985
+INF 360.464998 motor dyn: tq 0 89 3513 7434 7787 2833 2762
+INF 360.470292 motor dyn: tq 0 90 4301 7884 7662 2294 2315
+INF 360.475589 motor dyn: tq 0 91 1959 6766 7287 4868 5028
+INF 360.480887 motor dyn: tq 0 92 4431 7553 7925 2296 2208
+INF 360.486182 motor dyn: tq 0 93 3386 7073 7584 2821 2912
+INF 360.491478 motor dyn: tq 0 94 1831 7699 7135 5379 5371
+INF 360.496776 motor dyn: tq 0 95 3938 7121 7595 2552 2496
+INF 360.502072 motor dyn: tq 0 96 2075 7386 7195 4538 4712
+INF 360.507369 motor dyn: tq 0 97 3052 7218 7373 3326 3209
+INF 360.512666 motor dyn: tq 0 98 3349 7291 7553 2897 2917
+INF 360.517961 motor dyn: tq 0 99 1940 7535 6874 5032 4998
+INF 360.523260 motor dyn: tq 0 100 4171 6887 7694 2396 2342
+INF 360.528647 motor dyn: tq 0 101 2242 7650 6965 4210 4356
+INF 360.534031 motor dyn: tq 0 102 3682 6981 7513 2758 2623
+INF 360.539416 motor dyn: tq 0 103 2933 7631 7272 3313 3337
+INF 360.544800 motor dyn: tq 0 104 2019 7073 6943 4824 4799
+INF 360.550182 motor dyn: tq 0 105 5681 6963 8011 1762 1697
+INF 360.555567 motor dyn: tq 0 106 2725 7755 7275 3449 3540
+INF 360.560949 motor dyn: tq 0 107 3011 7099 7627 3356 3213
+INF 360.566334 motor dyn: tq 0 108 3926 7979 7665 2489 2473
+INF 360.571721 motor dyn: tq 0 109 1891 6614 7188 5126 5063
+INF 360.577106 motor dyn: tq 0 110 4397 7776 7816 2291 2206
+INF 360.582488 motor dyn: tq 0 111 3413 7384 7768 2812 2851
+INF 360.587871 motor dyn: tq 0 112 2196 7306 7406 4497 4415
+INF 360.593251 motor dyn: tq 0 113 3315 7375 7401 2989 2900
+INF 360.598632 motor dyn: tq 0 114 2696 6954 7768 3511 3434
+INF 360.604018 motor dyn: tq 0 115 5719 8003 8266 1753 1761
+INF 360.609403 motor dyn: tq 0 116 2639 7076 7576 3655 3693
+INF 360.614784 motor dyn: tq 0 117 2077 7753 7267 4797 4657
+INF 360.620165 motor dyn: tq 0 118 4317 7071 7956 2298 2251
+INF 360.625548 motor dyn: tq 0 119 2080 7762 7298 4570 4766
+INF 360.630931 motor dyn: tq 0 120 3758 7082 7735 2693 2572
+INF 360.636312 motor dyn: tq 0 121 2892 7550 7670 3338 3390
+INF 360.641697 motor dyn: tq 0 122 2207 8072 7239 4448 4430
+INF 360.647082 motor dyn: tq 0 123 3672 7035 7753 2761 2696
+INF 360.652465 motor dyn: tq 0 124 2821 8034 7394 3322 3504
+INF 360.657849 motor dyn: tq 0 125 1831 6520 7075 5513 5395
+INF 360.663234 motor dyn: tq 0 126 3405 7733 7360 2884 2875
+INF 360.668617 motor dyn: tq 0 127 2513 7607 7268 3838 3883
+INF 360.673995 motor dyn: tmap speed 1 1.000
+INF 360.678051 motor dyn: tq 1 0 1520 8091 8042 6432 6474
+INF 360.683268 motor dyn: tq 1 1 1543 7986 7790 6343 6432
+INF 360.688479 motor dyn: tq 1 2 1496 7807 8158 6664 6593
+INF 360.693691 motor dyn: tq 1 3 1878 8661 8178 5251 5277
+INF 360.698899 motor dyn: tq 1 4 1382 7932 8497 6899 7094
+INF 360.704106 motor dyn: tq 1 5 1643 8528 8016 6097 6021
+INF 360.709312 motor dyn: tq 1 6 1689 7762 8058 5751 5854
+INF 360.714523 motor dyn: tq 1 7 1391 8499 8219 7137 7112
+INF 360.719730 motor dyn: tq 1 8 1625 7974 7969 6062 6056
+INF 360.724938 motor dyn: tq 1 9 1392 8040 8176 6882 7061
+INF 360.730145 motor dyn: tq 1 10 1610 8315 7959 6193 6123
+INF 360.735438 motor dyn: tq 1 11 1638 7774 8158 5927 5995
+INF 360.740736 motor dyn: tq 1 12 1468 8800 8184 6831 6758
+INF 360.746028 motor dyn: tq 1 13 1682 7680 8165 5829 5847
+INF 360.751328 motor dyn: tq 1 14 1451 8572 8060 6656 6755
+INF 360.756624 motor dyn: tq 1 15 1704 7842 8053 5822 5751
+INF 360.761920 motor dyn: tq 1 16 1495 8183 8029 6501 6565
+INF 360.767216 motor dyn: tq 1 17 1413 8378 8129 7000 6993
+INF 360.772510 motor dyn: tq 1 18 1759 8028 8398 5657 5597
+INF 360.777809 motor dyn: tq 1 19 1624 8546 8007 5939 6064
+INF 360.783106 motor dyn: tq 1 20 1653 7849 8337 6021 5940
+INF 360.788403 motor dyn: tq 1 21 1745 8629 8129 5572 5642
+INF 360.793698 motor dyn: tq 1 22 1385 8099 8488 7125 7126
+INF 360.798994 motor dyn: tq 1 23 1635 8379 8186 6013 6051
+INF 360.804289 motor dyn: tq 1 24 1577 8027 7992 6147 6207
+INF 360.809587 motor dyn: tq 1 25 1485 8092 8238 6689 6681
+INF 360.814879 motor dyn: tq 1 26 1716 8553 8130 5748 5746
+INF 360.820176 motor dyn: tq 1 27 1407 7972 8476 6860 6960
+INF 360.825476 motor dyn: tq 1 28 1712 8752 8223 5793 5784
+INF 360.830771 motor dyn: tq 1 29 1655 7700 8160 5856 5967
+INF 360.836069 motor dyn: tq 1 30 1379 8746 8237 7141 7082
+INF 360.841367 motor dyn: tq 1 31 1680 7969 8181 5920 5924
+INF 360.846665 motor dyn: tq 1 32 1438 8435 8305 6690 6853
+INF 360.851962 motor dyn: tq 1 33 1714 8269 8082 5828 5751
+INF 360.857258 motor dyn: tq 1 34 1460 7762 8067 6591 6738
+INF 360.862552 motor dyn: tq 1 35 1389 8786 8216 7216 7044
+INF 360.867847 motor dyn: tq 1 36 1599 7526 8073 6100 6169
+INF 360.873142 motor dyn: tq 1 37 1376 8552 7948 7045 7113
+INF 360.878439 motor dyn: tq 1 38 1680 7768 8139 5967 5815
+INF 360.883737 motor dyn: tq 1 39 1661 8416 8099 5828 5884
+INF 360.889031 motor dyn: tq 1 40 1369 8276 8270 7249 7151
+INF 360.894329 motor dyn: tq 1 41 1660 7990 8194 5922 5889
+INF 360.899627 motor dyn: tq 1 42 1505 8303 7903 6387 6459
+INF 360.904923 motor dyn: tq 1 43 1595 7824 8308 6332 6112
+INF 360.910219 motor dyn: tq 1 44 1547 8327 7706 6191 6267
+INF 360.915513 motor dyn: tq 1 45 1300 7836 8371 7575 7517
+INF 360.920810 motor dyn: tq 1 46 1740 8382 8013 5684 5599
+INF 360.926105 motor dyn: tq 1 47 1484 7664 7863 6574 6579
+INF 360.931400 motor dyn: tq 1 48 1673 8541 8447 5978 5805
+INF 360.936697 motor dyn: tq 1 49 1666 8142 7959 5808 5847
+INF 360.941992 motor dyn: tq 1 50 1359 8122 8481 7188 7130
+INF 360.947290 motor dyn: tq 1 51 1964 8638 8169 5041 5013
+INF 360.952586 motor dyn: tq 1 52 1363 7373 7881 7073 7157
+INF 360.957883 motor dyn: tq 1 53 1442 8850 8274 6972 6806
+INF 360.963178 motor dyn: tq 1 54 1715 7713 8123 5675 5693
+INF 360.968476 motor dyn: tq 1 55 1406 8533 8221 6899 7019
+INF 360.973769 motor dyn: tq 1 56 1855 8158 8190 5408 5299
+INF 360.979069 motor dyn: tq 1 57 1513 7956 8027 6326 6533
+INF 360.984365 motor dyn: tq 1 58 1437 8866 8396 7002 6840
+INF 360.989662 motor dyn: tq 1 59 1673 7551 8073 5740 5922
+INF 360.994957 motor dyn: tq 1 60 1272 8536 7918 7659 7809
+INF 361.000252 motor dyn: tq 1 61 1781 7734 8195 5672 5566
+INF 361.005547 motor dyn: tq 1 62 1495 8307 7770 6408 6639
+INF 361.010841 motor dyn: tq 1 63 1333 8205 8386 7512 7422
+INF 361.016140 motor dyn: tq 1 64 1778 8276 8230 5515 5628
+INF 361.021437 motor dyn: tq 1 65 1638 8228 8020 5950 6027
+INF 361.026734 motor dyn: tq 1 66 1409 7797 8124 6988 7073
+INF 361.032032 motor dyn: tq 1 67 1694 8596 8047 5835 5837
+INF 361.037327 motor dyn: tq 1 68 1367 7737 8291 7042 7246
+INF 361.042624 motor dyn: tq 1 69 1483 8328 7803 6662 6685
+INF 361.047921 motor dyn: tq 1 70 1632 7646 7990 6027 6074
+INF 361.053216 motor dyn: tq 1 71 1396 8271 7963 7050 7091
+INF 361.058511 motor dyn: tq 1 72 1765 8317 8253 5710 5621
+INF 361.063809 motor dyn: tq 1 73 1612 8136 8303 5853 6104
+INF 361.069105 motor dyn: tq 1 74 1427 8242 7829 6954 6933
+INF 361.074397 motor dyn: tq 1 75 1758 7860 8193 5615 5606
+INF 361.079694 motor dyn: tq 1 76 1371 8610 7974 7075 7138
+INF 361.084987 motor dyn: tq 1 77 1599 7883 8409 6288 6156
+INF 361.090285 motor dyn: tq 1 78 1767 8602 8097 5335 5552
+INF 361.095585 motor dyn: tq 1 79 1331 7822 8046 7478 7396
+INF 361.100880 motor dyn: tq 1 80 1826 8306 8230 5436 5399
+INF 361.106178 motor dyn: tq 1 81 1384 8321 8113 7003 7061
+INF 361.111472 motor dyn: tq 1 82 1562 7859 8264 6397 6298
+INF 361.116767 motor dyn: tq 1 83 1671 8550 7985 5770 5893
+INF 361.122063 motor dyn: tq 1 84 1365 7585 8117 7198 7194
+INF 361.127357 motor dyn: tq 1 85 1760 8655 8075 5634 5612
+INF 361.132656 motor dyn: tq 1 86 1453 7950 8374 6685 6743
+INF 361.137951 motor dyn: tq 1 87 1513 8346 8092 6531 6513
+INF 361.143247 motor dyn: tq 1 88 1643 7928 7897 5930 5968
+INF 361.148543 motor dyn: tq 1 89 1377 7890 8056 7185 7175
+INF 361.153840 motor dyn: tq 1 90 1597 8401 7955 6194 6151
+INF 361.159136 motor dyn: tq 1 91 1404 7706 8221 6849 6972
+INF 361.164430 motor dyn: tq 1 92 1574 8466 7898 6350 6280
+INF 361.169724 motor dyn: tq 1 93 1694 7671 8072 5744 5790
+INF 361.175021 motor dyn: tq 1 94 1372 8503 8009 7160 7167
+INF 361.180317 motor dyn: tq 1 95 1780 8026 8198 5639 5525
+INF 361.185611 motor dyn: tq 1 96 1481 8301 8157 6378 6571
+INF 361.190907 motor dyn: tq 1 97 1511 8137 7940 6605 6501
+INF 361.196205 motor dyn: tq 1 98 1731 7895 8128 5651 5619
+INF 361.201499 motor dyn: tq 1 99 1441 8656 8105 6875 6841
+INF 361.206795 motor dyn: tq 1 100 1586 7640 8212 6218 6130
+INF 361.212177 motor dyn: tq 1 101 1636 8746 8148 5920 5950
+INF 361.217559 motor dyn: tq 1 102 1562 7647 8010 6316 6212
+INF 361.222941 motor dyn: tq 1 103 1656 8448 8112 5916 5865
+INF 361.228325 motor dyn: tq 1 104 1421 8276 8267 6865 6825
+INF 361.233709 motor dyn: tq 1 105 1652 7990 8164 5985 5870
+INF 361.239094 motor dyn: tq 1 106 1609 8393 7999 6014 6016
+INF 361.244479 motor dyn: tq 1 107 1433 7643 8112 6949 6754
+INF 361.249866 motor dyn: tq 1 108 1838 8718 8123 5389 5278
+INF 361.255248 motor dyn: tq 1 109 1395 7913 8462 6884 6904
+INF 361.260629 motor dyn: tq 1 110 1562 8455 8063 6402 6183
+INF 361.266011 motor dyn: tq 1 111 1660 7831 8003 5867 5833
+INF 361.271396 motor dyn: tq 1 112 1444 8221 8152 6815 6703
+INF 361.276779 motor dyn: tq 1 113 1567 8199 7973 6277 6148
+INF 361.282163 motor dyn: tq 1 114 1469 7994 8327 6609 6615
+INF 361.287547 motor dyn: tq 1 115 1618 8410 7914 6108 5997
+INF 361.292932 motor dyn: tq 1 116 1640 7670 8118 5956 5941
+INF 361.298317 motor dyn: tq 1 117 1482 8816 8213 6672 6582
+INF 361.303702 motor dyn: tq 1 118 1699 7838 8238 5852 5743
+INF 361.309082 motor dyn: tq 1 119 1444 8412 8085 6568 6726
+INF 361.314466 motor dyn: tq 1 120 1434 7791 7784 6957 6817
+INF 361.319851 motor dyn: tq 1 121 1642 7963 8072 6007 5979
+INF 361.325236 motor dyn: tq 1 122 1439 8514 8099 6780 6789
+INF 361.330618 motor dyn: tq 1 123 1622 7741 8260 6141 6075
+INF 361.336000 motor dyn: tq 1 124 1712 8683 8066 5688 5764
+INF 361.341387 motor dyn: tq 1 125 1467 7638 8103 6678 6714
+INF 361.346769 motor dyn: tq 1 126 1705 8538 8074 5804 5800
+INF 361.352151 motor dyn: tq 1 127 1430 8093 8293 6807 6879
+INF 361.357530 motor dyn: tmap speed 2 1.500
+INF 361.361587 motor dyn: tq 2 0 1078 9167 9073 9168 9188
+INF 361.366800 motor dyn: tq 2 1 1039 8943 8739 9345 9487
+INF 361.372011 motor dyn: tq 2 2 1081 9199 9515 9216 9161
+INF 361.377223 motor dyn: tq 2 3 1113 9385 8842 8759 8895
+INF 361.382432 motor dyn: tq 2 4 984 9093 9664 9994 10053
+INF 361.387644 motor dyn: tq 2 5 1075 9507 8948 9137 9187
+INF 361.392852 motor dyn: tq 2 6 1071 8438 8796 9084 9191
+INF 361.398063 motor dyn: tq 2 7 1027 9812 9524 9660 9643
+INF 361.403273 motor dyn: tq 2 8 1037 8767 8797 9393 9447
+INF 361.408479 motor dyn: tq 2 9 933 9225 9382 10456 10600
+INF 361.413772 motor dyn: tq 2 10 1077 9071 8694 9173 9038
+INF 361.419067 motor dyn: tq 2 11 1044 8467 8881 9429 9582
+INF 361.424367 motor dyn: tq 2 12 1051 10234 9621 9496 9320
+INF 361.429750 motor dyn: tq 2 13 1084 8505 9040 8873 9024
+INF 361.435044 motor dyn: tq 2 14 985 9610 9126 9920 10037
+INF 361.440342 motor dyn: tq 2 15 1109 8793 8995 9047 8895
+INF 361.445640 motor dyn: tq 2 16 1028 9049 8908 9332 9546
+INF 361.450938 motor dyn: tq 2 17 995 9746 9548 10052 9835
+INF 361.456234 motor dyn: tq 2 18 1121 8924 9278 8750 8813
+INF 361.461526 motor dyn: tq 2 19 1076 9471 8960 9000 9104
+INF 361.466823 motor dyn: tq 2 20 1045 8669 9191 9443 9499
+INF 361.472121 motor dyn: tq 2 21 1041 9496 8908 9400 9408
+INF 361.477414 motor dyn: tq 2 22 990 9158 9601 10022 9945
+INF 361.482709 motor dyn: tq 2 23 1092 9269 8971 8902 9009
+INF 361.488005 motor dyn: tq 2 24 1022 8757 8811 9578 9694
+INF 361.493299 motor dyn: tq 2 25 1093 9525 9673 9221 9054
+INF 361.498596 motor dyn: tq 2 26 1076 9045 8638 8935 9131
+INF 361.503894 motor dyn: tq 2 27 942 9341 9881 10493 10530
+INF 361.509277 motor dyn: tq 2 28 1186 9639 9067 8335 8319
+INF 361.514575 motor dyn: tq 2 29 1091 8467 8945 8813 9050
+INF 361.519869 motor dyn: tq 2 30 1032 10266 9823 9773 9546
+INF 361.525256 motor dyn: tq 2 31 1043 8596 8801 9254 9482
+INF 361.530553 motor dyn: tq 2 32 925 9622 9557 10506 10606
+INF 361.535937 motor dyn: tq 2 33 1159 9059 8853 8637 8503
+INF 361.541233 motor dyn: tq 2 34 992 8571 8863 9688 9895
+INF 361.546444 motor dyn: tq 2 35 1023 10436 9878 9884 9621
+INF 361.551827 motor dyn: tq 2 36 1087 8174 8696 8822 9021
+INF 361.557121 motor dyn: tq 2 37 896 9818 9258 10861 10926
+INF 361.562505 motor dyn: tq 2 38 1117 8743 9088 9022 8791
+INF 361.567804 motor dyn: tq 2 39 978 8744 8403 9732 9982
+INF 361.573014 motor dyn: tq 2 40 954 9993 9978 10653 10281
+INF 361.578394 motor dyn: tq 2 41 1144 8627 8796 8470 8489
+INF 361.583692 motor dyn: tq 2 42 979 9366 8970 9907 9958
+INF 361.588903 motor dyn: tq 2 43 1119 9068 9516 8921 8694
+INF 361.594199 motor dyn: tq 2 44 1105 9247 8667 8795 8824
+INF 361.599494 motor dyn: tq 2 45 942 9520 10080 10469 10366
+INF 361.604965 motor dyn: tq 2 46 1132 9227 8803 8696 8591
+INF 361.610263 motor dyn: tq 2 47 970 8452 8667 9902 10003
+INF 361.615561 motor dyn: tq 2 48 1020 9700 9604 9860 9578
+INF 361.620862 motor dyn: tq 2 49 1022 8426 8256 9405 9542
+INF 361.626159 motor dyn: tq 2 50 889 9657 10025 11168 10992
+INF 361.631629 motor dyn: tq 2 51 1161 9012 8532 8534 8391
+INF 361.636929 motor dyn: tq 2 52 945 7972 8491 10117 10385
+INF 361.642313 motor dyn: tq 2 53 1003 10407 9854 10123 9781
+INF 361.647783 motor dyn: tq 2 54 1074 7987 8382 8936 9150
+INF 361.653083 motor dyn: tq 2 55 886 9752 9435 11034 11022
+INF 361.658462 motor dyn: tq 2 56 1161 8701 8686 8676 8524
+INF 361.663757 motor dyn: tq 2 57 946 8395 8476 9985 10391
+INF 361.669055 motor dyn: tq 2 58 984 10297 9900 10364 10071
+INF 361.674523 motor dyn: tq 2 59 1133 8115 8583 8449 8700
+INF 361.679821 motor dyn: tq 2 60 914 9481 8877 10647 10830
+INF 361.685205 motor dyn: tq 2 61 1129 8802 9274 8941 8761
+INF 361.690501 motor dyn: tq 2 62 1046 8861 8356 9248 9510
+INF 361.695798 motor dyn: tq 2 63 972 9704 9892 10335 10264
+INF 361.701182 motor dyn: tq 2 64 1177 9034 8961 8220 8422
+INF 361.706479 motor dyn: tq 2 65 1088 9065 8900 8935 9080
+INF 361.711774 motor dyn: tq 2 66 1030 9118 9440 9630 9670
+INF 361.717071 motor dyn: tq 2 67 1045 9220 8661 9358 9496
+INF 361.722365 motor dyn: tq 2 68 990 9032 9607 9943 10007
+INF 361.727662 motor dyn: tq 2 69 1121 9427 8890 8767 8825
+INF 361.732958 motor dyn: tq 2 70 1063 8390 8795 9098 9304
+INF 361.738255 motor dyn: tq 2 71 1023 9763 9446 9660 9610
+INF 361.743549 motor dyn: tq 2 72 1036 8641 8685 9490 9614
+INF 361.748846 motor dyn: tq 2 73 950 9344 9501 10299 10420
+INF 361.754226 motor dyn: tq 2 74 1151 9054 8671 8710 8591
+INF 361.759524 motor dyn: tq 2 75 999 8330 8792 9594 9870
+INF 361.764734 motor dyn: tq 2 76 1024 10206 9609 9848 9651
+INF 361.770116 motor dyn: tq 2 77 1085 8370 8873 8914 9064
+INF 361.775416 motor dyn: tq 2 78 965 9572 9109 10059 10155
+INF 361.780797 motor dyn: tq 2 79 1119 8684 8876 8893 8757
+INF 361.786094 motor dyn: tq 2 80 1074 9142 9030 9084 9210
+INF 361.791389 motor dyn: tq 2 81 993 9662 9478 9926 9885
+INF 361.796598 motor dyn: tq 2 82 1055 8607 8941 9281 9356
+INF 361.801897 motor dyn: tq 2 83 996 9405 8882 9889 9872
+INF 361.807102 motor dyn: tq 2 84 1064 8473 8969 9302 9246
+INF 361.812400 motor dyn: tq 2 85 1042 9547 8959 9336 9394
+INF 361.817696 motor dyn: tq 2 86 996 8924 9369 9833 9855
+INF 361.822905 motor dyn: tq 2 87 1094 9207 8927 9015 9005
+INF 361.828202 motor dyn: tq 2 88 1055 8757 8765 9182 9298
+INF 361.833496 motor dyn: tq 2 89 1026 9090 9183 9647 9565
+INF 361.838791 motor dyn: tq 2 90 1017 9107 8720 9629 9682
+INF 361.844091 motor dyn: tq 2 91 967 8952 9474 10150 10184
+INF 361.849474 motor dyn: tq 2 92 1130 9422 8843 8781 8727
+INF 361.854770 motor dyn: tq 2 93 1129 8422 8881 8615 8636
+INF 361.860067 motor dyn: tq 2 94 1052 10021 9549 9432 9403
+INF 361.865453 motor dyn: tq 2 95 1109 8912 9128 8844 8882
+INF 361.870751 motor dyn: tq 2 96 994 9504 9383 9691 9813
+INF 361.875959 motor dyn: tq 2 97 1127 9063 8861 8889 8710
+INF 361.881253 motor dyn: tq 2 98 995 8326 8632 9726 9849
+INF 361.886461 motor dyn: tq 2 99 1010 10290 9752 9812 9545
+INF 361.891844 motor dyn: tq 2 100 1159 8551 9065 8442 8488
+INF 361.897225 motor dyn: tq 2 101 1010 9670 9094 9632 9650
+INF 361.902609 motor dyn: tq 2 102 1065 8670 9062 9298 9113
+INF 361.907993 motor dyn: tq 2 103 1013 9144 8815 9599 9618
+INF 361.913376 motor dyn: tq 2 104 991 9546 9527 10137 9830
+INF 361.918761 motor dyn: tq 2 105 1101 8757 8954 8840 8747
+INF 361.924144 motor dyn: tq 2 106 1007 9169 8786 9576 9620
+INF 361.929528 motor dyn: tq 2 107 1039 8903 9371 9580 9300
+INF 361.934912 motor dyn: tq 2 108 1065 9366 8786 9193 9073
+INF 361.940295 motor dyn: tq 2 109 957 9081 9649 10221 10116
+INF 361.945766 motor dyn: tq 2 110 1102 9274 8815 8937 8785
+INF 361.951144 motor dyn: tq 2 111 1053 8600 8805 9294 9176
+INF 361.956529 motor dyn: tq 2 112 1071 9489 9420 9326 9093
+INF 361.961911 motor dyn: tq 2 113 1085 9346 9116 8994 8859
+INF 361.967295 motor dyn: tq 2 114 1016 9247 9620 9558 9541
+INF 361.972680 motor dyn: tq 2 115 1095 9196 8702 8996 8889
+INF 361.978062 motor dyn: tq 2 116 999 8358 8839 9722 9702
+INF 361.983357 motor dyn: tq 2 117 1024 10121 9558 9730 9511
+INF 361.988826 motor dyn: tq 2 118 1067 8532 8943 9171 9163
+INF 361.994211 motor dyn: tq 2 119 952 9594 9309 10209 10216
+INF 361.999682 motor dyn: tq 2 120 1086 8630 8655 9153 8995
+INF 362.005068 motor dyn: tq 2 121 1025 8810 8907 9442 9576
+INF 362.010450 motor dyn: tq 2 122 985 9752 9355 10100 9959
+INF 362.015834 motor dyn: tq 2 123 1043 8630 9105 9381 9391
+INF 362.021216 motor dyn: tq 2 124 1022 9517 8932 9571 9663
+INF 362.026596 motor dyn: tq 2 125 1090 8458 8948 9092 9012
+INF 362.031981 motor dyn: tq 2 126 1037 9497 8988 9388 9534
+INF 362.037362 motor dyn: tq 2 127 1001 9195 9477 9810 9817
+INF 362.042744 motor dyn: tmap speed 3 1.900
+INF 362.046796 motor dyn: tq 3 0 851 8639 8545 11204 11558
+INF 362.052094 motor dyn: tq 3 1 740 9351 9176 13247 13388
+INF 362.057391 motor dyn: tq 3 2 867 9513 9821 11655 11429
+INF 362.062686 motor dyn: tq 3 3 822 8977 8445 11721 12008
+INF 362.067982 motor dyn: tq 3 4 778 10543 11141 12820 12675
+INF 362.073454 motor dyn: tq 3 5 949 9303 8760 10272 10373
+INF 362.078750 motor dyn: tq 3 6 766 8797 9243 12502 12836
+INF 362.084046 motor dyn: tq 3 7 875 10767 10480 11641 11356
+INF 362.089518 motor dyn: tq 3 8 852 8769 8790 11283 11527
+INF 362.094811 motor dyn: tq 3 9 759 10622 10778 12938 13076
+INF 362.100285 motor dyn: tq 3 10 919 9105 8737 10740 10587
+INF 362.105668 motor dyn: tq 3 11 775 8779 9203 12412 12800
+INF 362.111052 motor dyn: tq 3 12 853 11278 10705 12000 11581
+INF 362.116612 motor dyn: tq 3 13 836 8116 8655 11244 11701
+INF 362.121992 motor dyn: tq 3 14 741 10945 10521 13507 13274
+INF 362.127553 motor dyn: tq 3 15 930 8861 9064 10645 10569
+INF 362.132935 motor dyn: tq 3 16 802 9197 9052 11991 12283
+INF 362.138321 motor dyn: tq 3 17 795 10749 10542 12628 12382
+INF 362.143879 motor dyn: tq 3 18 851 8504 8813 11391 11612
+INF 362.149262 motor dyn: tq 3 19 748 10242 9751 13053 13066
+INF 362.154734 motor dyn: tq 3 20 883 9214 9720 11333 11170
+INF 362.160115 motor dyn: tq 3 21 801 9196 8593 12005 12295
+INF 362.165496 motor dyn: tq 3 22 793 10651 11094 12625 12379
+INF 362.171056 motor dyn: tq 3 23 902 8974 8645 10696 10958
+INF 362.176440 motor dyn: tq 3 24 757 9487 9548 12881 12982
+INF 362.181825 motor dyn: tq 3 25 857 9843 9964 11741 11550
+INF 362.187206 motor dyn: tq 3 26 809 9158 8777 11920 12180
+INF 362.192587 motor dyn: tq 3 27 763 10300 10829 12909 12893
+INF 362.198147 motor dyn: tq 3 28 927 9330 8774 10671 10696
+INF 362.203526 motor dyn: tq 3 29 771 8619 9141 12408 12730
+INF 362.208912 motor dyn: tq 3 30 878 11091 10651 11660 11321
+INF 362.214470 motor dyn: tq 3 31 857 8543 8790 11108 11460
+INF 362.219853 motor dyn: tq 3 32 751 10898 10815 13099 13065
+INF 362.225412 motor dyn: tq 3 33 938 9227 9026 10625 10542
+INF 362.230795 motor dyn: tq 3 34 771 8616 8930 12427 12823
+INF 362.236178 motor dyn: tq 3 35 802 11246 10718 12549 12121
+INF 362.241739 motor dyn: tq 3 36 822 8061 8585 11545 11970
+INF 362.247126 motor dyn: tq 3 37 723 10609 10063 13763 13666
+INF 362.252682 motor dyn: tq 3 38 896 9061 9387 11230 10923
+INF 362.258068 motor dyn: tq 3 39 787 9148 8817 12107 12370
+INF 362.263450 motor dyn: tq 3 40 803 10788 10825 12533 12142
+INF 362.269008 motor dyn: tq 3 41 915 8768 8857 10531 10614
+INF 362.274390 motor dyn: tq 3 42 744 9751 9441 13003 13178
+INF 362.279775 motor dyn: tq 3 43 869 9641 10080 11674 11232
+INF 362.285247 motor dyn: tq 3 44 809 9220 8635 11881 11959
+INF 362.290631 motor dyn: tq 3 45 760 10508 11065 13053 12780
+INF 362.296189 motor dyn: tq 3 46 915 9018 8539 10684 10677
+INF 362.301570 motor dyn: tq 3 47 737 8975 9255 13020 13284
+INF 362.306954 motor dyn: tq 3 48 874 10603 10518 11688 11151
+INF 362.312513 motor dyn: tq 3 49 815 8224 8078 11615 11897
+INF 362.317897 motor dyn: tq 3 50 725 10855 11238 13796 13571
+INF 362.323456 motor dyn: tq 3 51 911 9067 8566 10884 10689
+INF 362.328840 motor dyn: tq 3 52 731 8230 8771 12994 13362
+INF 362.334222 motor dyn: tq 3 53 822 11328 10771 12367 11872
+INF 362.339784 motor dyn: tq 3 54 844 7768 8206 11252 11627
+INF 362.345166 motor dyn: tq 3 55 706 10828 10470 13818 13892
+INF 362.350726 motor dyn: tq 3 56 914 8911 8977 11109 10871
+INF 362.356110 motor dyn: tq 3 57 748 8526 8625 12729 13034
+INF 362.361492 motor dyn: tq 3 58 798 11147 10775 12739 12459
+INF 362.367051 motor dyn: tq 3 59 875 8251 8709 10964 11307
+INF 362.372435 motor dyn: tq 3 60 745 10330 9788 13176 13321
+INF 362.377910 motor dyn: tq 3 61 926 9209 9650 10880 10718
+INF 362.383298 motor dyn: tq 3 62 802 8946 8447 11911 12354
+INF 362.388685 motor dyn: tq 3 63 812 10949 11119 12623 12293
+INF 362.394242 motor dyn: tq 3 64 944 9150 9089 10109 10520
+INF 362.399629 motor dyn: tq 3 65 811 9711 9541 11862 12111
+INF 362.405016 motor dyn: tq 3 66 907 9878 10177 11188 11022
+INF 362.410487 motor dyn: tq 3 67 828 9467 8932 11579 11956
+INF 362.415875 motor dyn: tq 3 68 771 10118 10697 12815 12839
+INF 362.421432 motor dyn: tq 3 69 862 9261 8722 11357 11491
+INF 362.426818 motor dyn: tq 3 70 747 8873 9265 12947 13260
+INF 362.432204 motor dyn: tq 3 71 830 10289 10005 12043 11915
+INF 362.437758 motor dyn: tq 3 72 818 8676 8704 11921 12139
+INF 362.443140 motor dyn: tq 3 73 744 10338 10517 13125 13212
+INF 362.448699 motor dyn: tq 3 74 883 9156 8796 11251 11152
+INF 362.454086 motor dyn: tq 3 75 788 8747 9209 12201 12541
+INF 362.459470 motor dyn: tq 3 76 866 11031 10452 11746 11390
+INF 362.465032 motor dyn: tq 3 77 895 8727 9220 10794 10992
+INF 362.470413 motor dyn: tq 3 78 783 10638 10152 12350 12528
+INF 362.475970 motor dyn: tq 3 79 874 8929 9149 11376 11219
+INF 362.481355 motor dyn: tq 3 80 774 9312 9191 12545 12803
+INF 362.486741 motor dyn: tq 3 81 799 10463 10254 12546 12304
+INF 362.492293 motor dyn: tq 3 82 854 8792 9125 11351 11514
+INF 362.497675 motor dyn: tq 3 83 766 10049 9536 12693 12793
+INF 362.503146 motor dyn: tq 3 84 903 9130 9618 11101 10907
+INF 362.508533 motor dyn: tq 3 85 813 9591 9006 11922 12135
+INF 362.513918 motor dyn: tq 3 86 772 10212 10667 12792 12681
+INF 362.519476 motor dyn: tq 3 87 861 9262 8931 11244 11372
+INF 362.524861 motor dyn: tq 3 88 764 9133 9210 12724 12874
+INF 362.530243 motor dyn: tq 3 89 873 9880 9997 11616 11333
+INF 362.535622 motor dyn: tq 3 90 815 9151 8771 11822 12107
+INF 362.541007 motor dyn: tq 3 91 757 10297 10821 12951 12887
+INF 362.546567 motor dyn: tq 3 92 881 9103 8535 11226 11190
+INF 362.551953 motor dyn: tq 3 93 760 8860 9394 12618 12827
+INF 362.557335 motor dyn: tq 3 94 841 10413 9972 12089 11858
+INF 362.562804 motor dyn: tq 3 95 807 8760 9012 11834 11982
+INF 362.568189 motor dyn: tq 3 96 775 10322 10224 12794 12711
+INF 362.573750 motor dyn: tq 3 97 900 8987 8804 11052 10945
+INF 362.579135 motor dyn: tq 3 98 763 8875 9201 12477 12703
+INF 362.584518 motor dyn: tq 3 99 848 11017 10519 12108 11605
+INF 362.590076 motor dyn: tq 3 100 856 8223 8766 11090 11336
+INF 362.595547 motor dyn: tq 3 101 742 10504 9952 13210 13126
+INF 362.601105 motor dyn: tq 3 102 903 8947 9322 11101 10815
+INF 362.606576 motor dyn: tq 3 103 781 9181 8828 12231 12330
+INF 362.612046 motor dyn: tq 3 104 807 10799 10815 12526 12036
+INF 362.617691 motor dyn: tq 3 105 886 8702 8836 10829 10993
+INF 362.623161 motor dyn: tq 3 106 751 9860 9494 12980 12851
+INF 362.628632 motor dyn: tq 3 107 906 9567 9995 11127 10699
+INF 362.634102 motor dyn: tq 3 108 809 9069 8466 11859 11978
+INF 362.639568 motor dyn: tq 3 109 761 10500 11049 13100 12709
+INF 362.645209 motor dyn: tq 3 110 895 9022 8549 10855 10801
+INF 362.650682 motor dyn: tq 3 111 751 8918 9229 12855 12899
+INF 362.656155 motor dyn: tq 3 112 867 10445 10354 11701 11143
+INF 362.661801 motor dyn: tq 3 113 821 8591 8430 11599 11728
+INF 362.667270 motor dyn: tq 3 114 743 10562 10898 13289 13066
+INF 362.672915 motor dyn: tq 3 115 897 9170 8681 11100 10833
+INF 362.678388 motor dyn: tq 3 116 731 8281 8809 13011 13212
+INF 362.683854 motor dyn: tq 3 117 829 11022 10467 12300 11749
+INF 362.689499 motor dyn: tq 3 118 854 8257 8682 11299 11446
+INF 362.694968 motor dyn: tq 3 119 758 10599 10306 12830 12793
+INF 362.700616 motor dyn: tq 3 120 919 9031 9054 10953 10697
+INF 362.706087 motor dyn: tq 3 121 762 8680 8783 12498 12844
+INF 362.711557 motor dyn: tq 3 122 803 10975 10575 12655 12276
+INF 362.717202 motor dyn: tq 3 123 839 8218 8684 11312 11632
+INF 362.722671 motor dyn: tq 3 124 763 10429 9856 13005 13047
+INF 362.728231 motor dyn: tq 3 125 899 8837 9305 11101 10884
+INF 362.733702 motor dyn: tq 3 126 778 9173 8657 12289 12701
+INF 362.739173 motor dyn: tq 3 127 784 10637 10853 12944 12608
+INF 362.744816 motor dyn: tmap speed 4 -0.500
+INF 362.748957 motor dyn: tq 4 0 5822 -8265 -9401 -1699 -1702
+INF 362.754518 motor dyn: tq 4 1 1507 -7087 -7269 -6542 -6552
+INF 362.760076 motor dyn: tq 4 2 1674 -8250 -7553 -5644 -5919
+INF 362.765633 motor dyn: tq 4 3 5189 -8322 -9664 -1955 -1907
+INF 362.771191 motor dyn: tq 4 4 1414 -8022 -7499 -7063 -7000
+INF 362.776750 motor dyn: tq 4 5 5710 -8247 -9336 -1679 -1732
+INF 362.782307 motor dyn: tq 4 6 2209 -8456 -7824 -4490 -4483
+INF 362.787864 motor dyn: tq 4 7 1502 -7476 -7665 -6430 -6565
+INF 362.793425 motor dyn: tq 4 8 1643 -7966 -7981 -6214 -6009
+INF 362.798984 motor dyn: tq 4 9 1452 -8083 -7831 -6803 -6819
+INF 362.804542 motor dyn: tq 4 10 8547 -7652 -9655 -1122 -1170
+INF 362.810189 motor dyn: tq 4 11 1972 -8300 -7937 -5004 -4901
+INF 362.815835 motor dyn: tq 4 12 1433 -7201 -7820 -6705 -6865
+INF 362.821478 motor dyn: tq 4 13 5917 -10206 -9320 -1712 -1672
+INF 362.827209 motor dyn: tq 4 14 1445 -7049 -7351 -6753 -6752
+INF 362.832854 motor dyn: tq 4 15 3521 -8195 -8553 -2729 -2877
+INF 362.838503 motor dyn: tq 4 16 3307 -9346 -8883 -3009 -2879
+INF 362.844148 motor dyn: tq 4 17 1503 -7067 -7374 -6460 -6531
+INF 362.849793 motor dyn: tq 4 18 6554 -8742 -9722 -1545 -1513
+INF 362.855441 motor dyn: tq 4 19 1434 -6810 -7286 -6755 -6849
+INF 362.861081 motor dyn: tq 4 20 2210 -8634 -7949 -4271 -4495
+INF 362.866726 motor dyn: tq 4 21 1690 -7778 -8513 -6056 -5772
+INF 362.872373 motor dyn: tq 4 22 1427 -7980 -7653 -6838 -6916
+INF 362.878016 motor dyn: tq 4 23 3979 -7836 -9073 -2480 -2478
+INF 362.883661 motor dyn: tq 4 24 1303 -7826 -7808 -7610 -7570
+INF 362.889309 motor dyn: tq 4 25 1464 -8717 -8230 -6356 -6730
+INF 362.894954 motor dyn: tq 4 26 9003 -8367 -10004 -1144 -1089
+INF 362.900690 motor dyn: tq 4 27 1160 -7997 -7418 -8397 -8510
+INF 362.906337 motor dyn: tq 4 28 3967 -8398 -9246 -2428 -2501
+INF 362.911983 motor dyn: tq 4 29 3893 -10402 -9114 -2564 -2529
+INF 362.917714 motor dyn: tq 4 30 1425 -7279 -7624 -6703 -6951
+INF 362.923364 motor dyn: tq 4 31 2489 -8518 -8788 -4159 -3963
+INF 362.929009 motor dyn: tq 4 32 1086 -7586 -7454 -8929 -9058
+INF 362.934651 motor dyn: tq 4 33 2724 -7930 -8636 -3539 -3611
+INF 362.940297 motor dyn: tq 4 34 1108 -9285 -8859 -9134 -8961
+INF 362.945941 motor dyn: tq 4 35 1202 -7534 -8151 -7852 -8142
+INF 362.951583 motor dyn: tq 4 36 9919 -9335 -10478 -1027 -991
+INF 362.957226 motor dyn: tq 4 37 1052 -7229 -7665 -9343 -9330
+INF 362.962871 motor dyn: tq 4 38 2926 -8883 -8870 -3191 -3397
+INF 362.968517 motor dyn: tq 4 39 3679 -8595 -9967 -2804 -2629
+INF 362.974160 motor dyn: tq 4 40 1110 -7726 -7855 -8628 -8807
+INF 362.979807 motor dyn: tq 4 41 7264 -9091 -9888 -1377 -1344
+INF 362.985454 motor dyn: tq 4 42 1159 -7463 -7805 -8553 -8374
+INF 362.991097 motor dyn: tq 4 43 1970 -9426 -8499 -4568 -5002
+INF 362.996741 motor dyn: tq 4 44 8641 -8200 -9985 -1209 -1110
+INF 363.002386 motor dyn: tq 4 45 1353 -7825 -7339 -7210 -7207
+INF 363.008032 motor dyn: tq 4 46 3436 -8104 -8650 -2870 -2828
+INF 363.013677 motor dyn: tq 4 47 1242 -7928 -7737 -7935 -7855
+INF 363.019325 motor dyn: tq 4 48 1529 -8221 -7942 -6123 -6362
+INF 363.024969 motor dyn: tq 4 49 2436 -8615 -9042 -4268 -4015
+INF 363.030615 motor dyn: tq 4 50 1151 -8204 -7737 -8495 -8469
+INF 363.036261 motor dyn: tq 4 51 5386 -8320 -9621 -1804 -1888
+INF 363.041908 motor dyn: tq 4 52 1751 -9159 -8525 -5696 -5358
+INF 363.047552 motor dyn: tq 4 53 1213 -7425 -7893 -7791 -8077
+INF 363.053197 motor dyn: tq 4 54 5071 -8829 -10247 -2031 -1957
+INF 363.058928 motor dyn: tq 4 55 1153 -7696 -7807 -8457 -8504
+INF 363.064575 motor dyn: tq 4 56 1656 -7825 -7676 -5877 -5963
+INF 363.070222 motor dyn: tq 4 57 1060 -9278 -9012 -9487 -9329
+INF 363.075864 motor dyn: tq 4 58 1031 -7155 -7650 -9269 -9515
+INF 363.081511 motor dyn: tq 4 59 3562 -10571 -10146 -2876 -2784
+INF 363.087331 motor dyn: tq 4 60 941 -8182 -8700 -10217 -10479
+INF 363.093065 motor dyn: tq 4 61 1891 -10205 -9726 -4775 -5333
+INF 363.098800 motor dyn: tq 4 62 26223 -11062 -10837 -393 -379
+INF 363.104533 motor dyn: tq 4 63 1502 -6941 -6769 -6571 -6609
+INF 363.110179 motor dyn: tq 4 64 3477 -7231 -8264 -2820 -2862
+INF 363.115824 motor dyn: tq 4 65 2020 -6995 -7204 -4834 -4951
+INF 363.121467 motor dyn: tq 4 66 1854 -8039 -7457 -5222 -5334
+INF 363.127114 motor dyn: tq 4 67 2344 -7806 -8125 -4262 -4242
+INF 363.132763 motor dyn: tq 4 68 1921 -8049 -7573 -5185 -5138
+INF 363.138408 motor dyn: tq 4 69 5185 -7675 -8895 -1853 -1946
+INF 363.144051 motor dyn: tq 4 70 2914 -8895 -7952 -3348 -3320
+INF 363.149698 motor dyn: tq 4 71 1621 -7322 -7592 -6058 -6113
+INF 363.155343 motor dyn: tq 4 72 6207 -9723 -9582 -1575 -1578
+INF 363.160988 motor dyn: tq 4 73 2043 -7794 -7571 -4891 -4863
+INF 363.166632 motor dyn: tq 4 74 5200 -7558 -8913 -1859 -1916
+INF 363.172275 motor dyn: tq 4 75 1898 -7983 -7436 -5223 -5173
+INF 363.177924 motor dyn: tq 4 76 1515 -6973 -7625 -6399 -6486
+INF 363.183571 motor dyn: tq 4 77 6155 -8782 -8853 -1605 -1594
+INF 363.189215 motor dyn: tq 4 78 2244 -7085 -7447 -4399 -4363
+INF 363.194859 motor dyn: tq 4 79 1755 -7460 -7184 -5488 -5613
+INF 363.200505 motor dyn: tq 4 80 2971 -9086 -8306 -3310 -3311
+INF 363.206153 motor dyn: tq 4 81 2038 -7290 -7667 -4905 -4831
+INF 363.211797 motor dyn: tq 4 82 4909 -7898 -9013 -2000 -1995
+INF 363.217446 motor dyn: tq 4 83 1594 -6809 -7230 -6175 -6164
+INF 363.223092 motor dyn: tq 4 84 2134 -8708 -7952 -4456 -4746
+INF 363.228737 motor dyn: tq 4 85 8205 -7939 -9048 -1233 -1189
+INF 363.234378 motor dyn: tq 4 86 2190 -7369 -7250 -4533 -4474
+INF 363.240025 motor dyn: tq 4 87 3782 -7395 -8232 -2592 -2608
+INF 363.245670 motor dyn: tq 4 88 1973 -7050 -7076 -4940 -4958
+INF 363.251317 motor dyn: tq 4 89 1789 -7875 -7462 -5339 -5496
+INF 363.256962 motor dyn: tq 4 90 3911 -8170 -8671 -2577 -2501
+INF 363.262605 motor dyn: tq 4 91 1971 -7682 -7348 -5057 -4985
+INF 363.268253 motor dyn: tq 4 92 4151 -7636 -8850 -2310 -2385
+INF 363.273900 motor dyn: tq 4 93 1806 -8036 -7429 -5453 -5404
+INF 363.279542 motor dyn: tq 4 94 1656 -7114 -7577 -5906 -5949
+INF 363.285187 motor dyn: tq 4 95 2635 -7222 -7946 -3823 -3725
+INF 363.290832 motor dyn: tq 4 96 1596 -7436 -7412 -6152 -6129
+INF 363.296478 motor dyn: tq 4 97 2645 -7737 -8693 -3613 -3739
+INF 363.302125 motor dyn: tq 4 98 6445 -10663 -9339 -1523 -1499
+INF 363.307857 motor dyn: tq 4 99 1591 -6942 -7565 -6192 -6146
+INF 363.313504 motor dyn: tq 4 100 1989 -8045 -7666 -5066 -4900
+INF 363.319238 motor dyn: tq 4 101 1488 -6964 -7420 -6573 -6575
+INF 363.324971 motor dyn: tq 4 102 1958 -8592 -8371 -4814 -5038
+INF 363.330705 motor dyn: tq 4 103 8858 -7826 -9690 -1126 -1068
+INF 363.336440 motor dyn: tq 4 104 1679 -7397 -7495 -5866 -5776
+INF 363.342174 motor dyn: tq 4 105 5661 -8798 -9543 -1714 -1707
+INF 363.347907 motor dyn: tq 4 106 1718 -6900 -7241 -5746 -5657
+INF 363.353638 motor dyn: tq 4 107 1802 -8539 -7758 -5193 -5336
+INF 363.359369 motor dyn: tq 4 108 5083 -7468 -9049 -1992 -1900
+INF 363.365106 motor dyn: tq 4 109 1793 -7853 -7453 -5533 -5403
+INF 363.370838 motor dyn: tq 4 110 1831 -7283 -7474 -5392 -5300
+INF 363.376573 motor dyn: tq 4 111 1544 -7845 -7611 -6397 -6280
+INF 363.382310 motor dyn: tq 4 112 1491 -8048 -7864 -6373 -6480
+INF 363.388045 motor dyn: tq 4 113 5424 -8614 -9618 -1855 -1774
+INF 363.393780 motor dyn: tq 4 114 1410 -7970 -7533 -7081 -6926
+INF 363.399516 motor dyn: tq 4 115 4783 -8219 -9665 -1998 -2104
+INF 363.405247 motor dyn: tq 4 116 3318 -9901 -9137 -2968 -2788
+INF 363.410980 motor dyn: tq 4 117 1344 -7486 -8033 -7148 -7244
+INF 363.416716 motor dyn: tq 4 118 5882 -8530 -9718 -1717 -1659
+INF 363.422451 motor dyn: tq 4 119 1414 -7517 -7611 -6928 -6853
+INF 363.428187 motor dyn: tq 4 120 4147 -7707 -8951 -2341 -2579
+INF 363.433921 motor dyn: tq 4 121 5128 -8243 -9065 -1929 -1751
+INF 363.439657 motor dyn: tq 4 122 1465 -7055 -7548 -6582 -6676
+INF 363.445389 motor dyn: tq 4 123 7700 -9787 -9352 -1284 -1276
+INF 363.451123 motor dyn: tq 4 124 1732 -6798 -7231 -5719 -5682
+INF 363.456857 motor dyn: tq 4 125 2668 -8370 -7859 -3509 -3684
+INF 363.462593 motor dyn: tq 4 126 1825 -7344 -8164 -5578 -5407
+INF 363.468328 motor dyn: tq 4 127 1613 -7331 -7303 -6106 -6146
+INF 363.474057 motor dyn: tmap speed 5 -1.000
+INF 363.478199 motor dyn: tq 5 0 1968 -8508 -8222 -5098 -5021
+INF 363.483762 motor dyn: tq 5 1 1116 -7590 -7795 -8725 -8777
+INF 363.489323 motor dyn: tq 5 2 1426 -8202 -7586 -6600 -6924
+INF 363.494883 motor dyn: tq 5 3 1412 -8128 -8719 -7243 -7044
+INF 363.500440 motor dyn: tq 5 4 1178 -8478 -7922 -8306 -8380
+INF 363.505997 motor dyn: tq 5 5 2234 -8264 -8534 -4370 -4413
+INF 363.511554 motor dyn: tq 5 6 1139 -8627 -8159 -8739 -8646
+INF 363.517113 motor dyn: tq 5 7 1243 -7820 -7902 -7486 -7903
+INF 363.522670 motor dyn: tq 5 8 2242 -8662 -9342 -4562 -4391
+INF 363.528226 motor dyn: tq 5 9 1229 -8285 -7966 -8019 -8077
+INF 363.533787 motor dyn: tq 5 10 1851 -7490 -7973 -5197 -5295
+INF 363.539430 motor dyn: tq 5 11 1200 -9104 -8503 -8313 -8220
+INF 363.545075 motor dyn: tq 5 12 1270 -7534 -8141 -7460 -7755
+INF 363.550722 motor dyn: tq 5 13 1995 -9241 -8694 -5198 -4947
+INF 363.556366 motor dyn: tq 5 14 1152 -7646 -7937 -8354 -8519
+INF 363.562010 motor dyn: tq 5 15 3015 -8762 -9400 -3128 -3261
+INF 363.567656 motor dyn: tq 5 16 1415 -8563 -8731 -7179 -6913
+INF 363.573300 motor dyn: tq 5 17 1248 -7541 -7857 -7655 -7817
+INF 363.578946 motor dyn: tq 5 18 1938 -8775 -8273 -5187 -5095
+INF 363.584590 motor dyn: tq 5 19 1193 -7291 -7753 -8245 -8237
+INF 363.590238 motor dyn: tq 5 20 1479 -8169 -7478 -6450 -6657
+INF 363.595880 motor dyn: tq 5 21 1289 -8088 -8648 -7827 -7634
+INF 363.601525 motor dyn: tq 5 22 1251 -8118 -7766 -7804 -7884
+INF 363.607168 motor dyn: tq 5 23 1715 -8235 -8140 -5765 -5769
+INF 363.612817 motor dyn: tq 5 24 1214 -7985 -7943 -8103 -8100
+INF 363.618464 motor dyn: tq 5 25 1376 -8340 -7883 -6857 -7201
+INF 363.624111 motor dyn: tq 5 26 1457 -8398 -8790 -6986 -6738
+INF 363.629756 motor dyn: tq 5 27 1268 -8658 -8120 -7722 -7778
+INF 363.635401 motor dyn: tq 5 28 1824 -7728 -8191 -5336 -5417
+INF 363.641047 motor dyn: tq 5 29 1170 -8952 -8374 -8538 -8482
+INF 363.646695 motor dyn: tq 5 30 1199 -7448 -7793 -7865 -8194
+INF 363.652340 motor dyn: tq 5 31 1625 -9091 -8819 -6373 -6106
+INF 363.657989 motor dyn: tq 5 32 1007 -7968 -7880 -9643 -9783
+INF 363.663638 motor dyn: tq 5 33 1855 -8059 -8082 -5205 -5291
+INF 363.669285 motor dyn: tq 5 34 1062 -9411 -8975 -9515 -9307
+INF 363.674929 motor dyn: tq 5 35 1083 -7184 -7773 -8807 -9142
+INF 363.680572 motor dyn: tq 5 36 2135 -9325 -9068 -4813 -4580
+INF 363.686217 motor dyn: tq 5 37 966 -7641 -8083 -9995 -10134
+INF 363.691862 motor dyn: tq 5 38 2003 -9261 -9169 -4596 -4881
+INF 363.697507 motor dyn: tq 5 39 4134 -9095 -10946 -2519 -2376
+INF 363.703241 motor dyn: tq 5 40 1068 -7657 -7742 -8939 -9115
+INF 363.708887 motor dyn: tq 5 41 2067 -8741 -8424 -4849 -4724
+INF 363.714534 motor dyn: tq 5 42 1111 -7702 -8057 -8991 -8793
+INF 363.720181 motor dyn: tq 5 43 1466 -8326 -7530 -6289 -6644
+INF 363.725825 motor dyn: tq 5 44 1377 -8255 -8893 -7497 -7046
+INF 363.731474 motor dyn: tq 5 45 1043 -8246 -7740 -9228 -9278
+INF 363.737121 motor dyn: tq 5 46 1603 -7767 -7931 -6142 -6110
+INF 363.742766 motor dyn: tq 5 47 1093 -8439 -8214 -9090 -8926
+INF 363.748412 motor dyn: tq 5 48 1248 -8191 -7985 -7489 -7774
+INF 363.754056 motor dyn: tq 5 49 1660 -8808 -9106 -6254 -5885
+INF 363.759704 motor dyn: tq 5 50 1008 -8443 -7946 -9540 -9644
+INF 363.765348 motor dyn: tq 5 51 1848 -8145 -8420 -5215 -5269
+INF 363.770993 motor dyn: tq 5 52 1100 -9454 -8818 -9163 -8919
+INF 363.776636 motor dyn: tq 5 53 1150 -7475 -7971 -8232 -8488
+INF 363.782282 motor dyn: tq 5 54 1360 -9158 -8809 -7650 -7264
+INF 363.787930 motor dyn: tq 5 55 921 -8407 -8468 -10504 -10656
+INF 363.793665 motor dyn: tq 5 56 3107 -8901 -9681 -3042 -3240
+INF 363.799308 motor dyn: tq 5 57 1807 -9110 -9792 -5632 -5347
+INF 363.804955 motor dyn: tq 5 58 1105 -7328 -7820 -8618 -8917
+INF 363.810599 motor dyn: tq 5 59 1557 -9166 -8542 -6595 -6373
+INF 363.816244 motor dyn: tq 5 60 947 -7587 -8099 -10136 -10473
+INF 363.821979 motor dyn: tq 5 61 1877 -9572 -9022 -4920 -5343
+INF 363.827624 motor dyn: tq 5 62 5085 -8690 -10558 -2020 -1943
+INF 363.833357 motor dyn: tq 5 63 1267 -7939 -7761 -7707 -7816
+INF 363.839005 motor dyn: tq 5 64 1932 -8367 -8246 -5143 -5170
+INF 363.844651 motor dyn: tq 5 65 1311 -7500 -7673 -7489 -7530
+INF 363.850297 motor dyn: tq 5 66 1465 -8460 -7859 -6460 -6826
+INF 363.855942 motor dyn: tq 5 67 2046 -8046 -9032 -4943 -4831
+INF 363.861587 motor dyn: tq 5 68 1371 -8356 -7775 -7209 -7220
+INF 363.867232 motor dyn: tq 5 69 1723 -7669 -7981 -5620 -5739
+INF 363.872879 motor dyn: tq 5 70 1551 -8355 -7928 -6287 -6402
+INF 363.878524 motor dyn: tq 5 71 1483 -7914 -8131 -6486 -6659
+INF 363.884169 motor dyn: tq 5 72 1623 -8330 -8270 -6288 -6072
+INF 363.889810 motor dyn: tq 5 73 1323 -8151 -7851 -7418 -7478
+INF 363.895457 motor dyn: tq 5 74 2119 -8047 -8202 -4523 -4659
+INF 363.901103 motor dyn: tq 5 75 1403 -8632 -8020 -7110 -7073
+INF 363.906748 motor dyn: tq 5 76 1343 -7334 -7957 -7149 -7275
+INF 363.912393 motor dyn: tq 5 77 1703 -8672 -8172 -5999 -5804
+INF 363.918039 motor dyn: tq 5 78 1241 -7430 -7705 -7888 -7937
+INF 363.923686 motor dyn: tq 5 79 1808 -8114 -7813 -5225 -5429
+INF 363.929332 motor dyn: tq 5 80 1447 -8338 -8330 -6982 -6827
+INF 363.934980 motor dyn: tq 5 81 1310 -7679 -7988 -7373 -7462
+INF 363.940623 motor dyn: tq 5 82 1735 -8589 -8141 -5748 -5647
+INF 363.946269 motor dyn: tq 5 83 1383 -7471 -7870 -7094 -7132
+INF 363.951918 motor dyn: tq 5 84 1727 -8692 -7958 -5503 -5689
+INF 363.957561 motor dyn: tq 5 85 1498 -7910 -8523 -6686 -6573
+INF 363.963207 motor dyn: tq 5 86 1332 -8262 -7892 -7437 -7374
+INF 363.968851 motor dyn: tq 5 87 1558 -7694 -7770 -6345 -6339
+INF 363.974498 motor dyn: tq 5 88 1276 -7912 -7877 -7717 -7682
+INF 363.980142 motor dyn: tq 5 89 1423 -8243 -7828 -6653 -6871
+INF 363.985788 motor dyn: tq 5 90 1548 -8231 -8658 -6570 -6411
+INF 363.991434 motor dyn: tq 5 91 1238 -8374 -7824 -7903 -7898
+INF 363.997080 motor dyn: tq 5 92 1565 -7426 -7812 -6272 -6312
+INF 364.002729 motor dyn: tq 5 93 1260 -8650 -8084 -7791 -7779
+INF 364.008373 motor dyn: tq 5 94 1230 -7515 -7897 -7833 -8008
+INF 364.014017 motor dyn: tq 5 95 1350 -8645 -8443 -7493 -7264
+INF 364.019660 motor dyn: tq 5 96 1178 -8116 -8002 -8264 -8310
+INF 364.025305 motor dyn: tq 5 97 1608 -7823 -7869 -6049 -6086
+INF 364.030946 motor dyn: tq 5 98 1139 -9344 -8883 -8775 -8616
+INF 364.036594 motor dyn: tq 5 99 1197 -7474 -8071 -7955 -8126
+INF 364.042238 motor dyn: tq 5 100 2251 -9387 -9535 -4521 -4335
+INF 364.047971 motor dyn: tq 5 101 1117 -7688 -8103 -8723 -8769
+INF 364.053703 motor dyn: tq 5 102 1754 -8438 -8317 -5431 -5546
+INF 364.059436 motor dyn: tq 5 103 2065 -8957 -10045 -4901 -4681
+INF 364.065258 motor dyn: tq 5 104 1113 -8033 -8145 -8661 -8710
+INF 364.070989 motor dyn: tq 5 105 2545 -9014 -9488 -3909 -3806
+INF 364.076720 motor dyn: tq 5 106 1246 -7658 -8007 -7853 -7807
+INF 364.082453 motor dyn: tq 5 107 1471 -8845 -8121 -6393 -6569
+INF 364.088187 motor dyn: tq 5 108 1801 -8258 -9174 -5701 -5397
+INF 364.093924 motor dyn: tq 5 109 1171 -8538 -8036 -8329 -8222
+INF 364.099654 motor dyn: tq 5 110 1992 -8274 -8454 -4939 -4873
+INF 364.105391 motor dyn: tq 5 111 1172 -8410 -8171 -8443 -8224
+INF 364.111126 motor dyn: tq 5 112 1308 -8180 -7976 -7235 -7416
+INF 364.116859 motor dyn: tq 5 113 2584 -8771 -9831 -3980 -3749
+INF 364.122591 motor dyn: tq 5 114 1181 -8414 -7985 -8144 -8181
+INF 364.128326 motor dyn: tq 5 115 3503 -8439 -9639 -2773 -2765
+INF 364.134057 motor dyn: tq 5 116 1190 -8784 -8113 -8367 -8152
+INF 364.139790 motor dyn: tq 5 117 1287 -7445 -7947 -7251 -7504
+INF 364.145525 motor dyn: tq 5 118 2167 -8808 -8582 -4778 -4527
+INF 364.151260 motor dyn: tq 5 119 1167 -7564 -7696 -8235 -8326
+INF 364.156992 motor dyn: tq 5 120 2017 -8059 -7979 -4812 -4875
+INF 364.162726 motor dyn: tq 5 121 1250 -8625 -8348 -8005 -7817
+INF 364.168461 motor dyn: tq 5 122 1229 -7274 -7767 -7766 -7922
+INF 364.174192 motor dyn: tq 5 123 1808 -8717 -8153 -5640 -5464
+INF 364.179924 motor dyn: tq 5 124 1084 -7203 -7718 -8941 -9050
+INF 364.185660 motor dyn: tq 5 125 1962 -8586 -8021 -4803 -5017
+INF 364.191394 motor dyn: tq 5 126 1338 -8204 -8783 -7640 -7373
+INF 364.197127 motor dyn: tq 5 127 1211 -7883 -7775 -7961 -8161
+INF 364.202853 motor dyn: tmap speed 6 -1.500
+INF 364.206996 motor dyn: tq 6 0 1228 -9065 -8935 -8269 -8036
+INF 364.212559 motor dyn: tq 6 1 879 -8279 -8537 -10999 -11193
+INF 364.218203 motor dyn: tq 6 2 1145 -8330 -7822 -8252 -8631
+INF 364.223762 motor dyn: tq 6 3 998 -9576 -10147 -10271 -9898
+INF 364.229407 motor dyn: tq 6 4 951 -8533 -7981 -10151 -10460
+INF 364.235053 motor dyn: tq 6 5 1231 -7998 -8323 -8132 -8051
+INF 364.240612 motor dyn: tq 6 6 830 -9544 -9146 -11749 -11814
+INF 364.246258 motor dyn: tq 6 7 1080 -7931 -7996 -8664 -9101
+INF 364.251816 motor dyn: tq 6 8 1127 -9790 -9802 -9128 -8750
+INF 364.257373 motor dyn: tq 6 9 1011 -8709 -8372 -9533 -9715
+INF 364.262932 motor dyn: tq 6 10 1254 -7872 -8166 -7886 -7861
+INF 364.268576 motor dyn: tq 6 11 863 -10104 -9483 -11393 -11372
+INF 364.274392 motor dyn: tq 6 12 1039 -7431 -7977 -9136 -9498
+INF 364.280038 motor dyn: tq 6 13 1127 -9858 -9340 -9179 -8727
+INF 364.285681 motor dyn: tq 6 14 867 -7792 -8100 -10970 -11289
+INF 364.291412 motor dyn: tq 6 15 1183 -8002 -7787 -8277 -8324
+INF 364.297057 motor dyn: tq 6 16 893 -10113 -10029 -11216 -11084
+INF 364.302964 motor dyn: tq 6 17 1015 -7643 -7959 -9263 -9593
+INF 364.308613 motor dyn: tq 6 18 1239 -9598 -9189 -8320 -7958
+INF 364.314259 motor dyn: tq 6 19 891 -8045 -8547 -10787 -11056
+INF 364.319992 motor dyn: tq 6 20 1206 -8421 -7800 -7891 -8143
+INF 364.325637 motor dyn: tq 6 21 991 -9598 -10166 -10317 -9968
+INF 364.331368 motor dyn: tq 6 22 982 -8388 -8040 -9744 -9976
+INF 364.336929 motor dyn: tq 6 23 1194 -8492 -8557 -8557 -8320
+INF 364.342576 motor dyn: tq 6 24 834 -8722 -8792 -11600 -11852
+INF 364.348313 motor dyn: tq 6 25 1098 -8012 -7644 -8599 -8967
+INF 364.353961 motor dyn: tq 6 26 1025 -9370 -9810 -10057 -9618
+INF 364.359695 motor dyn: tq 6 27 911 -8666 -8093 -10581 -10840
+INF 364.365431 motor dyn: tq 6 28 1214 -7956 -8373 -8091 -8124
+INF 364.371076 motor dyn: tq 6 29 915 -9496 -8964 -10796 -10753
+INF 364.376809 motor dyn: tq 6 30 1025 -7619 -7942 -9201 -9625
+INF 364.382457 motor dyn: tq 6 31 1026 -9871 -9674 -10227 -9688
+INF 364.388187 motor dyn: tq 6 32 830 -8340 -8181 -11377 -11801
+INF 364.393920 motor dyn: tq 6 33 1232 -7654 -7799 -7947 -7993
+INF 364.399566 motor dyn: tq 6 34 862 -10481 -9982 -11550 -11447
+INF 364.405387 motor dyn: tq 6 35 1015 -7517 -8103 -9260 -9650
+INF 364.411032 motor dyn: tq 6 36 1206 -10046 -9478 -8629 -8175
+INF 364.416765 motor dyn: tq 6 37 854 -7884 -8339 -11129 -11367
+INF 364.422498 motor dyn: tq 6 38 1229 -8235 -7815 -7830 -7989
+INF 364.428142 motor dyn: tq 6 39 918 -10097 -10339 -11015 -10613
+INF 364.434050 motor dyn: tq 6 40 974 -8175 -8256 -9683 -9964
+INF 364.439610 motor dyn: tq 6 41 1289 -9448 -9171 -7945 -7610
+INF 364.445256 motor dyn: tq 6 42 885 -8188 -8616 -10866 -11017
+INF 364.450986 motor dyn: tq 6 43 1186 -8508 -7892 -8070 -8180
+INF 364.456633 motor dyn: tq 6 44 978 -9589 -10203 -10524 -9995
+INF 364.462366 motor dyn: tq 6 45 914 -8579 -8085 -10403 -10621
+INF 364.468102 motor dyn: tq 6 46 1285 -8387 -8594 -7836 -7574
+INF 364.473746 motor dyn: tq 6 47 842 -9386 -9195 -11661 -11600
+INF 364.479475 motor dyn: tq 6 48 1099 -7783 -7614 -8491 -8871
+INF 364.485120 motor dyn: tq 6 49 1013 -9970 -10163 -10244 -9595
+INF 364.490938 motor dyn: tq 6 50 854 -8640 -8124 -11155 -11332
+INF 364.496673 motor dyn: tq 6 51 1342 -8093 -8403 -7303 -7296
+INF 364.502320 motor dyn: tq 6 52 869 -10377 -9748 -11444 -11279
+INF 364.508139 motor dyn: tq 6 53 1054 -7575 -8043 -8873 -9302
+INF 364.513784 motor dyn: tq 6 54 1183 -10083 -9685 -8857 -8338
+INF 364.519517 motor dyn: tq 6 55 849 -8331 -8441 -11192 -11546
+INF 364.525252 motor dyn: tq 6 56 1304 -7893 -7838 -7486 -7558
+INF 364.530896 motor dyn: tq 6 57 866 -10582 -10315 -11700 -11425
+INF 364.536804 motor dyn: tq 6 58 958 -7307 -7821 -9675 -10200
+INF 364.542451 motor dyn: tq 6 59 1224 -9945 -9400 -8530 -8147
+INF 364.548096 motor dyn: tq 6 60 831 -8000 -8526 -11534 -11918
+INF 364.553828 motor dyn: tq 6 61 1245 -8277 -7764 -7688 -7987
+INF 364.559476 motor dyn: tq 6 62 945 -9862 -10330 -10681 -10384
+INF 364.565298 motor dyn: tq 6 63 953 -8085 -7966 -9968 -10368
+INF 364.570945 motor dyn: tq 6 64 1203 -9106 -9029 -8436 -8294
+INF 364.576591 motor dyn: tq 6 65 917 -8288 -8538 -10562 -10815
+INF 364.582327 motor dyn: tq 6 66 1100 -8610 -8108 -8726 -9052
+INF 364.587973 motor dyn: tq 6 67 993 -9374 -9935 -10132 -9973
+INF 364.593617 motor dyn: tq 6 68 975 -8971 -8407 -9969 -10179
+INF 364.599261 motor dyn: tq 6 69 1241 -8403 -8737 -7940 -8004
+INF 364.604906 motor dyn: tq 6 70 941 -9291 -8875 -10423 -10482
+INF 364.610640 motor dyn: tq 6 71 1052 -8096 -8217 -9119 -9405
+INF 364.616287 motor dyn: tq 6 72 1037 -9701 -9742 -9841 -9569
+INF 364.621932 motor dyn: tq 6 73 992 -8682 -8337 -9756 -9976
+INF 364.627491 motor dyn: tq 6 74 1177 -7933 -8293 -8325 -8403
+INF 364.633137 motor dyn: tq 6 75 929 -10038 -9431 -10603 -10543
+INF 364.638957 motor dyn: tq 6 76 1034 -7882 -8462 -9181 -9560
+INF 364.644604 motor dyn: tq 6 77 1160 -9990 -9502 -8872 -8461
+INF 364.650250 motor dyn: tq 6 78 973 -8105 -8386 -9834 -10063
+INF 364.655894 motor dyn: tq 6 79 1195 -8456 -8242 -8175 -8215
+INF 364.661544 motor dyn: tq 6 80 960 -9762 -9688 -10399 -10323
+INF 364.667279 motor dyn: tq 6 81 1032 -8058 -8384 -9285 -9482
+INF 364.672925 motor dyn: tq 6 82 1196 -9719 -9297 -8505 -8226
+INF 364.678572 motor dyn: tq 6 83 978 -7940 -8446 -9965 -10163
+INF 364.684220 motor dyn: tq 6 84 1166 -8701 -8084 -8200 -8369
+INF 364.689864 motor dyn: tq 6 85 990 -9326 -9886 -10148 -9921
+INF 364.695510 motor dyn: tq 6 86 983 -8561 -8241 -9837 -10028
+INF 364.701154 motor dyn: tq 6 87 1183 -8644 -8727 -8491 -8285
+INF 364.706799 motor dyn: tq 6 88 908 -8489 -8528 -10733 -10832
+INF 364.712530 motor dyn: tq 6 89 1044 -8206 -7849 -9155 -9403
+INF 364.718179 motor dyn: tq 6 90 978 -9335 -9756 -10355 -10075
+INF 364.723912 motor dyn: tq 6 91 970 -8759 -8186 -9966 -10132
+INF 364.729557 motor dyn: tq 6 92 1197 -8080 -8510 -8202 -8209
+INF 364.735204 motor dyn: tq 6 93 933 -9405 -8852 -10635 -10613
+INF 364.740937 motor dyn: tq 6 94 1002 -8046 -8350 -9575 -9780
+INF 364.746586 motor dyn: tq 6 95 1060 -9655 -9503 -9566 -9256
+INF 364.752229 motor dyn: tq 6 96 977 -8504 -8375 -9859 -10020
+INF 364.757876 motor dyn: tq 6 97 1211 -8055 -8221 -8105 -8101
+INF 364.763521 motor dyn: tq 6 98 942 -10109 -9605 -10628 -10440
+INF 364.769341 motor dyn: tq 6 99 1008 -7664 -8244 -9353 -9631
+INF 364.774988 motor dyn: tq 6 100 1144 -9943 -9404 -8992 -8547
+INF 364.780723 motor dyn: tq 6 101 908 -7807 -8233 -10579 -10699
+INF 364.786543 motor dyn: tq 6 102 1214 -8385 -7997 -7931 -8002
+INF 364.792276 motor dyn: tq 6 103 922 -9858 -10105 -10947 -10573
+INF 364.798186 motor dyn: tq 6 104 985 -7843 -7949 -9723 -9805
+INF 364.803832 motor dyn: tq 6 105 1164 -9434 -9140 -8772 -8353
+INF 364.809564 motor dyn: tq 6 106 865 -7966 -8396 -11184 -11351
+INF 364.815384 motor dyn: tq 6 107 1211 -8598 -7994 -7881 -7969
+INF 364.821119 motor dyn: tq 6 108 994 -9623 -10231 -10196 -9675
+INF 364.826940 motor dyn: tq 6 109 989 -8670 -8206 -9777 -9822
+INF 364.832584 motor dyn: tq 6 110 1206 -8556 -8774 -8341 -7999
+INF 364.838318 motor dyn: tq 6 111 869 -9062 -8855 -11118 -11169
+INF 364.844135 motor dyn: tq 6 112 1140 -8183 -8046 -8305 -8458
+INF 364.849870 motor dyn: tq 6 113 1058 -9836 -10051 -9840 -9201
+INF 364.855692 motor dyn: tq 6 114 930 -8571 -8058 -10258 -10375
+INF 364.861513 motor dyn: tq 6 115 1296 -8162 -8519 -7616 -7479
+INF 364.867246 motor dyn: tq 6 116 894 -9980 -9363 -10999 -10818
+INF 364.873069 motor dyn: tq 6 117 1063 -7744 -8222 -8842 -9092
+INF 364.878804 motor dyn: tq 6 118 1155 -9977 -9589 -8975 -8471
+INF 364.884540 motor dyn: tq 6 119 918 -8170 -8282 -10372 -10617
+INF 364.890360 motor dyn: tq 6 120 1241 -8041 -8022 -7929 -7895
+INF 364.896094 motor dyn: tq 6 121 901 -10102 -9813 -10996 -10832
+INF 364.902003 motor dyn: tq 6 122 1019 -7606 -8065 -9327 -9597
+INF 364.907734 motor dyn: tq 6 123 1194 -9834 -9316 -8583 -8257
+INF 364.913468 motor dyn: tq 6 124 911 -7814 -8350 -10493 -10763
+INF 364.919289 motor dyn: tq 6 125 1210 -8437 -7886 -7942 -8100
+INF 364.925021 motor dyn: tq 6 126 928 -9696 -10158 -10975 -10701
+INF 364.930927 motor dyn: tq 6 127 995 -8054 -7955 -9642 -9973
+INF 364.936568 motor dyn: tmap speed 7 -1.900
+INF 364.940710 motor dyn: tq 7 0 915 -9629 -9542 -10981 -10806
+INF 364.946364 motor dyn: tq 7 1 743 -9209 -9478 -13110 -13334
+INF 364.952014 motor dyn: tq 7 2 848 -8576 -8076 -11249 -11590
+INF 364.957659 motor dyn: tq 7 3 807 -10188 -10768 -12536 -12285
+INF 364.963478 motor dyn: tq 7 4 788 -9250 -8677 -12228 -12521
+INF 364.969124 motor dyn: tq 7 5 908 -8477 -8891 -11026 -10930
+INF 364.974771 motor dyn: tq 7 6 728 -10276 -9905 -13433 -13537
+INF 364.980505 motor dyn: tq 7 7 857 -8156 -8253 -11062 -11469
+INF 364.986154 motor dyn: tq 7 8 838 -10574 -10631 -12250 -11776
+INF 364.991974 motor dyn: tq 7 9 764 -9041 -8666 -12652 -12917
+INF 364.997621 motor dyn: tq 7 10 908 -8116 -8473 -10825 -10817
+INF 365.003357 motor dyn: tq 7 11 730 -11131 -10543 -13622 -13554
+INF 365.009261 motor dyn: tq 7 12 827 -7679 -8245 -11437 -11849
+INF 365.014995 motor dyn: tq 7 13 866 -11045 -10572 -11883 -11412
+INF 365.020901 motor dyn: tq 7 14 727 -8581 -8840 -13175 -13504
+INF 365.026635 motor dyn: tq 7 15 907 -8071 -7912 -10755 -10855
+INF 365.032369 motor dyn: tq 7 16 746 -11155 -11101 -13285 -13103
+INF 365.038279 motor dyn: tq 7 17 820 -8189 -8475 -11688 -12039
+INF 365.044011 motor dyn: tq 7 18 917 -10381 -9949 -11061 -10720
+INF 365.049834 motor dyn: tq 7 19 755 -8858 -9362 -12806 -13028
+INF 365.055568 motor dyn: tq 7 20 908 -8549 -7944 -10628 -10800
+INF 365.061303 motor dyn: tq 7 21 775 -10849 -11380 -13141 -12830
+INF 365.067210 motor dyn: tq 7 22 792 -8620 -8298 -12054 -12364
+INF 365.072943 motor dyn: tq 7 23 936 -9452 -9503 -10833 -10621
+INF 365.078679 motor dyn: tq 7 24 728 -9549 -9632 -13192 -13454
+INF 365.084411 motor dyn: tq 7 25 876 -8431 -8092 -10788 -11150
+INF 365.090145 motor dyn: tq 7 26 833 -10683 -11094 -12400 -11959
+INF 365.096052 motor dyn: tq 7 27 794 -9049 -8497 -12166 -12385
+INF 365.101787 motor dyn: tq 7 28 915 -8595 -9058 -10843 -10879
+INF 365.107522 motor dyn: tq 7 29 743 -10314 -9775 -12989 -13162
+INF 365.113341 motor dyn: tq 7 30 865 -8176 -8492 -11177 -11482
+INF 365.119075 motor dyn: tq 7 31 844 -10570 -10466 -12115 -11668
+INF 365.124981 motor dyn: tq 7 32 750 -9016 -8871 -12779 -13045
+INF 365.130714 motor dyn: tq 7 33 928 -8088 -8287 -10617 -10668
+INF 365.136449 motor dyn: tq 7 34 748 -11088 -10600 -13213 -13116
+INF 365.142357 motor dyn: tq 7 35 815 -7729 -8275 -11674 -12023
+INF 365.148090 motor dyn: tq 7 36 854 -10766 -10225 -12151 -11590
+INF 365.153996 motor dyn: tq 7 37 695 -8637 -9069 -13581 -13975
+INF 365.159731 motor dyn: tq 7 38 930 -7884 -7504 -10516 -10543
+INF 365.165465 motor dyn: tq 7 39 738 -11449 -11639 -13683 -13295
+INF 365.171373 motor dyn: tq 7 40 782 -7861 -7977 -12093 -12403
+INF 365.177104 motor dyn: tq 7 41 900 -10119 -9845 -11375 -10884
+INF 365.182925 motor dyn: tq 7 42 707 -8912 -9365 -13554 -13834
+INF 365.188661 motor dyn: tq 7 43 873 -8275 -7680 -11034 -11131
+INF 365.194395 motor dyn: tq 7 44 774 -10673 -11272 -13182 -12550
+INF 365.200304 motor dyn: tq 7 45 762 -8828 -8357 -12640 -12854
+INF 365.206036 motor dyn: tq 7 46 904 -9051 -9293 -10955 -10763
+INF 365.211774 motor dyn: tq 7 47 747 -10073 -9923 -13002 -12968
+INF 365.217591 motor dyn: tq 7 48 891 -8431 -8287 -10618 -10922
+INF 365.223323 motor dyn: tq 7 49 846 -10894 -11155 -12102 -11532
+INF 365.229232 motor dyn: tq 7 50 766 -8946 -8471 -12596 -12713
+INF 365.234965 motor dyn: tq 7 51 925 -8161 -8617 -10785 -10654
+INF 365.240695 motor dyn: tq 7 52 713 -11250 -10638 -13887 -13664
+INF 365.246605 motor dyn: tq 7 53 824 -7662 -8104 -11349 -11808
+INF 365.252341 motor dyn: tq 7 54 890 -11133 -10803 -11624 -11100
+INF 365.258247 motor dyn: tq 7 55 753 -8868 -8907 -12672 -13005
+INF 365.263982 motor dyn: tq 7 56 944 -8147 -8180 -10345 -10463
+INF 365.269713 motor dyn: tq 7 57 745 -11507 -11206 -13364 -13173
+INF 365.275619 motor dyn: tq 7 58 812 -7779 -8237 -11755 -12196
+INF 365.281352 motor dyn: tq 7 59 888 -10607 -10078 -11486 -11092
+INF 365.287259 motor dyn: tq 7 60 714 -8936 -9478 -13417 -13905
+INF 365.292994 motor dyn: tq 7 61 927 -8266 -7749 -10461 -10659
+INF 365.298727 motor dyn: tq 7 62 775 -11071 -11491 -13012 -12859
+INF 365.304639 motor dyn: tq 7 63 795 -8461 -8335 -12052 -12434
+INF 365.310376 motor dyn: tq 7 64 907 -9758 -9668 -11153 -11063
+INF 365.316110 motor dyn: tq 7 65 744 -8944 -9252 -13099 -13255
+INF 365.321843 motor dyn: tq 7 66 849 -8856 -8319 -11212 -11635
+INF 365.327576 motor dyn: tq 7 67 822 -10235 -10810 -12281 -12124
+INF 365.333486 motor dyn: tq 7 68 816 -9405 -8845 -11783 -12143
+INF 365.339221 motor dyn: tq 7 69 917 -8686 -9108 -10847 -10791
+INF 365.344952 motor dyn: tq 7 70 766 -10146 -9734 -12801 -12991
+INF 365.350772 motor dyn: tq 7 71 863 -8491 -8573 -11212 -11421
+INF 365.356503 motor dyn: tq 7 72 821 -10705 -10780 -12292 -12049
+INF 365.362413 motor dyn: tq 7 73 790 -8999 -8678 -12209 -12494
+INF 365.368145 motor dyn: tq 7 74 934 -8263 -8614 -10585 -10638
+INF 365.373879 motor dyn: tq 7 75 747 -11133 -10532 -13217 -13154
+INF 365.379788 motor dyn: tq 7 76 831 -7925 -8475 -11423 -11844
+INF 365.385522 motor dyn: tq 7 77 889 -10801 -10298 -11520 -11142
+INF 365.391430 motor dyn: tq 7 78 765 -8698 -8965 -12583 -12750
+INF 365.397165 motor dyn: tq 7 79 892 -8322 -8135 -10926 -11050
+INF 365.402899 motor dyn: tq 7 80 762 -10682 -10613 -13184 -12932
+INF 365.408803 motor dyn: tq 7 81 782 -8310 -8564 -12161 -12476
+INF 365.414539 motor dyn: tq 7 82 891 -10386 -9959 -11413 -11077
+INF 365.420361 motor dyn: tq 7 83 784 -8507 -9038 -12202 -12511
+INF 365.426094 motor dyn: tq 7 84 891 -8608 -7998 -10998 -11030
+INF 365.431828 motor dyn: tq 7 85 757 -10504 -11045 -13235 -13001
+INF 365.437740 motor dyn: tq 7 86 778 -8587 -8306 -12499 -12737
+INF 365.443474 motor dyn: tq 7 87 854 -9260 -9375 -11698 -11424
+INF 365.449207 motor dyn: tq 7 88 724 -9322 -9395 -13368 -13554
+INF 365.454940 motor dyn: tq 7 89 858 -8367 -8046 -11170 -11487
+INF 365.460676 motor dyn: tq 7 90 801 -10280 -10736 -12729 -12347
+INF 365.466583 motor dyn: tq 7 91 774 -9174 -8579 -12499 -12697
+INF 365.472316 motor dyn: tq 7 92 870 -8319 -8792 -11357 -11242
+INF 365.478050 motor dyn: tq 7 93 728 -10485 -9976 -13551 -13552
+INF 365.483872 motor dyn: tq 7 94 822 -8157 -8446 -11590 -11980
+INF 365.489606 motor dyn: tq 7 95 846 -10564 -10436 -11874 -11545
+INF 365.495515 motor dyn: tq 7 96 804 -9018 -8902 -12072 -12226
+INF 365.501247 motor dyn: tq 7 97 902 -8293 -8506 -10953 -10846
+INF 365.506981 motor dyn: tq 7 98 733 -11156 -10676 -13382 -13294
+INF 365.512890 motor dyn: tq 7 99 819 -8018 -8550 -11756 -11984
+INF 365.518621 motor dyn: tq 7 100 888 -10723 -10182 -11444 -10973
+INF 365.524616 motor dyn: tq 7 101 759 -8796 -9236 -12638 -12847
+INF 365.530439 motor dyn: tq 7 102 915 -8278 -7911 -10671 -10613
+INF 365.536261 motor dyn: tq 7 103 757 -11138 -11336 -13279 -12944
+INF 365.542256 motor dyn: tq 7 104 795 -8415 -8521 -11995 -12102
+INF 365.548077 motor dyn: tq 7 105 944 -10100 -9823 -10683 -10292
+INF 365.553984 motor dyn: tq 7 106 786 -8957 -9360 -12348 -12335
+INF 365.559803 motor dyn: tq 7 107 896 -8827 -8226 -10810 -10806
+INF 365.565625 motor dyn: tq 7 108 798 -10383 -10995 -12628 -12154
+INF 365.571622 motor dyn: tq 7 109 797 -9142 -8662 -12123 -12073
+INF 365.577441 motor dyn: tq 7 110 918 -9006 -9254 -10957 -10619
+INF 365.583261 motor dyn: tq 7 111 741 -9730 -9590 -13142 -12913
+INF 365.589086 motor dyn: tq 7 112 841 -8419 -8267 -11353 -11519
+INF 365.594907 motor dyn: tq 7 113 802 -10414 -10714 -12560 -12027
+INF 365.600902 motor dyn: tq 7 114 794 -9384 -8878 -12156 -12168
+INF 365.606724 motor dyn: tq 7 115 962 -8298 -8751 -10282 -10162
+INF 365.612546 motor dyn: tq 7 116 759 -10734 -10135 -12966 -12720
+INF 365.618542 motor dyn: tq 7 117 837 -7983 -8439 -11416 -11638
+INF 365.624363 motor dyn: tq 7 118 842 -10853 -10516 -12136 -11605
+INF 365.630359 motor dyn: tq 7 119 758 -8648 -8692 -12778 -12989
+INF 365.636178 motor dyn: tq 7 120 897 -8159 -8188 -10762 -10788
+INF 365.642001 motor dyn: tq 7 121 759 -10964 -10726 -13135 -12942
+INF 365.647998 motor dyn: tq 7 122 814 -7984 -8416 -11699 -12018
+INF 365.653820 motor dyn: tq 7 123 873 -10558 -10046 -11788 -11297
+INF 365.659815 motor dyn: tq 7 124 748 -8533 -9072 -12786 -13143
+INF 365.665637 motor dyn: tq 7 125 895 -8448 -7911 -10879 -10971
+INF 365.671456 motor dyn: tq 7 126 761 -10604 -11019 -13108 -12981
+INF 365.677454 motor dyn: tq 7 127 809 -8679 -8541 -11959 -12188
+DBG 365.684156 bar 365.684152
+DBG 365.686904 t_chip 27.507
+DBG 365.689567 vbus 20.045, vdd 10.235
+DBG 366.684328 bar 366.684326
+DBG 366.687069 t_chip 28.443
+DBG 366.689727 vbus 20.085, vdd 10.226
+DBG 367.684430 bar 367.684428
+DBG 367.687168 t_chip 27.975
+DBG 367.689814 vbus 20.045, vdd 10.243
+DBG 368.684494 bar 368.684492
+DBG 368.687226 t_chip 27.975
+DBG 368.689876 vbus 20.085, vdd 10.248
+DBG 369.684622 bar 369.684620
+DBG 369.687361 t_chip 27.975
+DBG 369.690015 vbus 20.065, vdd 10.235
+DBG 370.684704 bar 370.684703
+DBG 370.687443 t_chip 27.975
+DBG 370.690090 vbus 20.025, vdd 10.235
+DBG 371.684773 bar 371.684771
+DBG 371.687510 t_chip 28.443
+DBG 371.690159 vbus 20.085, vdd 10.239
+DBG 372.684859 bar 372.684857
+DBG 372.687597 t_chip 27.975
+DBG 372.690253 vbus 20.065, vdd 10.235
+DBG 373.684981 bar 373.684980
+DBG 373.687717 t_chip 28.443
+DBG 373.690367 vbus 20.065, vdd 10.243
+DBG 374.685118 bar 374.685117
+DBG 374.687859 t_chip 27.975
+DBG 374.690506 vbus 20.045, vdd 10.235
+DBG 375.685303 bar 375.685301
+DBG 375.688039 t_chip 27.975
+DBG 375.690691 vbus 20.085, vdd 10.243
+DBG 376.685364 bar 376.685362
+DBG 376.688097 t_chip 27.975
+DBG 376.690746 vbus 20.045, vdd 10.235
+DBG 377.685438 bar 377.685437
+DBG 377.688170 t_chip 27.975
+DBG 377.690816 vbus 20.065, vdd 10.226
+DBG 378.685556 bar 378.685554
+DBG 378.688295 t_chip 28.443
+DBG 378.690948 vbus 20.045, vdd 10.239
+DBG 379.685614 bar 379.685612
+DBG 379.688348 t_chip 28.443
+DBG 379.690994 vbus 20.085, vdd 10.243
+DBG 380.685698 bar 380.685696
+DBG 380.688434 t_chip 27.975
+DBG 380.691084 vbus 20.104, vdd 10.230
+DBG 381.685836 bar 381.685834
+DBG 381.688573 t_chip 27.975
+DBG 381.691228 vbus 20.085, vdd 10.248
+DBG 382.685906 bar 382.685904
+DBG 382.688643 t_chip 27.975
+DBG 382.691291 vbus 20.065, vdd 10.230
+DBG 383.685976 bar 383.685975
+DBG 383.688713 t_chip 27.975
+DBG 383.691359 vbus 20.045, vdd 10.252
+DBG 384.686110 bar 384.686108
+DBG 384.688848 t_chip 28.443
+DBG 384.691499 vbus 20.065, vdd 10.230
+DBG 385.686152 bar 385.686150
+DBG 385.688887 t_chip 28.443
+DBG 385.691542 vbus 20.065, vdd 10.226
+DBG 386.686246 bar 386.686245
+DBG 386.688982 t_chip 28.443
+DBG 386.691627 vbus 20.085, vdd 10.248
+DBG 387.686358 bar 387.686356
+DBG 387.689098 t_chip 27.975
+DBG 387.691753 vbus 20.065, vdd 10.235
+DBG 388.686414 bar 388.686412
+DBG 388.689147 t_chip 28.443
+DBG 388.691798 vbus 20.065, vdd 10.239
+DBG 389.686453 bar 389.686451
+DBG 389.689188 t_chip 28.443
+DBG 389.691834 vbus 20.065, vdd 10.239
+DBG 390.686498 bar 390.686497
+DBG 390.689237 t_chip 27.507
+DBG 390.691893 vbus 20.065, vdd 10.239
+### 358.1 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 391.245148 process_line: drv_dis
+DBG 391.248496 process_command: drv_dis
+INF 391.252298 TMC6200 disabled
+DBG 391.686749 bar 391.686747
+DBG 391.689489 t_chip 28.443
+DBG 391.692151 vbus 20.045, vdd 10.230

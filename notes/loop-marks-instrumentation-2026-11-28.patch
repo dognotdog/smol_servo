@@ -1,0 +1,371 @@
+--- a/firmware_rpico/src/smol_servo_loop.c
++++ b/firmware_rpico/src/smol_servo_loop.c
+@@ -22,6 +22,7 @@
+ #include <assert.h>
+ #include <inttypes.h>
+ #include <math.h>
++#include <stdio.h>
+ #include <string.h>
+ 
+ static uint32_t _loop_irq_number = -1;
+@@ -39,8 +40,15 @@
+ 	return 0u != (nvic_hw->ispr[num / 32u] & (1u << (num % 32u)));
+ }
+ 
++// overrun capture (test): timer 1 time of the last loop signal, and the times of the overrun loop (raw timer 1 values): wrap (now_clocks), its signal, the new signal, the check, the marks
++static volatile uint32_t _sig_clocks = 0;
++static volatile uint32_t _ovr_t[4];
++static volatile uint32_t _ovr_marks[SMOL_LOOP_MARKS];
++static volatile uint32_t _ovr_n = 0;
++
+ void __not_in_flash_func(smol_servo_signal_loop)(void) {
+ 	assert_fast(_loop_irq_number != -1);
++	_sig_clocks = timer1_hw->timerawl;
+ 	irq_set_pending_fast(_loop_irq_number);
+ }
+ 
+@@ -89,6 +97,18 @@
+ static volatile bool _end_stat_reset = true;
+ static volatile uint32_t _end_min, _end_max, _end_n;
+ static volatile uint64_t _end_sum;
++// slow loop capture (smol_servo_loop_mark): the marks of this loop, the marks of the loop with the latest end (clocks after the wrap), the loop end histogram (1 us bins)
++volatile uint32_t smol_loop_mark_clocks[SMOL_LOOP_MARKS];
++volatile uint32_t smol_core1_isr_clocks = 0;
++volatile uint32_t smol_loop_mark_isr[SMOL_LOOP_MARKS];
++// marks of the loop with the latest end and of a sample loop (each 1024th loop): time after the wrap, IRQ time since the loop start (clocks)
++static volatile uint32_t _mark_max[SMOL_LOOP_MARKS];
++static volatile uint32_t _mark_max_isr[SMOL_LOOP_MARKS];
++static volatile uint32_t _mark_smp[SMOL_LOOP_MARKS];
++static volatile uint32_t _mark_smp_isr[SMOL_LOOP_MARKS];
++static volatile uint32_t _ovr_count = 0;
++#define LOOP_END_HIST_N 64u
++static volatile uint32_t _end_hist[LOOP_END_HIST_N];
+ 
+ /**
+  * Current sense offset table (smol_isense_cal.h) in MOTOR_ID and CONTROL, not in the calibration sweep (id_cal measures the table).
+@@ -235,6 +255,10 @@
+ 	smol_usb_time_test_probe(SMOL_USB_TIME_TEST_CORE1_ISR);
+ #endif
+ 	irq_clear(_loop_irq_number);
++	const uint32_t sig_this = _sig_clocks;
++	for (size_t i = 1; i < SMOL_LOOP_MARKS; ++i)
++		smol_loop_mark_clocks[i] = 0u;
++	smol_servo_loop_mark(0);
+ 
+ 	/**
+ 	 * Fill previously computed PWM values with some assumptions about latency:
+@@ -249,6 +273,7 @@
+ 	 */
+ 
+ 	smol_pwm_fill(&_bridge_cc, 2);
++	smol_servo_loop_mark(1);
+ 
+ 	/**
+ 	 * There are a few things to sample at the beginning of the loop to have available.
+@@ -261,6 +286,7 @@
+ 	float isense_values[SMOL_SERVO_PHASES][2];
+ 	uint32_t isense_times_clocks[SMOL_SERVO_PHASES][2];
+ 	smol_adc_get_isense_values(isense_values, isense_times_clocks);
++	smol_servo_loop_mark(2);
+ 
+ 	uint32_t now_clocks = _timer1_sample_dma_buf[0];
+ 
+@@ -284,6 +310,7 @@
+ 	if (_i_age_n < 1000u)
+ 		_i_age_n += 1u;
+ 	_enc_age_ns = mag_reading_ages_ns[1];
++	smol_servo_loop_mark(3);
+ 
+ 	/**
+ 	 * This is our core servo loop. We need to figure out what the next set of 3 PWM cycles should look like.
+@@ -308,6 +335,7 @@
+ 	// the corrected current samples of this loop, for all later stages. No offset table in the id_cal sweep (it measures the table).
+ 	float amps[SMOL_SERVO_PHASES][2];
+ 	_isense_amps(isense_values, smol_isense_cal_valid() && ((state != SMOL_LOOP_MOTOR_ID) || smol_motor_id_uses_isense_cal()), amps);
++	smol_servo_loop_mark(4);
+ 	switch (state) {
+ 		case SMOL_LOOP_ZERO_CAL:
+ 			smol_bridge_out_off(&_bridge_out);
+@@ -351,6 +379,7 @@
+ 			break;
+ 	}
+ 
++	smol_servo_loop_mark(5);
+ 	/**
+ 	 * Overcurrent in the states that switch the bridge: bridge off, state FAULT.
+ 	 * Not in ZERO_CAL: the bridge is off, and core 0 writes the calibration at the end of ZERO_CAL. Thus core 1 never reads the calibration while core 0 writes it, and the read needs no barrier.
+@@ -365,6 +394,7 @@
+ 	// after all changes of _bridge_out: the CC words for the fill of the next loop, and the cc for the current sense table
+ 	smol_pwm_prepare(&_bridge_out, &_bridge_cc);
+ 	_cc_hist_push(&_bridge_cc);
++	smol_servo_loop_mark(6);
+ 
+ 	uint32_t end_delay = _end_delay_clocks;
+ 	if (end_delay > 0)
+@@ -374,14 +404,31 @@
+ 		_end_max = 0;
+ 		_end_n = 0;
+ 		_end_sum = 0;
++		for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i)
++			_mark_max[i] = 0u;
++		for (size_t i = 0; i < LOOP_END_HIST_N; ++i)
++			_end_hist[i] = 0u;
+ 		_end_stat_reset = false;
+ 	}
+ 	if ((state == SMOL_LOOP_MOTOR_ID) || (state == SMOL_LOOP_CONTROL)) {
+ 		uint32_t dt_end = smol_time32(timer1_hw) - now_clocks;
+ 		if (dt_end < _end_min)
+ 			_end_min = dt_end;
+-		if (dt_end > _end_max)
++		if (dt_end > _end_max) {
+ 			_end_max = dt_end;
++			for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i) {
++				_mark_max[i] = (smol_loop_mark_clocks[i] != 0u) ? (smol_loop_mark_clocks[i] - now_clocks) : 0u;
++				_mark_max_isr[i] = smol_loop_mark_isr[i] - smol_loop_mark_isr[0];
++			}
++		}
++		if ((_end_n & 1023u) == 512u) {
++			for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i) {
++				_mark_smp[i] = (smol_loop_mark_clocks[i] != 0u) ? (smol_loop_mark_clocks[i] - now_clocks) : 0u;
++				_mark_smp_isr[i] = smol_loop_mark_isr[i] - smol_loop_mark_isr[0];
++			}
++		}
++		uint32_t hb = dt_end / (SMOL_SERVO_LOOP_PERIOD_CLOCKS / 50u);
++		_end_hist[(hb < LOOP_END_HIST_N) ? hb : (LOOP_END_HIST_N - 1u)] += 1u;
+ 		_end_sum += dt_end;
+ 		_end_n += 1;
+ 	}
+@@ -392,8 +439,20 @@
+ 	 * and the CC words of the next fill are zero, thus a continue in the debugger does not switch the bridge on again. State FAULT: core 0 disables
+ 	 * the TMC6200 and logs the overrun if core 1 stops at the breakpoint (without a debugger: HardFault, then lockup in _exception_dummy_handler).
+ 	 */
++	// TEST (timing measurement): count the overruns, no FAULT
+ 	if (irq_get_pending_fast(_loop_irq_number)) {
++		_ovr_count += 1u;
++	}
++	if (0) {
++		const uint32_t t_chk = timer1_hw->timerawl;
+ 		smol_pwm_all_off();
++		_ovr_t[0] = now_clocks;
++		_ovr_t[1] = sig_this;
++		_ovr_t[2] = _sig_clocks;
++		_ovr_t[3] = t_chk;
++		for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i)
++			_ovr_marks[i] = smol_loop_mark_clocks[i];
++		_ovr_n = _end_n;
+ 		for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k)
+ 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+ 				_bridge_cc.word[k][p] = 0u;
+@@ -425,6 +484,39 @@
+ 	}
+ 	float k = 1e6f / (float)SMOL_SERVO_LOOP_FREQ_HZ / (float)SMOL_SERVO_LOOP_PERIOD_CLOCKS;
+ 	info_println("loop end delay %" PRIu32 " clocks, loop end after the wrap: min %.3f mean %.3f max %.3f us (%" PRIu32 " loops)", _end_delay_clocks, k * (float)_end_min, k * (float)((double)_end_sum / (double)n), k * (float)_end_max, n);
++	// the marks of the loop with the latest end (us after the wrap, - : not recorded)
++	char buf[256];
++	size_t o = 0;
++	for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i) {
++		const uint32_t m = _mark_max[i];
++		if (m == 0u)
++			o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:-", (unsigned)i);
++		else
++			o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:%.2f", (unsigned)i, k * (float)m);
++	}
++	info_println("loop end max: marks (us after the wrap)%s", buf);
++	o = 0;
++	for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i)
++		if (_mark_max[i] != 0u)
++			o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:%.2f", (unsigned)i, k * (float)_mark_max_isr[i]);
++	info_println("loop end max: IRQ time since the loop start (us)%s", buf);
++	o = 0;
++	for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i)
++		if (_mark_smp[i] != 0u)
++			o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:%.2f", (unsigned)i, k * (float)_mark_smp[i]);
++	info_println("sample loop: marks (us after the wrap)%s", buf);
++	o = 0;
++	for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i)
++		if (_mark_smp[i] != 0u)
++			o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:%.2f", (unsigned)i, k * (float)_mark_smp_isr[i]);
++	info_println("sample loop: IRQ time since the loop start (us)%s, overruns (count only, test) %" PRIu32, buf, _ovr_count);
++	o = 0;
++	for (size_t i = 0; i < LOOP_END_HIST_N; ++i) {
++		const uint32_t c = _end_hist[i];
++		if (c != 0u)
++			o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:%" PRIu32, (unsigned)i, c);
++	}
++	info_println("loop end histogram (1 us bins, us:loops)%s", buf);
+ 	smol_adc_print_irq_timing();
+ }
+ 
+@@ -772,8 +864,22 @@
+ 		case SMOL_LOOP_FAULT:
+ 			// the loop switched the bridge off. Switch the power stage off, too.
+ 			smol_drv_disable();
+-			if (_fault_overrun)
++			if (_fault_overrun) {
+ 				err_println("loop fault in state %s: loop overrun (the loop IRQ was pending again at the loop end), bridge off, TMC6200 disabled", smol_servo_loop_state_name(_req_state));
++				// the overrun loop: times after its wrap timestamp (now_clocks), us
++				const float k = 1e6f / (float)SMOL_SERVO_LOOP_FREQ_HZ / (float)SMOL_SERVO_LOOP_PERIOD_CLOCKS;
++				const uint32_t w = _ovr_t[0];
++				char buf[256];
++				size_t o = 0;
++				for (size_t i = 0; i < SMOL_LOOP_MARKS; ++i) {
++					if (_ovr_marks[i] == 0u)
++						o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:-", (unsigned)i);
++					else
++						o += (size_t)snprintf(buf + o, sizeof(buf) - o, " %u:%.2f", (unsigned)i, k * (float)(int32_t)(_ovr_marks[i] - w));
++				}
++				err_println("overrun loop (us after its wrap timestamp): its signal %.2f, the new signal %.2f, the check %.2f, recorded loops %" PRIu32 ", marks%s",
++					k * (float)(int32_t)(_ovr_t[1] - w), k * (float)(int32_t)(_ovr_t[2] - w), k * (float)(int32_t)(_ovr_t[3] - w), _ovr_n, buf);
++			}
+ 			else
+ 				err_println("loop fault in state %s: overcurrent phase %u, %.2f A (limit %.1f A), TMC6200 disabled",
+ 					smol_servo_loop_state_name(_req_state), (unsigned)_fault_phase, _fault_a, SMOL_ISENSE_FAULT_A);
+--- a/firmware_rpico/src/smol_servo_loop.h
++++ b/firmware_rpico/src/smol_servo_loop.h
+@@ -7,6 +7,7 @@
+ #include "smol_servo_parameters.h"
+ 
+ #include "pico.h"
++#include "hardware/structs/timer.h"
+ 
+ #include <stdbool.h>
+ #include <stddef.h>
+@@ -94,6 +95,19 @@
+ uint32_t smol_servo_loop_wrap_clocks(void);
+ // Core 0: print the delay and the time of the loop end after the PWM wrap of the loop signal (min, mean, max in MOTOR_ID and CONTROL since the last set)
+ void smol_servo_loop_print_end_delay(void);
++/**
++ * Slow loop capture (test, loop_end_delay print): core 1 records the time of mark i (0..SMOL_LOOP_MARKS - 1) in this loop. Marks 0..7: the loop (smol_servo_loop.c), marks 8..15: the state step.
++ * The loop keeps the marks of the loop with the latest end (MOTOR_ID and CONTROL), and a histogram of the loop end. A mark that the loop did not record is 0.
++ */
++#define SMOL_LOOP_MARKS 16u
++extern volatile uint32_t smol_loop_mark_clocks[SMOL_LOOP_MARKS];
++// core 1 time in the ADC FIFO and the bridge PWM wrap IRQs (timer 1 clocks, from the handler start to its end, without the exception entry and exit), and its value at each mark
++extern volatile uint32_t smol_core1_isr_clocks;
++extern volatile uint32_t smol_loop_mark_isr[SMOL_LOOP_MARKS];
++static inline void __not_in_flash_func(smol_servo_loop_mark)(uint32_t i) {
++	smol_loop_mark_clocks[i] = timer1_hw->timerawl;
++	smol_loop_mark_isr[i] = smol_core1_isr_clocks;
++}
+ 
+ /**
+  * Loop timing (notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks). One source for smol_motor_dyn.c and smol_foc.c.
+--- a/firmware_rpico/src/smol_motor_dyn.c
++++ b/firmware_rpico/src/smol_motor_dyn.c
+@@ -1054,6 +1054,7 @@
+ 		_d.seg_n += 1u;
+ 		return SMOL_MOTOR_ID_RUN;
+ 	}
++	smol_servo_loop_mark(12);
+ 	// speed reference (rev/s) and acceleration feedforward
+ 	float acc_ref = 0.0f;
+ 	if (sg->ramp > 0.0f) {
+@@ -1087,12 +1088,15 @@
+ 	float u1, u2;
+ 	dyn_dq_t dq;
+ 	const uint32_t sat0 = _d.sat;
++	smol_servo_loop_mark(13);
+ 	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), we, _c.id_ref + sg->id_ref, iq_ref, true, &u1, &u2, &dq);
+ 	_out_uv(out, u1, u2);
++	smol_servo_loop_mark(14);
+ 	// the torque current without the detent part (the means then need no complete detent periods), the detent at the time of the current samples
+ 	float dsc[4];
+ 	_det_sc(_k.t_cur, dsc);
+ 	const float iq_net = dq.iq - _det_y_sc(dsc);
++	smol_servo_loop_mark(15);
+ 	const uint32_t k = _d.seg_n;
+ 	if (_c.trace && (_d.seg < DYN_TR_SEG) && (_tr_dec[_d.seg] > 0u) && (k >= _tr_k0[_d.seg]) && (_tr_cnt[_d.seg] < DYN_TR_N)) {
+ 		if (_tr_m == 0u)
+@@ -1125,6 +1129,7 @@
+ 			_tr_cnt[_d.seg] = j + 1u;
+ 		}
+ 	}
++	smol_servo_loop_mark(7);
+ 	bool acc = (k >= sg->acc0) && (k < sg->acc1);
+ 	if (acc && (sg->turns > 0u)) {
+ 		if (ac->acc_done)
+@@ -1445,6 +1450,7 @@
+ 	_d.n = n + 1u;
+ 	_enc_update(mag_raw);
+ 	_pll();
++	smol_servo_loop_mark(8);
+ 	// PWM ripple of each sample (smol_isense_ripple, a real current), once for the sample mean method and the current filter: ar = amps - r
+ 	float ar[SMOL_SERVO_PHASES][2];
+ 	{
+@@ -1455,12 +1461,14 @@
+ 			ar[p][1] = amps[p][1] - r[p][1];
+ 		}
+ 	}
++	smol_servo_loop_mark(9);
+ 	// sample mean method (kf 0): terminal currents from the valid samples (smol_isense_sel.h). A terminal without a valid sample: -(the other 2), or the value of the last loop.
+ 	// The current filter (kf 1..4) does not need them (the loop time: notes/timing-review.md 15).
+ 	if (!_k.kf) {
+ 		smol_isense_currents(ar, _d.base, sel, NULL, _d.a, _d.a_dt);
+ 		smol_isense_skew(_k.ske, _k.ske_p, _d.a_dt, _d.ske);
+ 	}
++	smol_servo_loop_mark(10);
+ 	const float* const a = _d.a;
+ 	if (!_d.settled) {
+ 		// all 3 terminals at the zero duty (see DYN_SETTLE_LOOPS)
+@@ -1534,6 +1542,7 @@
+ 		i1 = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
+ 		i2 = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+ 	}
++	smol_servo_loop_mark(11);
+ 	const uint32_t m = n - _d.settle_end;
+ 	if (_c.mode == DYN_SPIN)
+ 		return _spin_step(m, i1, i2, out);
+--- a/firmware_rpico/src/smol_servo_adc.c
++++ b/firmware_rpico/src/smol_servo_adc.c
+@@ -57,6 +57,7 @@
+ #include "smol_fast.h"
+ #include "pico_debug.h"
+ #include "smol_fs.h"
++#include "smol_servo_loop.h"
+ 
+ #include "hardware/platform_defs.h"
+ #include "hardware/dma.h"
+@@ -191,6 +192,7 @@
+ }
+ 
+ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
++	const uint32_t isr_t0 = timer1_hw->timerawl;
+ #ifdef DEBUG_ADC_FIFO_THRES_WITH_GPIO
+ 	gpio_out_put_fast(DEBUG_ADC_FIFO_THRES_WITH_GPIO, 1);
+ #endif
+@@ -342,6 +344,7 @@
+ 	// 	gpio_out_put_fast(DEBUG_ADC_FIFO_THRES_WITH_GPIO, 0);
+ 	// }
+ #endif
++	smol_core1_isr_clocks += timer1_hw->timerawl - isr_t0;
+ }
+ 
+ 
+--- a/firmware_rpico/src/smol_servo_pwm.c
++++ b/firmware_rpico/src/smol_servo_pwm.c
+@@ -21,6 +21,7 @@
+ #include "smol_servo_parameters.h"
+ #include "smol_fast.h"
+ #include "pico_debug.h"
++#include "smol_servo_loop.h"
+ 
+ #include "hardware/pwm.h"
+ #include "hardware/gpio.h"
+@@ -155,6 +156,9 @@
+ void  __not_in_flash_func(smol_bridge_pwm_wrap_irq_handler)(void);
+ 
+ void  smol_bridge_pwm_wrap_irq_handler(void) {
++	const uint32_t isr_t0 = timer1_hw->timerawl;
++	// the ADC FIFO IRQ can preempt this IRQ: its time is in the wall time of this IRQ, thus set the sum (no double count)
++	const uint32_t isr_c0 = smol_core1_isr_clocks;
+ #ifdef DEBUG_PWM_IRQ_WITH_GPIO
+ 	gpio_out_put_fast(DEBUG_PWM_IRQ_WITH_GPIO, 1);
+ #endif
+@@ -198,6 +202,7 @@
+ 	if (prev_loop_index == (SMOL_SERVO_PWM_PER_LOOP - 1))
+ 		smol_servo_signal_loop();
+ 
++	smol_core1_isr_clocks = isr_c0 + (timer1_hw->timerawl - isr_t0);
+ #ifdef DEBUG_PWM_IRQ_WITH_GPIO
+ 	gpio_out_put_fast(DEBUG_PWM_IRQ_WITH_GPIO, 0);
+ #endif

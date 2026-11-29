@@ -1,0 +1,36 @@
+# Code review of the uncommitted firmware, 2026-11-29
+
+Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the commits 8cdbd2d, fc268e4 and fd3b549. Three review agents read the diff in parallel (stage 2; loop, driver and current sense; FOC, stage 1 and sim). I checked each finding in the code.
+
+## 1. Fixed before the commits
+
+| File | Defect | Fix |
+|---|---|---|
+| `smol_motor_dyn.c` `_detent_from_speed` | The speed levels with L (`id_speed_l`, level pairs at +i_d and −i_d) wrote the detent parameters. The log said "no parameters set". | The function also returns for `_c.l_id > 0`. Sim: the run prints only "speed levels with L: no parameters set". |
+| `smol_motor_dyn.c` command checks | `id_jpulse`, `id_ramps`, `id_speed_lq` and `id_tmap` checked the speed against `_w_emf()` with `_k.ulim`. `_k.ulim` is 0 before the first test after boot (all bands rejected), or it is from an older VBUS. | New `_ulim_at(vb)` and `_w_emf_now()`: the checks use the present VBUS. `_prepare_common` uses `_ulim_at` too. |
+| `smol_motor_dyn.c` `_eval_jpulse` | `o += snprintf(...)` could move `o` past `pos[96]`. Then `sizeof(pos) - o` wraps, and the next write goes past the buffer. | The loop stops when `o >= sizeof(pos)`. |
+| `smol_motor_dyn.c` `_eval_tmap` | The mean speed divided the sum of `_tq_w` by the count of `_tq_n`, not of `_tq_nr`. Log only. | Divide by the sum of `_tq_nr`. Sim: mean +2.000 rev/s at 2 rev/s. |
+| `smol_isense_sel.c` `smol_isense_check_a` | With no valid sample (a cc step of more than 448), the function returned 0. Thus the overcurrent check and the abort checks skipped that terminal in that loop. | No valid sample: the smaller of the 2 magnitudes (the check before the selection). |
+| `smol_servo_drv.c` `smol_drv_fclktrim` | The first FACTORY_CONF read sets the upper limit of FCLKTRIM, and the read was not checked. A bad read (MISO high) gives 31, and then a higher clock (a shorter BBM, cross-conduction) is allowed. | A read with bits above FCLKTRIM set gives an error and sets no limit. |
+| `smol_console.c`, `smol_foc.c` | Comments: `loop_timing` named the removed ADC time stamps. `_kf_update` said "linear between" for an extrapolation (i_lag approx. 1.2 loops). | Comments corrected. |
+
+## 2. Tests
+
+- Firmware (Debug and Release) and sim: no warnings. `tools/check_core1_ram.py`: no flash references. Each of the 3 commits builds alone (firmware, sim, RAM check).
+- Board 2 (before the review fixes): speed levels with the trace off, no overrun, max loop end 43.77 µs (`timing-review.md` 16.7).
+- Sim FOC run (17HS16, free rotor, encoder noise 1.5 counts, ideal amplifier): spin test, speed levels, hold, move 0.1 rev, ±2 rev/s, back to 0. No fault. Hold error rms 0.75–0.88 counts (before the changes 0.47–0.51: the sim encoder now has the AS5047D age).
+- Sim BLDC run (42BLF01): spin test, speed levels, speed levels with L, torque map at ±2 rev/s. Correct after the fixes.
+- Sim `tools/jp_matrix.sh` (14 cases): all cases run. The ramps give J within 1 % of the plant in the cases without position torque or sense error.
+
+## 3. Open points (not changed)
+
+1. **J pulses are low in the sim:** after the k_t scaling, 17–54 % below the plant J (bldc 11.1, bldc_b2 20.0, step 41.0 g·cm²). This agrees with `current-sample-selection.md` 4.5 and open point 6: the J pulse band grew with the voltage limit, and the window store is full. The ramps set J later.
+2. **Spin test friction bias:** the spin bins use the raw encoder angle with no age correction. The friction (forward minus back) then has a bias of approx. i·w_e·t_age. Sim 17HS16: 16.3 mA, the plant value is approx. 9.5 mA. The sim now models the encoder age, so it shows the bias. On the boards, the same bias was also there before. The spin friction gives only the start currents of the J pulses.
+3. **FOC i_q at speed in the sim:** +2 mA against the plant (16.4 against 14.5 mA at 2 rev/s). This agrees with `current-sample-selection.md` open point 2.
+4. **id_xt measures a triangle current as crosstalk:** the terminal X changes between the step cc and its mirror in each loop. A real triangle current flows, and its sign is different in the step and mirror loops. The step and mirror go to different bins, so it does not cancel. Sim (no crosstalk model): −20..−66 mA in the step bins and +11..+38 mA in the mirror bins. On a low-L motor it is larger.
+5. **id_xt has no motor id abort check** (`_cal_step`). Only the loop overcurrent check protects it.
+6. **J pulse retry with a turning rotor:** after a stop at the speed limit or a timeout, the next try starts at once. Its settle phase holds all terminals at zero duty, so the windings are shorted while the rotor turns. Not calculated for board 2.
+7. **One extra phase calculation per loop with kf 1..4** (`_e_phase(_k.t_cur)`, not used when the filter is on). Approx. 0.2–0.4 µs of core 1 time.
+8. **FOC with `foc_set i_delay 0` and skew on:** the Park angle is at the state time, but the skew correction moves the currents to the mean sample time (60 µs earlier). Test setting only.
+9. **Sample selection at a terminal that goes from off to on, or from on to off:** both samples are marked valid. One disturbed value in each such loop.
+10. **Small points:** `mag_period` needs exactly (n − 1)·7500 clocks between the first and last sample (a 1–2 clock DMA delay gives a false "missed loops"), and it does not check that the bridge is off. The current ages use HOLD_DELAY, the ripple model a hold 7 clocks earlier (47 ns). The sim encoder noise seed is set once per process. The sim Stribeck term is not continuous for w_stribeck ≤ 0. `_isense_amps` now reads the calibration in all states (no effect now).

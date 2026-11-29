@@ -55,7 +55,7 @@ duty d_T, VBUS ─> bridge ─> terminal voltages u_A, u_B, u_C ─> 2 windings 
 
 - Torque: `τ = Σ_k i_k · ∂ψ_k/∂θ_m + ½ · iᵀ · (∂L/∂θ_m) · i − τ_det(θe)`. This form is power-consistent (`motor-driver-model-analysis.md` 5.2). Thus k_t = k_e = Np · ψ_m.
 - Detent torque: `τ_det = Σ_h τ_h · sin(4h · (θe − θ_det))`, h = 1, 2. The main harmonic has 4 periods for each electrical period (1 for each full step). θ_det is the offset of the detent position from the winding axis.
-- Only stage 2 identifies the detent torque, over a full mechanical turn (step 2a). A value from one rotor position also contains the variation between the teeth and the encoder INL at that position. The mean over the 50 electrical periods of a turn removes these errors. Thus stage 1 does not identify the detent torque.
+- Only stage 2 identifies the detent torque, over a full mechanical turn (spin test). A value from one rotor position also contains the variation between the teeth and the encoder INL at that position. The mean over the 50 electrical periods of a turn removes these errors. Thus stage 1 does not identify the detent torque.
 - Motion: `J · dω/dt = τ − B · ω − τ_c · sign(ω) − τ_load`. `dθ_m/dt = ω`.
 - τ_load is a state (a random walk), not a parameter. It also absorbs the errors of J, B and τ_c.
 
@@ -92,7 +92,7 @@ Constants of the temperature model:
 | C_th, R_th | Not known | The prediction between updates, and with no current |
 | Temperature and VBUS coefficients of R_dt | Not known | R_dt at other temperatures and VBUS |
 
-Until a calibration gives a constant (stage 2, step 2d), the model does not use it. Section 8.2 gives the behavior without each constant.
+Until a calibration gives a constant (stage 2, heat test), the model does not use it. Section 8.2 gives the behavior without each constant.
 
 ## 3. Parameters
 
@@ -104,7 +104,7 @@ Status of each parameter now, the stage that identifies it first, and what happe
 | R_dt,T (g) | 0.41–0.49 Ω (lumped for a pair) | id_sq | 1 | VBUS, temperature | Fixed. New id_sq at a new VBUS. |
 | L_0 (g) | 2.64–2.66 mH (A-B), 2.81 mH (B-C) | id_sq, pulse test | 1 | Saturation with current | Fixed |
 | L_2 (g) | Not measured. The sim uses 0.05 mH. | C-A s 1.07–1.09 suggests saliency | 1 | None | Fixed |
-| ψ_m | 3.4–3.5 mWb (where the rotor moved enough) | id_sq, EMF fit | 1 (rough), 2 | Magnet temperature | Fixed. Check at speed. From ρ_R only after step 2d gives α_ψ. |
+| ψ_m | 3.4–3.5 mWb (where the rotor moved enough) | id_sq, EMF fit | 1 (rough), 2 | Magnet temperature | Fixed. Check at speed. From ρ_R only after the heat test gives α_ψ. |
 | θ_0 | Not measured as an absolute value. The fit gives θ_w −13 to −21° el. relative to the rest position after the alignment. | id_sq | 1, 2 | None | Fixed. Check: a change means an encoder slip. |
 | δ_2 | Not measured | — | 2 | None | Fixed |
 | t_d | Not determined (a shift of 0–5 loops changes R by less than 1 %) | id_sq fit | 2 | None | Fixed. Check. |
@@ -115,7 +115,7 @@ Status of each parameter now, the stage that identifies it first, and what happe
 | V0_T | 1.85 / 2.03 / 1.98 V at gain 20 | zero_cal | 0 | Temperature, time | Measured again in windows with zero current. KCL sum as a check. |
 | g_T | A/B 1.01–1.04, B/C 1.04, C/A 0.98 | id_sq mode 4c | 1 | None (assumption) | Fixed |
 | e_amp table | One table at 20 V | id_cal | 0 | VBUS | Selected by VBUS. New id_cal at a VBUS change. |
-| C_th, R_th (g) | Not measured | — | 2 (step 2d) | None | Fixed |
+| C_th, R_th (g) | Not measured | — | 2 (heat test) | None | Fixed |
 
 Consistency check for stage 1: the rotor rings at approx. 285 Hz after a current change (`motor-id-square-wave.md` 6.2). With J 54 g·cm², k_t 0.175–0.225 N·m/A and 0.25 A, the holding stiffness gives only approx. 100–115 Hz. A detent torque of approx. 0.075 N·m is necessary to give 285 Hz. This is more than the typical detent torque of a NEMA17 motor. Thus one of these values may be wrong: the datasheet J, the ring frequency (from a mean angle with 1-count resolution), or the detent torque. Stage 1 step 5 measures the ring with a dedicated test. The ring gives only the total stiffness (current plus detent) divided by J. The detent stiffness comes from stage 2. Thus this check is complete only after stage 2.
 
@@ -138,7 +138,7 @@ The model is the same in all stages. The estimators are different, because the 2
 |---|---|---|
 | Job | Find the parameters with no prior value, or with a wide range | Follow the one parameter that changes fast during operation: the winding resistance, through the ratio ρ_R |
 | Data | A designed test signal, recorded. It is periodic or repeated, thus the mean removes noise. | The operating signals. The excitation is not controlled. |
-| Method | Batch output-error fit (Levenberg-Marquardt) over the full record, with several start values, as `bemffit.py` | Scalar Kalman filter for ρ_R. The prediction is a random walk, or the thermal model after step 2d. |
+| Method | Batch output-error fit (Levenberg-Marquardt) over the full record, with several start values, as `bemffit.py` | Scalar Kalman filter for ρ_R. The prediction is a random walk, or the thermal model after the heat test. |
 | Parameters | All of section 3, also the structure: topology, L_2, δ_2, θ_0, g_T, the detent and INL tables | Only ρ_R. It sets R_1 and R_2. All other parameters stay fixed. Checks monitor them (section 8.4). |
 | Start value | None, or a range | The calibration result and its covariance |
 | Where | Core 0, after the test. Seconds of calculation are acceptable. | Sums on core 1 in each loop, update on core 0 in each block |
@@ -149,7 +149,7 @@ The model is the same in all stages. The estimators are different, because the 2
 - **Hand-over.** The calibration gives the parameter set and its covariance. The covariance comes from the fit: `σ² · (JᵀJ)⁻¹`, with J the Jacobian at the solution. The variance of R sets the start variance of ρ_R. The variances of the fixed parameters set the limits of the checks.
 - **Excitation on demand.** At a constant current, an error of R_dt or V0 goes into ρ_R. A square wave on the d-axis current gives 2 current levels, and a constant voltage error then cancels. The tracking estimator can request this square wave when the variance of ρ_R is above a limit. On a stepper, the d-axis current gives almost no torque (only the L_2 term). Thus the rotor does not move.
 - **Recalibration.** A check that fails starts a calibration test at the next standstill. The tracking estimator never changes a fixed parameter.
-- **State estimator.** The state estimator (θ_m, ω, τ_load, i_1, i_2) is a third part. It is not a parameter estimator. It runs in stage 2 (for the closed loop of steps 2b and 2c) and in stage 3. In stage 2, the calibration fit uses the recorded data, not the state estimate.
+- **State estimator.** The state estimator (θ_m, ω, τ_load, i_1, i_2) is a third part. It is not a parameter estimator. It runs in stage 2 (for the closed loop of the speed levels and the speed ramps) and in stage 3. In stage 2, the calibration fit uses the recorded data, not the state estimate.
 
 ## 6. Stage 1: static identification
 
@@ -178,12 +178,12 @@ Conditions:
 
 | Step | Test | Control | Result |
 |---|---|---|---|
-| 2a | Slow rotation, 0.1–0.5 rev/s, at least 1 full mechanical turn in each direction (200 detent periods) | Open loop: a current vector at a constant amplitude turns at a constant rate | Load angle against position: detent table τ_h, θ_det (the mean over the 50 electrical periods of the turn, and the variation between them). Encoder INL table. θ_0 (mean of the 2 directions, the friction cancels). τ_c (difference of the 2 directions). |
-| 2b | Constant speed, for example 1, 2, 5 and 10 rev/s, both directions | Closed loop on the current, with the stage-1 parameters. Speed PI on the estimated speed. | ψ_m and the EMF harmonics. t_d (the angle error is proportional to the speed and changes sign with the direction). B (q current against speed). L_2 and δ_2 (d and q voltages). |
-| 2c | Speed steps, or a chirp of the speed command | As 2b | J (rotor plus load). Current loop response. Bus capacitance from the VBUS rise. |
-| 2d | Heating run, once for each motor: d-axis current at standstill (no torque) with the d-axis square wave, until T_w is near its end value. Then 2b again, hot. | As 2b | ρ_R against time and power: C_th and R_th (g, because the power has the gain error). ψ_m hot against cold, with ρ_R: α_ψ (with the assumption T_r = T_w at the end of the run). |
+| Spin test | Slow rotation, 0.1–0.5 rev/s, at least 1 full mechanical turn in each direction (200 detent periods) | Open loop: a current vector at a constant amplitude turns at a constant rate | Load angle against position: detent table τ_h, θ_det (the mean over the 50 electrical periods of the turn, and the variation between them). Encoder INL table. θ_0 (mean of the 2 directions, the friction cancels). τ_c (difference of the 2 directions). |
+| Speed levels | Constant speed, for example 1, 2, 5 and 10 rev/s, both directions | Closed loop on the current, with the stage-1 parameters. Speed PI on the estimated speed. | ψ_m and the EMF harmonics. t_d (the angle error is proportional to the speed and changes sign with the direction). B (q current against speed). L_2 and δ_2 (d and q voltages). |
+| Speed ramps | Speed steps, or a chirp of the speed command | As speed levels | J (rotor plus load). Current loop response. Bus capacitance from the VBUS rise. |
+| Heat test | Heating run, once for each motor: d-axis current at standstill (no torque) with the d-axis square wave, until T_w is near its end value. Then the speed levels again, hot. | As speed levels | ρ_R against time and power: C_th and R_th (g, because the power has the gain error). ψ_m hot against cold, with ρ_R: α_ψ (with the assumption T_r = T_w at the end of the run). |
 
-Time: approx. 10–30 s for 2a–2c. Step 2d takes longer: the thermal time constant of a NEMA17 motor is probably 10–30 min (not measured for this motor). A fit of the first part of the curve can make it shorter. The results of 2d go to storage, thus 2d runs only once for each motor. For these tests, the sim needs the INL, the encoder delay, a bus capacitor and a load inertia. `simulator-design.md` 6 lists them as "not in the model".
+Time: approx. 10–30 s for the spin test, the speed levels and the speed ramps. The heat test takes longer: the thermal time constant of a NEMA17 motor is probably 10–30 min (not measured for this motor). A fit of the first part of the curve can make it shorter. The results of the heat test go to storage, thus the heat test runs only once for each motor. For these tests, the sim needs the INL, the encoder delay, a bus capacitor and a load inertia. `simulator-design.md` 6 lists them as "not in the model".
 
 ## 8. Stage 3: online tracking
 
@@ -216,35 +216,35 @@ r_k = u_k − L_0 · Δi_k / Δt − e_k(θe, ω) − V_dt(i) − R_k,cal · i_k
 - Core 0 does a scalar Kalman update of ρ_R. The information of the block is `Σ R_k,cal² · i_k²`. With no current, the block gives no update.
 - Assumption: both windings have the same ρ_R. Check: the 4 sums also give one ratio for each winding. A difference above a limit gives a warning.
 
-**Without the constants of section 2.7** (before step 2d):
+**Without the constants of section 2.7** (before the heat test):
 - Prediction: a random walk for ρ_R. Its process noise must allow the fastest heating at the current limit. The value comes from the sim, or from a short heating test.
 - With no current, the variance of ρ_R increases. At the next current, the first blocks set ρ_R again. Thus no thermal model is necessary for R.
 - ψ_m stays at its calibration value. The EMF check at speed shows its drift.
 - R_dt stays at its calibration value. The voltage residual shows its drift.
 
-**With the constants** (after step 2d):
+**With the constants** (after the heat test):
 - The thermal model with C_th and R_th predicts ρ_R between the updates and when there is no current.
 - ψ_m follows ρ_R with α_ψ and a first-order lag for T_r. This is a calculation, not a second tracked parameter.
 
 **Risks.**
 - An error in R_dt, V0 or L_0 goes into ρ_R. The d-axis square wave (section 5) removes a constant voltage error. The sim must show the size of the remaining error.
-- After step 2d: ρ_R can move away from the thermal model by more than a limit. Then the check of section 8.4 gives a warning.
+- After the heat test: ρ_R can move away from the thermal model by more than a limit. Then the check of section 8.4 gives a warning.
 
 ### 8.3 Parameters during operation
 
 | Parameter | During operation | Check (section 8.4) |
 |---|---|---|
-| ρ_R (sets R_1, R_2) | Tracked (section 8.2) | Ratio of each winding. After step 2d: the range of the thermal model. |
+| ρ_R (sets R_1, R_2) | Tracked (section 8.2) | Ratio of each winding. After the heat test: the range of the thermal model. |
 | τ_load | State of the state estimator, a fast random walk | Size against the current limit |
 | V0_T | Measured again in windows with zero current in all terminals (as zero_cal). Not estimated. | KCL sum in each loop |
 | e_amp table | Selected by VBUS from the stored tables | VBUS outside the range of the tables: id_cal at the next standstill |
 | R_dt,T | Fixed. New id_sq with the id_cal at a new VBUS. | Residual of the voltage equation |
 | L_0, L_2, δ_2, g_T, t_d | Fixed | Residual of the voltage equation |
-| ψ_m | Fixed. After step 2d: calculated from ρ_R. | EMF residual at speed |
+| ψ_m | Fixed. After the heat test: calculated from ρ_R. | EMF residual at speed |
 | θ_0 | Fixed | EMF phase at speed: a change means an encoder slip |
 | J, B, τ_c | Fixed | Mean of τ_load against acceleration, speed and direction |
 | τ_det, INL tables | Fixed | Mean residual in angle bins at low and constant speed |
-| C_th, R_th | Fixed, from step 2d | — |
+| C_th, R_th | Fixed, from the heat test | — |
 
 ### 8.4 Supervision
 
@@ -289,7 +289,7 @@ r_k = u_k − L_0 · Δi_k / Δt − e_k(θe, ω) − V_dt(i) − R_k,cal · i_k
 3. **Stored parameters.** Use the stored set and a short check at each start (section 9.3), or the full stage 1 at each start (approx. 75 s).
 4. **Absolute gain.** Keep the nominal gain (all (g) parameters in the current unit), or try the J-based reference of section 4.
 5. **More tracked parameters.** Add a second tracked parameter only if a check shows a drift that ρ_R cannot explain. Candidates: ψ_m (if the rotor temperature does not follow T_w), V0 (if the windows with zero current are too rare).
-6. **Step 2d (heating run).** It takes minutes, and the motor gets hot. Run it once for each motor, or omit it. Without it, ρ_R works with a random walk, and ψ_m and R_dt stay fixed with checks (section 8.2).
+6. **Heat test (heating run).** It takes minutes, and the motor gets hot. Run it once for each motor, or omit it. Without it, ρ_R works with a random walk, and ψ_m and R_dt stay fixed with checks (section 8.2).
 
 ## 12. Proposed order of work
 

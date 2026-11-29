@@ -1,0 +1,74 @@
+INF 0.000000 isense cal: no /isense_cal.bin, no table in use (run id_cal)
+INF 0.000000 sim: boot, motor type 2, VBUS 20.00 V, sense mode 1
+INF 0.000100 isense zero calibration: start, gain 20, 4096 samples
+INF 0.214900 isense zero phase 0: counter 0 1.6727 V (sigma 0.0008 V), TOP 1.6727 V (sigma 0.0008 V), input offset 0.3 mV
+INF 0.214900 isense zero phase 1: counter 0 1.6577 V (sigma 0.0008 V), TOP 1.6577 V (sigma 0.0009 V), input offset -0.4 mV
+INF 0.214900 isense zero phase 2: counter 0 1.6697 V (sigma 0.0008 V), TOP 1.6697 V (sigma 0.0008 V), input offset 0.2 mV
+INF 0.214900 isense zero calibration: done
+INF 0.245100 TMC6200 enabled (sim), BBM 167 ns, gain 20, VBUS 20.00 V
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 0.900 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 0.900 Ohm (R_dt 0.430), L 0.270 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 0.900 Ohm (R_dt 0.430), L 0.270 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 0.900 Ohm (R_dt 0.430), L 0.270 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 2.4e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+INF 0.245100 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 0.900 Ohm (R_dt 0.430), L 0.270 mH, psi_m 6.1000 mWb (k_t 0.0366 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 0.245100 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 2.4e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample-wise Kalman (kf 1)
+INF 0.245100 motor dyn: spin, open loop 1.000 A (0.900 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 20.03 V
+INF 13.255200 motor dyn: current filter: b -8.99 mA (sd 0.05), i_d -24.3 mA (sd 30.01), i_q -13.7 mA (sd 19.40) at the end. Residual of each sample after the loop update (every 16th loop), mean/sd/noise sd (baseline) mA (samples): A0 40.50/114.37/93.76 (16125) A1 -39.29/98.46/97.15 (16125) B0 -2.50/29.47/36.73 (16125) B1 2.48/24.42/32.84 (16125) C0 0.80/22.35/30.56 (16125) C1 -0.49/27.93/34.69 (16125)
+INF 13.255200 SIMCHK: information form against the scalar updates (double): max |dx| 0.000224 mA, max |dP| / sd sd 5.08e-07, 258001 loops
+INF 13.255200 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260201 valid, 0 not valid, i rms 0.939 / 0.939 A
+INF 13.255200 motor dyn: spin: forward part: encoder +16382 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 13.255200 motor dyn: spin: INL 4/turn (15.49 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 13.255200 motor dyn: spin: theta0 -0.07 deg el. (before 0.00), mean i_q forward 31.69 mA, back -31.68 mA: friction 31.69 mA = 1.160 mN m (k_t 0.0366 N m/A from psi 6.10 mWb), offset 0.01 mA
+INF 13.255200 motor dyn: spin: torque current harmonic 1 per electrical period: 22.32 mA = 0.817 mN m, theta_det 0.73 deg el. (of 360)
+INF 13.255200 motor dyn: spin: torque current harmonic 2 per electrical period: 4.78 mA = 0.175 mN m, theta_det 1.93 deg el. (of 180)
+INF 13.255200 motor dyn: spin: torque current harmonic 6 per electrical period: 55.14 mA = 2.018 mN m, theta_det 0.10 deg el. (of 60)
+INF 13.255200 motor dyn: spin: torque current harmonic 12 per electrical period: 0.06 mA = 0.002 mN m, theta_det 15.39 deg el. (of 30)
+INF 13.255200 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 55.14 mA, sd 0.18 mA, min 54.90, max 55.33 mA
+INF 13.255200 motor dyn: spin: encoder INL 1/turn 0.26 counts at -103.0 deg, 2/turn 0.19 counts at -106.8 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 0.22 counts
+INF 13.255200 motor dyn: spin: parameters set: theta0 359.93 deg el., INL. Detent (h 6, 12) kept for the coast fit
+INF 13.255300 motor dyn: sequence done
+INF 13.286100 motor dyn: speed levels, 17 segments, approx. 45.5 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.01 V, |u| limit 10.53 V
+INF 58.896200 motor dyn: current filter: b -1.90 mA (sd 0.03), i_d -48.6 mA (sd 26.07), i_q -80.5 mA (sd 25.16) at the end. Residual of each sample after the loop update (every 16th loop), mean/sd/noise sd (baseline) mA (samples): A0 1.28/93.46/93.16 (55029) A1 -4.34/101.02/97.00 (55556) B0 -1.67/28.52/36.50 (55020) B1 1.00/24.07/32.86 (55562) C0 0.22/23.53/32.64 (54967) C1 -0.63/26.91/34.84 (55555)
+INF 58.896200 SIMCHK: information form against the scalar updates (double): max |dx| 0.000224 mA, max |dP| / sd sd 5.43e-07, 1168002 loops
+INF 58.896200 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 58.896200 motor dyn: speed:  0  +0.500 -0.0003 +0.1080    +0.00   +32.28    0  friction current   +31.64 mA
+INF 58.896200 motor dyn: speed:  1  +1.000 -0.0004 +0.1871    -0.00   +35.23    0  friction current   +34.41 mA
+INF 58.896200 motor dyn: speed:  2  +1.500 -0.0002 +0.2662    -0.00   +37.25    0  friction current   +36.57 mA
+INF 58.896200 motor dyn: speed:  3  +2.500 +0.0003 +0.4242    -0.01   +41.39    0  friction current   +40.78 mA
+INF 58.896200 motor dyn: speed:  4 +12.000 -0.0026 +1.9225    -0.00   +79.85    0  friction current   +79.77 mA
+INF 58.896200 motor dyn: speed:  5 +18.000 -0.0086 +2.8655    -0.00  +101.89    0  friction current  +101.88 mA
+INF 58.896200 motor dyn: speed:  6 +24.000 -0.0125 +3.8065    +0.01  +128.42    0  friction current  +128.43 mA
+INF 58.896200 motor dyn: speed:  7 +30.001 -0.0208 +4.7456    -0.02  +145.36    0  friction current  +145.37 mA
+INF 58.896200 motor dyn: speed:  8  -0.500 -0.0002 -0.1080    +0.00   -32.21    0  friction current   -31.60 mA
+INF 58.896200 motor dyn: speed:  9  -1.000 -0.0002 -0.1867    +0.00   -34.82    0  friction current   -34.50 mA
+INF 58.896200 motor dyn: speed: 10  -1.500 -0.0006 -0.2660    -0.00   -36.96    0  friction current   -36.48 mA
+INF 58.896200 motor dyn: speed: 11  -2.501 -0.0018 -0.4242    -0.00   -40.48    0  friction current   -40.04 mA
+INF 58.896200 motor dyn: speed: 12 -11.999 -0.0072 -1.9222    +0.00   -80.04    0  friction current   -79.98 mA
+INF 58.896200 motor dyn: speed: 13 -18.000 -0.0108 -2.8657    -0.00  -101.86    0  friction current  -101.85 mA
+INF 58.896200 motor dyn: speed: 14 -23.999 -0.0179 -3.8062    +0.01  -128.66    0  friction current  -128.67 mA
+INF 58.896200 motor dyn: speed: 15 -30.000 -0.0231 -4.7457    +0.01  -145.74    0  friction current  -145.75 mA
+INF 58.896200 motor dyn: speed: psi_m 6.1231 mWb (R 0.900 Ohm fixed, rms 2.70 mV), with R free: psi_m 6.1041 mWb, R 0.989 Ohm (rms 1.85 mV)
+INF 58.896200 motor dyn: speed: frame error eps0 0.028 deg el., speed term 2.31 us: delay t_d 276.9 us (output advance 279.2 us, timing 279.2 us, current advance 143.9 us), rms 0.82 mV
+INF 58.896200 motor dyn: speed: t_d - timing -2.3 us (timing sd 0.008 us). L sensitivity of t_d -33.0 us/mH (model L 0.270 mH): t_d = timing at L 0.200 mH. t_d sets no parameter
+INF 58.896200 motor dyn: speed: with the iron-loss term a |w_e|: t_d 277.2 us (sd 0.6, t_d - timing -2.0 us), iron-loss current a psi / L 4.6 mA (sd 9.2, model L 0.270 mH), flux lag 0.01 deg el., eps0 0.028 deg el., rms 0.82 mV (without the term 0.82 mV). Sets no parameter
+INF 58.896200 motor dyn: speed: friction from the measured current: tau_c 1.132 mN m, B 0.0230 mN m s (0.1447 mN m per rev/s), rms 0.067 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 58.896200 motor dyn: speed: detent torque current (J 2.4e-06 kg m^2): level  w rev/s  h 6: amplitude mA, phase deg (of the h phi frame), J part mA  h 12: amplitude mA, phase deg
+INF 58.896200 motor dyn: speed: detent  0  +0.500    55.77    -0.5   0.62     0.27  +147.3
+INF 58.896200 motor dyn: speed: detent  1  +1.000    55.70    +0.4   2.50     0.14  +115.1
+INF 58.896200 motor dyn: speed: detent  2  +1.500    55.73    +0.1   3.90     0.38  +124.7
+INF 58.896200 motor dyn: speed: detent  8  -0.500    55.75    -0.4   0.53     0.14   -51.5
+INF 58.896200 motor dyn: speed: detent  9  -1.000    54.96    +0.2   1.35     0.30   -76.9
+INF 58.896200 motor dyn: speed: detent 10  -1.500    54.89    -0.4   3.23     0.35  +126.6
+INF 58.896200 motor dyn: speed: detent with J free: h 6 55.61 mA, phase -0.2 deg, J 2.13e-06 kg m^2 (J used: 2.4e-06)
+INF 58.896200 motor dyn: speed: detent mean: h 6 55.47 mA, phase -0.1 deg, sd of the levels 0.51 mA; h 12 0.12 mA, phase +140.4 deg. Spin test: h 6 55.14 mA, phase -0.6 deg
+INF 58.896200 motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)
+INF 58.896200 motor dyn: speed: parameters set: psi_m 6.1231 mWb, theta0 359.96 deg el., current friction tau_ci 1.132 mN m, B_i 0.0230 mN m s (output advance 279.2 us, not changed)
+INF 58.896300 motor dyn: sequence done

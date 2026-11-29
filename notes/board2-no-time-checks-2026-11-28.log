@@ -1,0 +1,796 @@
+######## run notime_kf0
+DBG 3.001501 bar 3.001498
+DBG 3.003901 t_chip 29.848
+DBG 3.006405 vbus 19.986, vdd 10.273
+### 0.5 s: send 
+
+DBG 3.071275 process_line: 
+DBG 3.073846 process_command: 
+WRN 3.076895 unknown command: 
+DBG 4.001797 bar 4.001794
+DBG 4.004201 t_chip 30.316
+DBG 4.006704 vbus 20.025, vdd 10.286
+### 1.8 s: send pd_req
+ppdpd_pd_rpd_repd_reqpd_req
+DBG 4.325179 process_line: pd_req
+DBG 4.328270 process_command: pd_req
+INF 4.331740 PD state 5, SPR Mode, contract SPR PDO 4, 20000 mV, target 0 mV (boot default)
+INF 4.331827 PD boot: warm, Hard Resets 0, Type-C detach not done
+INF 4.331873 PD PDO 1: Fixed 5000 mV, 3000 mA
+INF 4.331909 PD PDO 2: Fixed 9000 mV, 3000 mA
+INF 4.331934 PD PDO 3: Fixed 15000 mV, 3000 mA
+INF 4.331957 PD PDO 4: Fixed 20000 mV, 4500 mA <- contract
+INF 4.331984 PD PDO 5: PPS 5000..11000 mV, 3000 mA
+INF 4.332017 PD PDO 6: PPS 5000..16000 mV, 3000 mA
+INF 4.332043 PD PDO 7: PPS 5000..21000 mV, 4250 mA
+DBG 5.002202 bar 5.002199
+DBG 5.004602 t_chip 30.316
+DBG 5.007097 vbus 19.986, vdd 10.278
+### 3.0 s: send cal_load
+ccacalcal_cal_lcal_local_loacal_loadcal_load
+DBG 5.565751 process_line: cal_load
+DBG 5.569018 process_command: cal_load
+INF 5.574241 isense cal: /isense_cal.bin read, cc 25..1225, 76 knots, gain 20, VBUS 20.03 V
+DBG 6.002505 bar 6.002502
+DBG 6.004923 t_chip 30.316
+DBG 6.007416 vbus 20.045, vdd 10.299
+### 4.2 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 6.810241 process_line: drv_en
+DBG 6.813336 process_command: drv_en
+DBG 6.817620 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004
+INF 6.828330 TMC6200 enabled, VS 20000 mV
+DBG 7.002783 bar 7.002781
+DBG 7.005185 t_chip 30.316
+DBG 7.007689 vbus 20.005, vdd 10.295
+DBG 8.003135 bar 8.003131
+DBG 8.005538 t_chip 30.316
+DBG 8.008020 vbus 19.986, vdd 10.290
+### 5.5 s: send dyn_set phases 3
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set phdyn_set phadyn_set phasdyn_set phasedyn_set phasesdyn_set phases dyn_set phases 3dyn_set phases 3
+DBG 8.079749 process_line: dyn_set phases 3
+DBG 8.083709 process_command: dyn_set
+INF 8.087274 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 8.109944 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 9.003590 bar 9.003587
+DBG 9.005990 t_chip 31.253
+DBG 9.008481 vbus 20.005, vdd 10.295
+### 6.7 s: send dyn_set np 4
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ndyn_set npdyn_set np dyn_set np 4dyn_set np 4
+DBG 9.317809 process_line: dyn_set np 4
+DBG 9.321421 process_command: dyn_set
+INF 9.324992 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 9.347531 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 10.003913 bar 10.003910
+DBG 10.006487 t_chip 30.784
+DBG 10.009060 vbus 20.005, vdd 10.290
+### 8.0 s: send dyn_set r 1.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r dyn_set r 1dyn_set r 1.dyn_set r 1.1dyn_set r 1.1
+DBG 10.578845 process_line: dyn_set r 1.1
+DBG 10.582668 process_command: dyn_set
+INF 10.586328 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 10.608947 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 11.003945 bar 11.003942
+DBG 11.006518 t_chip 30.784
+DBG 11.009090 vbus 20.025, vdd 10.286
+### 9.3 s: send dyn_set r_dt 0.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r_dyn_set r_ddyn_set r_dtdyn_set r_dt dyn_set r_dt 0dyn_set r_dt 0.dyn_set r_dt 0.1dyn_set r_dt 0.1
+DBG 11.836956 process_line: dyn_set r_dt 0.1
+DBG 11.841006 process_command: dyn_set
+INF 11.844677 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 11.867295 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 12.004047 bar 12.004045
+DBG 12.006625 t_chip 31.253
+DBG 12.009200 vbus 19.966, vdd 10.290
+DBG 13.004264 bar 13.004261
+DBG 13.006836 t_chip 30.316
+DBG 13.009401 vbus 19.966, vdd 10.282
+### 10.5 s: send dyn_set l_mh 0.75
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ldyn_set l_dyn_set l_mdyn_set l_mhdyn_set l_mh dyn_set l_mh 0dyn_set l_mh 0.dyn_set l_mh 0.7dyn_set l_mh 0.75dyn_set l_mh 0.75
+DBG 13.098142 process_line: dyn_set l_mh 0.75
+DBG 13.102280 process_command: dyn_set
+INF 13.105951 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 13.128556 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 14.004516 bar 14.004514
+DBG 14.007093 t_chip 30.784
+DBG 14.009667 vbus 19.966, vdd 10.282
+### 11.8 s: send dyn_set psi_mwb 7.0
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set psdyn_set psidyn_set psi_dyn_set psi_mdyn_set psi_mwdyn_set psi_mwbdyn_set psi_mwb dyn_set psi_mwb 7dyn_set psi_mwb 7.dyn_set psi_mwb 7.0dyn_set psi_mwb 7.0
+DBG 14.355214 process_line: dyn_set psi_mwb 7.0
+DBG 14.359530 process_command: dyn_set
+INF 14.363200 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 14.385816 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 15.004851 bar 15.004849
+DBG 15.007428 t_chip 30.784
+DBG 15.010005 vbus 20.005, vdd 10.290
+### 13.0 s: send dyn_set j_gcm2 42.4
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set jdyn_set j_dyn_set j_gdyn_set j_gcdyn_set j_gcmdyn_set j_gcm2dyn_set j_gcm2 dyn_set j_gcm2 4dyn_set j_gcm2 42dyn_set j_gcm2 42.dyn_set j_gcm2 42.4dyn_set j_gcm2 42.4
+DBG 15.600666 process_line: dyn_set j_gcm2 42.4
+DBG 15.604982 process_command: dyn_set
+INF 15.608670 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 15.631286 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 16.005131 bar 16.005128
+DBG 16.007709 t_chip 30.784
+DBG 16.010286 vbus 19.986, vdd 10.282
+### 14.3 s: send dyn_set kf 0
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set kdyn_set kfdyn_set kf dyn_set kf 0dyn_set kf 0
+DBG 16.835222 process_line: dyn_set kf 0
+DBG 16.838927 process_command: dyn_set
+INF 16.842621 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 16.865239 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 17.005313 bar 17.005310
+DBG 17.007887 t_chip 30.784
+DBG 17.010460 vbus 19.986, vdd 10.269
+DBG 18.005525 bar 18.005523
+DBG 18.008100 t_chip 30.784
+DBG 18.010670 vbus 20.005, vdd 10.290
+### 15.5 s: send loop_timing
+lloloolooploop_loop_tloop_tiloop_timloop_timiloop_timinloop_timingloop_timing
+DBG 18.081234 process_line: loop_timing
+DBG 18.084850 process_command: loop_timing
+INF 18.088768 loop timing (t = 0: the loop PWM wrap): encoder age 170.49 us, output time 108.70 us (sd 7.7 ns). Current ages A B C: 43.23 26.57 9.90 us (mean 26.57)
+INF 18.103303 loop timing: terminal edge delay 370.8 ns after the PWM compare (TMC6200 model: (2.5 + BBMCLKS 4) clocks at 24.0 MHz + 100 ns), sd 7.7 ns (clock +-4 %, analog 4.5 ns), jitter of each edge sd 12.0 ns
+INF 18.121997 loop timing: current frame advance (encoder age - mean current age) 143.92 us, output frame advance (encoder age + output time) 279.19 us
+INF 18.135376 loop timing: current samples (smol_isense_sel.h; a sample alone is 4.17 us earlier (sample 0) or later (sample 1) than the mean sample time), loops since the last start of MOTOR_ID or CONTROL, both / sample 0 / sample 1 / none: A 0 0 0 0, B 0 0 0 0, C 0 0 0 0
+DBG 19.005672 bar 19.005669
+DBG 19.008244 t_chip 30.784
+DBG 19.010807 vbus 20.025, vdd 10.295
+### 16.8 s: send id_spin 1000
+iidid_id_sid_spid_spiid_spinid_spin id_spin 1id_spin 10id_spin 100id_spin 1000id_spin 1000
+DBG 19.336620 process_line: id_spin 1000
+DBG 19.340321 process_command: id_spin
+INF 19.345104 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 19.99 V
+DBG 19.359034 loop state request motor_id
+DBG 20.005898 bar 20.005894
+DBG 20.008479 t_chip 31.253
+DBG 20.011059 vbus 19.926, vdd 10.286
+DBG 21.006315 bar 21.006313
+DBG 21.008893 t_chip 30.784
+DBG 21.011460 vbus 19.907, vdd 10.278
+DBG 22.006621 bar 22.006618
+DBG 22.009196 t_chip 30.316
+DBG 22.011762 vbus 19.907, vdd 10.286
+DBG 23.006810 bar 23.006808
+DBG 23.009390 t_chip 30.316
+DBG 23.011956 vbus 19.946, vdd 10.299
+DBG 24.007110 bar 24.007109
+DBG 24.009680 t_chip 30.784
+DBG 24.012242 vbus 19.966, vdd 10.278
+DBG 25.007389 bar 25.007386
+DBG 25.009964 t_chip 30.784
+DBG 25.012530 vbus 19.907, vdd 10.282
+DBG 26.007733 bar 26.007731
+DBG 26.010307 t_chip 30.784
+DBG 26.012870 vbus 19.907, vdd 10.269
+DBG 27.008074 bar 27.008071
+DBG 27.010650 t_chip 31.253
+DBG 27.013219 vbus 19.966, vdd 10.316
+DBG 28.008374 bar 28.008371
+DBG 28.010949 t_chip 30.784
+DBG 28.013516 vbus 19.946, vdd 10.286
+DBG 29.008546 bar 29.008544
+DBG 29.011120 t_chip 31.253
+DBG 29.013685 vbus 19.926, vdd 10.282
+DBG 30.008807 bar 30.008804
+DBG 30.011384 t_chip 30.784
+DBG 30.013950 vbus 19.946, vdd 10.278
+DBG 31.009118 bar 31.009115
+DBG 31.011695 t_chip 30.784
+DBG 31.014262 vbus 19.907, vdd 10.282
+DBG 32.009132 bar 32.009129
+DBG 32.011707 t_chip 30.784
+DBG 32.014274 vbus 19.966, vdd 10.299
+DBG 32.369105 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -176.66 / 20.04 B -167.67 / -21.80 C -109.05 / -4.90 mA
+INF 32.385014 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260201 valid, 0 not valid, i rms 0.880 / 0.876 A
+INF 32.398625 motor dyn: spin: forward part: encoder +16381 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 32.461261 motor dyn: spin: INL 4/turn (14.07 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 32.555987 motor dyn: spin: theta0 -152.14 deg el. (before 0.00), mean i_q forward 180.21 mA, back -179.40 mA: friction 179.81 mA = 7.552 mN m (k_t 0.0420 N m/A from psi 7.00 mWb), offset 0.40 mA
+INF 32.573550 motor dyn: spin: torque current harmonic 1 per electrical period: 19.15 mA = 0.804 mN m, theta_det 155.88 deg el. (of 360)
+INF 32.585666 motor dyn: spin: torque current harmonic 2 per electrical period: 11.82 mA = 0.496 mN m, theta_det 57.83 deg el. (of 180)
+INF 32.597673 motor dyn: spin: torque current harmonic 6 per electrical period: 252.29 mA = 10.596 mN m, theta_det 0.20 deg el. (of 60)
+INF 32.609678 motor dyn: spin: torque current harmonic 12 per electrical period: 42.80 mA = 1.798 mN m, theta_det 0.25 deg el. (of 30)
+INF 32.621618 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 252.36 mA, sd 3.70 mA, min 248.67, max 257.15 mA
+INF 32.633639 motor dyn: spin: encoder INL 1/turn 20.26 counts at -134.8 deg, 2/turn 7.96 counts at 71.2 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 2.73 counts
+INF 32.650782 motor dyn: spin: parameters set: theta0 207.86 deg el., INL. Detent (h 6, 12) kept for the coast fit
+DBG 32.660968 loop state request off
+INF 32.664329 motor dyn: sequence done
+DBG 33.009168 bar 33.009166
+DBG 33.011748 t_chip 31.253
+DBG 33.014323 vbus 19.986, vdd 10.282
+DBG 34.009388 bar 34.009385
+DBG 34.011959 t_chip 30.784
+DBG 34.014526 vbus 19.986, vdd 10.290
+DBG 35.009503 bar 35.009500
+DBG 35.012077 t_chip 31.253
+DBG 35.014642 vbus 20.025, vdd 10.282
+DBG 36.009567 bar 36.009564
+DBG 36.012138 t_chip 31.253
+DBG 36.014701 vbus 20.025, vdd 10.286
+### 34.0 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 36.601974 process_line: loop_end_delay
+DBG 36.605854 process_command: loop_end_delay
+INF 36.610012 loop end delay 0 clocks, loop end after the wrap: min 23.993 mean 36.346 max 38.193 us (260201 loops)
+INF 36.620310 ADC IRQ: tail delay 0 clocks, after the wrap: start min 0.300 mean 0.326 max 0.360 us, end min 1.820 mean 2.170 max 2.400 us (2165935 IRQs)
+INF 36.633908 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 37.009797 bar 37.009795
+DBG 37.012372 t_chip 30.316
+DBG 37.014951 vbus 19.986, vdd 10.282
+### 35.3 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 37.848736 process_line: loop_end_delay 0
+DBG 37.852784 process_command: loop_end_delay
+INF 37.856949 loop end delay set to 0 clocks
+DBG 38.010154 bar 38.010152
+DBG 38.012729 t_chip 31.253
+DBG 38.015301 vbus 20.005, vdd 10.282
+DBG 39.010280 bar 39.010277
+DBG 39.012854 t_chip 30.316
+DBG 39.015414 vbus 19.986, vdd 10.282
+### 36.5 s: send id_speed
+iidid_id_sid_spid_speid_speeid_speedid_speed
+DBG 39.098727 process_line: id_speed
+DBG 39.102077 process_command: id_speed
+INF 39.106202 motor dyn: speed levels, 17 segments, approx. 45.5 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.08 V, |u| limit 10.58 V
+DBG 39.119779 loop state request motor_id
+DBG 40.010562 bar 40.010560
+DBG 40.013144 t_chip 30.784
+DBG 40.015726 vbus 19.966, vdd 10.286
+DBG 41.010643 bar 41.010640
+DBG 41.013220 t_chip 30.784
+DBG 41.015788 vbus 19.966, vdd 10.260
+DBG 42.011016 bar 42.011013
+DBG 42.013591 t_chip 31.253
+DBG 42.016158 vbus 19.946, vdd 10.278
+DBG 43.011310 bar 43.011306
+DBG 43.013886 t_chip 30.784
+DBG 43.016451 vbus 19.966, vdd 10.282
+DBG 44.011601 bar 44.011598
+DBG 44.014176 t_chip 30.784
+DBG 44.016741 vbus 19.946, vdd 10.290
+DBG 45.011796 bar 45.011794
+DBG 45.014372 t_chip 30.784
+DBG 45.016940 vbus 19.946, vdd 10.282
+DBG 46.012050 bar 46.012047
+DBG 46.014625 t_chip 31.253
+DBG 46.017193 vbus 19.907, vdd 10.273
+DBG 47.012381 bar 47.012378
+DBG 47.014954 t_chip 30.784
+DBG 47.017521 vbus 19.926, vdd 10.295
+DBG 48.012641 bar 48.012638
+DBG 48.015219 t_chip 30.784
+DBG 48.017788 vbus 19.926, vdd 10.290
+DBG 49.012931 bar 49.012928
+DBG 49.015507 t_chip 30.784
+DBG 49.018071 vbus 19.946, vdd 10.282
+DBG 50.013126 bar 50.013124
+DBG 50.015704 t_chip 30.316
+DBG 50.018266 vbus 19.926, vdd 10.290
+DBG 51.013417 bar 51.013415
+DBG 51.015994 t_chip 30.784
+DBG 51.018558 vbus 19.966, vdd 10.282
+DBG 52.013728 bar 52.013725
+DBG 52.016303 t_chip 31.253
+DBG 52.018865 vbus 19.966, vdd 10.290
+DBG 53.013997 bar 53.013994
+DBG 53.016572 t_chip 31.721
+DBG 53.019140 vbus 19.966, vdd 10.286
+DBG 54.014401 bar 54.014398
+DBG 54.016979 t_chip 31.253
+DBG 54.019544 vbus 19.966, vdd 10.273
+DBG 55.014409 bar 55.014406
+DBG 55.016984 t_chip 31.253
+DBG 55.019553 vbus 19.946, vdd 10.295
+DBG 56.014596 bar 56.014594
+DBG 56.017171 t_chip 31.253
+DBG 56.019739 vbus 19.828, vdd 10.290
+DBG 57.014869 bar 57.014866
+DBG 57.017449 t_chip 30.784
+DBG 57.020025 vbus 19.788, vdd 10.290
+DBG 58.015180 bar 58.015177
+DBG 58.017751 t_chip 30.784
+DBG 58.020316 vbus 19.768, vdd 10.278
+DBG 59.015416 bar 59.015414
+DBG 59.017989 t_chip 31.253
+DBG 59.020556 vbus 19.650, vdd 10.290
+DBG 60.015617 bar 60.015615
+DBG 60.018189 t_chip 31.253
+DBG 60.020756 vbus 19.492, vdd 10.290
+### 57.9 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 60.441180 process_line: loop_end_delay
+DBG 60.445060 process_command: loop_end_delay
+INF 60.449212 loop end delay 0 clocks, loop end after the wrap: min 23.987 mean 43.586 max 48.700 us (426588 loops)
+INF 60.459504 ADC IRQ: tail delay 0 clocks, after the wrap: start min 0.300 mean 0.325 max 0.360 us, end min 2.140 mean 2.170 max 2.400 us (1356153 IRQs)
+INF 60.473098 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 61.016081 bar 61.016079
+DBG 61.018653 t_chip 31.253
+DBG 61.021235 vbus 19.887, vdd 10.290
+### 59.1 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 61.694479 process_line: drv_dis
+DBG 61.697744 process_command: drv_dis
+INF 61.701497 TMC6200 disabled
+ERR 61.705199 loop state motor_id: the TMC6200 was disabled
+DBG 61.710567 loop state request off
+WRN 61.713915 motor dyn: sequence cancelled in speed levels
+DBG 62.016232 bar 62.016229
+DBG 62.018799 t_chip 30.784
+DBG 62.021375 vbus 19.966, vdd 10.290
+######## run notime2_kf0
+### 0.5 s: send 
+
+DBG 74.844642 process_line: 
+DBG 75.025028 bar 75.025025
+DBG 75.027594 t_chip 30.316
+DBG 75.030175 vbus 20.005, vdd 10.282
+DBG 76.025407 bar 76.025404
+DBG 76.027978 t_chip 30.784
+DBG 76.030543 vbus 20.005, vdd 10.290
+### 1.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 76.148272 process_line: drv_en
+DBG 76.151448 process_command: drv_en
+DBG 76.155760 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004
+INF 76.166552 TMC6200 enabled, VS 20000 mV
+DBG 77.025588 bar 77.025585
+DBG 77.028162 t_chip 30.784
+DBG 77.030741 vbus 20.005, vdd 10.286
+### 3.1 s: send dyn_set phases 3
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set phdyn_set phadyn_set phasdyn_set phasedyn_set phasesdyn_set phases dyn_set phases 3dyn_set phases 3
+DBG 77.442963 process_line: dyn_set phases 3
+DBG 77.447012 process_command: dyn_set
+INF 77.450646 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 77.473478 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 78.025864 bar 78.025863
+DBG 78.028444 t_chip 31.253
+DBG 78.031028 vbus 20.025, vdd 10.282
+### 4.4 s: send dyn_set np 4
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ndyn_set npdyn_set np dyn_set np 4dyn_set np 4
+DBG 78.703829 process_line: dyn_set np 4
+DBG 78.707545 process_command: dyn_set
+INF 78.711205 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 78.733991 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 79.026027 bar 79.026024
+DBG 79.028604 t_chip 30.784
+DBG 79.031179 vbus 20.005, vdd 10.282
+### 5.7 s: send dyn_set r 1.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r dyn_set r 1dyn_set r 1.dyn_set r 1.1dyn_set r 1.1
+DBG 79.993161 process_line: dyn_set r 1.1
+DBG 79.996950 process_command: dyn_set
+INF 80.000619 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 80.023409 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 80.052152 bar 80.052149
+DBG 80.054722 t_chip 30.784
+DBG 80.057294 vbus 20.025, vdd 10.295
+DBG 81.052272 bar 81.052269
+DBG 81.054848 t_chip 31.253
+DBG 81.057419 vbus 19.986, vdd 10.286
+### 6.9 s: send dyn_set r_dt 0.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r_dyn_set r_ddyn_set r_dtdyn_set r_dt dyn_set r_dt 0dyn_set r_dt 0.dyn_set r_dt 0.1dyn_set r_dt 0.1
+DBG 81.280468 process_line: dyn_set r_dt 0.1
+DBG 81.284521 process_command: dyn_set
+INF 81.288196 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 81.310981 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 82.052520 bar 82.052518
+DBG 82.055096 t_chip 31.253
+DBG 82.057674 vbus 20.005, vdd 10.278
+### 8.2 s: send dyn_set l_mh 0.75
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ldyn_set l_dyn_set l_mdyn_set l_mhdyn_set l_mh dyn_set l_mh 0dyn_set l_mh 0.dyn_set l_mh 0.7dyn_set l_mh 0.75dyn_set l_mh 0.75
+DBG 82.567638 process_line: dyn_set l_mh 0.75
+DBG 82.571782 process_command: dyn_set
+INF 82.575470 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 82.598250 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 83.052855 bar 83.052853
+DBG 83.055432 t_chip 31.721
+DBG 83.058012 vbus 20.025, vdd 10.286
+### 9.5 s: send dyn_set psi_mwb 7.0
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set psdyn_set psidyn_set psi_dyn_set psi_mdyn_set psi_mwdyn_set psi_mwbdyn_set psi_mwb dyn_set psi_mwb 7dyn_set psi_mwb 7.dyn_set psi_mwb 7.0dyn_set psi_mwb 7.0
+DBG 83.852162 process_line: dyn_set psi_mwb 7.0
+DBG 83.856476 process_command: dyn_set
+INF 83.860162 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 83.882950 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 84.053249 bar 84.053246
+DBG 84.055825 t_chip 30.316
+DBG 84.058400 vbus 19.966, vdd 10.290
+DBG 85.053467 bar 85.053464
+DBG 85.056038 t_chip 30.784
+DBG 85.058603 vbus 19.986, vdd 10.286
+### 10.8 s: send dyn_set j_gcm2 42.4
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set jdyn_set j_dyn_set j_gdyn_set j_gcdyn_set j_gcmdyn_set j_gcm2dyn_set j_gcm2 dyn_set j_gcm2 4dyn_set j_gcm2 42dyn_set j_gcm2 42.dyn_set j_gcm2 42.4dyn_set j_gcm2 42.4
+DBG 85.137514 process_line: dyn_set j_gcm2 42.4
+DBG 85.141828 process_command: dyn_set
+INF 85.145533 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 85.168327 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 86.054238 bar 86.054235
+DBG 86.056815 t_chip 30.784
+DBG 86.059389 vbus 19.986, vdd 10.282
+### 12.0 s: send dyn_set kf 0
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set kdyn_set kfdyn_set kf dyn_set kf 0dyn_set kf 0
+DBG 86.378864 process_line: dyn_set kf 0
+DBG 86.382590 process_command: dyn_set
+INF 86.386276 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 207.86 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 86.409059 motor dyn: parameters: INL -14.37 -14.28 7.54 2.57 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 4.240e-06 kg m^2, i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 87.054973 bar 87.054970
+DBG 87.057550 t_chip 30.784
+DBG 87.060126 vbus 20.025, vdd 10.286
+### 13.3 s: send id_spin 1000
+iidid_id_sid_spid_spiid_spinid_spin id_spin 1id_spin 10id_spin 100id_spin 1000id_spin 1000
+DBG 87.653404 process_line: id_spin 1000
+DBG 87.657106 process_command: id_spin
+INF 87.661164 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 20.03 V
+DBG 87.675080 loop state request motor_id
+DBG 88.055357 bar 88.055354
+DBG 88.057937 t_chip 31.253
+DBG 88.060510 vbus 19.946, vdd 10.278
+DBG 89.055727 bar 89.055724
+DBG 89.058301 t_chip 30.784
+DBG 89.060869 vbus 19.926, vdd 10.278
+DBG 90.055799 bar 90.055797
+DBG 90.058376 t_chip 31.253
+DBG 90.060948 vbus 19.946, vdd 10.295
+DBG 91.056135 bar 91.056132
+DBG 91.058710 t_chip 31.253
+DBG 91.061277 vbus 19.926, vdd 10.273
+DBG 92.056363 bar 92.056361
+DBG 92.058938 t_chip 31.253
+DBG 92.061509 vbus 19.926, vdd 10.278
+DBG 93.056630 bar 93.056628
+DBG 93.059211 t_chip 30.784
+DBG 93.061779 vbus 19.926, vdd 10.290
+DBG 94.056967 bar 94.056964
+DBG 94.059543 t_chip 31.253
+DBG 94.062110 vbus 19.966, vdd 10.273
+DBG 95.057278 bar 95.057275
+DBG 95.059852 t_chip 30.784
+DBG 95.062415 vbus 19.946, vdd 10.273
+DBG 96.057535 bar 96.057533
+DBG 96.060112 t_chip 31.253
+DBG 96.062682 vbus 19.926, vdd 10.295
+DBG 97.057813 bar 97.057811
+DBG 97.060393 t_chip 31.253
+DBG 97.062964 vbus 19.966, vdd 10.286
+DBG 98.058074 bar 98.058072
+DBG 98.060651 t_chip 30.316
+DBG 98.063215 vbus 19.907, vdd 10.273
+DBG 99.058280 bar 99.058276
+DBG 99.060856 t_chip 30.784
+DBG 99.063424 vbus 19.946, vdd 10.286
+DBG 100.058507 bar 100.058504
+DBG 100.061259 t_chip 30.784
+DBG 100.063908 vbus 19.946, vdd 10.278
+INF 100.772217 motor dyn: settle phase 197 ms (the rotor moved at the start)
+DBG 100.779087 motor dyn: settle 3934 loops, current baseline (sample 0 / sample 1) A -121.44 / 48.28 B -113.19 / 36.47 C -57.14 / 51.62 mA
+INF 100.794894 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 261935 valid, 0 not valid, i rms 0.877 / 0.874 A
+INF 100.808589 motor dyn: spin: forward part: encoder +16379 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 100.871325 motor dyn: spin: INL 4/turn (18.78 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 100.966126 motor dyn: spin: theta0 -152.29 deg el. (before 207.86), mean i_q forward 177.63 mA, back -176.98 mA: friction 177.31 mA = 7.447 mN m (k_t 0.0420 N m/A from psi 7.00 mWb), offset 0.33 mA
+INF 100.983945 motor dyn: spin: torque current harmonic 1 per electrical period: 25.44 mA = 1.069 mN m, theta_det 141.71 deg el. (of 360)
+INF 100.996144 motor dyn: spin: torque current harmonic 2 per electrical period: 11.35 mA = 0.477 mN m, theta_det 57.18 deg el. (of 180)
+INF 101.008236 motor dyn: spin: torque current harmonic 6 per electrical period: 252.73 mA = 10.614 mN m, theta_det 0.35 deg el. (of 60)
+INF 101.020326 motor dyn: spin: torque current harmonic 12 per electrical period: 43.08 mA = 1.809 mN m, theta_det 0.40 deg el. (of 30)
+INF 101.032351 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 252.74 mA, sd 3.39 mA, min 249.28, max 257.87 mA
+INF 101.044461 motor dyn: spin: encoder INL 1/turn 17.37 counts at -134.4 deg, 2/turn 7.97 counts at 66.0 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 1.06 counts
+INF 101.061681 motor dyn: spin: parameters set: theta0 207.71 deg el., INL. Detent (h 6, 12) kept for the coast fit
+DBG 101.071954 loop state request off
+INF 101.075399 motor dyn: sequence done
+DBG 101.079021 bar 101.079018
+DBG 101.081758 t_chip 30.784
+DBG 101.084414 vbus 20.005, vdd 10.290
+DBG 102.079107 bar 102.079104
+DBG 102.081858 t_chip 31.253
+DBG 102.084509 vbus 20.025, vdd 10.295
+DBG 103.079261 bar 103.079258
+DBG 103.082009 t_chip 31.253
+DBG 103.084665 vbus 19.986, vdd 10.290
+DBG 104.079314 bar 104.079311
+DBG 104.082061 t_chip 31.253
+DBG 104.084710 vbus 20.025, vdd 10.286
+### 30.7 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 105.015007 process_line: loop_end_delay 0
+DBG 105.019147 process_command: loop_end_delay
+INF 105.023409 loop end delay set to 0 clocks
+DBG 105.079403 bar 105.079400
+DBG 105.082148 t_chip 31.253
+DBG 105.084807 vbus 20.005, vdd 10.286
+DBG 106.079515 bar 106.079512
+DBG 106.082264 t_chip 30.784
+DBG 106.084917 vbus 20.005, vdd 10.303
+### 31.9 s: send id_speed
+iidid_id_sid_spid_speid_speeid_speedid_speed
+DBG 106.275712 process_line: id_speed
+DBG 106.279149 process_command: id_speed
+INF 106.283349 motor dyn: speed levels, 17 segments, approx. 45.5 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.03 V, |u| limit 10.54 V
+DBG 106.297023 loop state request motor_id
+DBG 107.079897 bar 107.079895
+DBG 107.082651 t_chip 31.253
+DBG 107.085318 vbus 19.926, vdd 10.278
+DBG 108.080172 bar 108.080170
+DBG 108.082923 t_chip 30.784
+DBG 108.085582 vbus 19.946, vdd 10.278
+DBG 109.080418 bar 109.080416
+DBG 109.083167 t_chip 31.721
+DBG 109.085821 vbus 19.946, vdd 10.286
+DBG 110.080576 bar 110.080573
+DBG 110.083321 t_chip 31.253
+DBG 110.085973 vbus 19.946, vdd 10.260
+DBG 111.080758 bar 111.080756
+DBG 111.083507 t_chip 31.253
+DBG 111.086163 vbus 19.966, vdd 10.290
+DBG 112.080973 bar 112.080970
+DBG 112.083723 t_chip 30.784
+DBG 112.086378 vbus 19.986, vdd 10.278
+DBG 113.081219 bar 113.081215
+DBG 113.083969 t_chip 31.721
+DBG 113.086625 vbus 19.926, vdd 10.290
+DBG 114.081480 bar 114.081478
+DBG 114.084231 t_chip 31.253
+DBG 114.086888 vbus 19.946, vdd 10.286
+DBG 115.081569 bar 115.081567
+DBG 115.084318 t_chip 30.784
+DBG 115.086971 vbus 19.907, vdd 10.273
+DBG 116.081876 bar 116.081872
+DBG 116.084629 t_chip 30.784
+DBG 116.087281 vbus 19.926, vdd 10.273
+DBG 117.082161 bar 117.082158
+DBG 117.084916 t_chip 30.784
+DBG 117.087567 vbus 19.907, vdd 10.290
+DBG 118.082301 bar 118.082299
+DBG 118.085049 t_chip 31.721
+DBG 118.087703 vbus 19.887, vdd 10.273
+DBG 119.082527 bar 119.082525
+DBG 119.085274 t_chip 30.784
+DBG 119.087926 vbus 19.946, vdd 10.303
+DBG 120.082763 bar 120.082762
+DBG 120.085514 t_chip 31.253
+DBG 120.088171 vbus 19.946, vdd 10.273
+DBG 121.082962 bar 121.082959
+DBG 121.085710 t_chip 31.253
+DBG 121.088365 vbus 19.907, vdd 10.286
+DBG 122.083161 bar 122.083158
+DBG 122.085913 t_chip 31.253
+DBG 122.088565 vbus 19.926, vdd 10.269
+DBG 123.083349 bar 123.083346
+DBG 123.086099 t_chip 30.784
+DBG 123.088755 vbus 19.887, vdd 10.282
+DBG 124.083602 bar 124.083599
+DBG 124.086354 t_chip 30.784
+DBG 124.089007 vbus 19.926, vdd 10.290
+DBG 125.083783 bar 125.083781
+DBG 125.086535 t_chip 31.721
+DBG 125.089192 vbus 19.946, vdd 10.286
+DBG 126.084003 bar 126.084000
+DBG 126.086754 t_chip 30.784
+DBG 126.089404 vbus 19.788, vdd 10.278
+DBG 127.084292 bar 127.084289
+DBG 127.087046 t_chip 31.721
+DBG 127.089699 vbus 19.828, vdd 10.295
+DBG 128.084544 bar 128.084541
+DBG 128.087293 t_chip 30.316
+DBG 128.089943 vbus 19.669, vdd 10.265
+DBG 129.084796 bar 129.084795
+DBG 129.087549 t_chip 31.253
+DBG 129.090205 vbus 19.926, vdd 10.278
+DBG 130.085186 bar 130.085183
+DBG 130.087935 t_chip 31.253
+DBG 130.090589 vbus 19.907, vdd 10.269
+DBG 131.085397 bar 131.085395
+DBG 131.088151 t_chip 30.784
+DBG 131.090808 vbus 19.966, vdd 10.278
+DBG 132.085633 bar 132.085630
+DBG 132.088381 t_chip 31.253
+DBG 132.091036 vbus 19.907, vdd 10.290
+DBG 133.085756 bar 133.085754
+DBG 133.088506 t_chip 31.721
+DBG 133.091163 vbus 19.926, vdd 10.282
+DBG 134.086097 bar 134.086094
+DBG 134.088847 t_chip 31.253
+DBG 134.091500 vbus 19.966, vdd 10.273
+DBG 135.086366 bar 135.086363
+DBG 135.089117 t_chip 31.253
+DBG 135.091772 vbus 19.966, vdd 10.273
+DBG 136.086669 bar 136.086666
+DBG 136.089420 t_chip 30.784
+DBG 136.092078 vbus 19.966, vdd 10.286
+DBG 137.086891 bar 137.086888
+DBG 137.089638 t_chip 31.253
+DBG 137.092294 vbus 19.986, vdd 10.286
+DBG 138.087171 bar 138.087168
+DBG 138.089923 t_chip 30.784
+DBG 138.092577 vbus 19.946, vdd 10.269
+DBG 139.087561 bar 139.087558
+DBG 139.090314 t_chip 31.253
+DBG 139.092971 vbus 19.966, vdd 10.282
+DBG 140.087788 bar 140.087786
+DBG 140.090539 t_chip 31.721
+DBG 140.093194 vbus 19.907, vdd 10.269
+DBG 141.087981 bar 141.087978
+DBG 141.090730 t_chip 31.253
+DBG 141.093384 vbus 19.966, vdd 10.299
+DBG 142.088268 bar 142.088265
+DBG 142.091019 t_chip 31.253
+DBG 142.093670 vbus 19.867, vdd 10.278
+DBG 143.088529 bar 143.088527
+DBG 143.091279 t_chip 31.253
+DBG 143.093933 vbus 19.847, vdd 10.269
+DBG 144.088923 bar 144.088920
+DBG 144.091671 t_chip 30.784
+DBG 144.094320 vbus 19.926, vdd 10.273
+DBG 145.089143 bar 145.089140
+DBG 145.091890 t_chip 31.253
+DBG 145.094543 vbus 19.946, vdd 10.278
+DBG 146.089487 bar 146.089484
+DBG 146.092232 t_chip 31.253
+DBG 146.094884 vbus 19.808, vdd 10.290
+DBG 147.089767 bar 147.089765
+DBG 147.092518 t_chip 31.721
+DBG 147.095175 vbus 19.907, vdd 10.286
+DBG 148.089949 bar 148.089945
+DBG 148.092696 t_chip 31.253
+DBG 148.095345 vbus 19.946, vdd 10.286
+DBG 149.090167 bar 149.090164
+DBG 149.092915 t_chip 31.253
+DBG 149.095568 vbus 19.669, vdd 10.286
+DBG 150.090468 bar 150.090465
+DBG 150.093220 t_chip 31.253
+DBG 150.095872 vbus 19.669, vdd 10.290
+DBG 151.090631 bar 151.090628
+DBG 151.093384 t_chip 31.253
+DBG 151.096039 vbus 19.828, vdd 10.273
+DBG 151.910876 motor dyn: settle 2272 loops, current baseline (sample 0 / sample 1) A -84.02 / 82.54 B -85.56 / 66.44 C -9.88 / 92.56 mA
+INF 151.923020 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 151.947651 motor dyn: speed:  0  +0.499 +0.0020 +0.1074    -0.00   +14.79    0  friction current   +90.21 mA
+INF 151.957719 motor dyn: speed:  1  +0.997 -0.0001 +0.2579    -0.00   +59.83    0  friction current   +86.84 mA
+INF 151.967751 motor dyn: speed:  2  +1.503 -0.0018 +0.3819    +0.00   +85.86    0  friction current   +86.02 mA
+INF 151.977774 motor dyn: speed:  3  +2.500 -0.0033 +0.5719    +0.00   +95.70    0  friction current   +86.50 mA
+INF 151.987791 motor dyn: speed:  4 +12.000 -0.0084 +2.2650    +0.01  +122.74    0  friction current  +121.84 mA
+INF 151.997805 motor dyn: speed:  5 +17.999 -0.0135 +3.3378    -0.00  +126.22    0  friction current  +126.01 mA
+INF 152.007818 motor dyn: speed:  6 +24.000 -0.0233 +4.4077    -0.01  +131.74    0  friction current  +131.79 mA
+INF 152.017838 motor dyn: speed:  7 +30.000 -0.0275 +5.4776    -0.00  +146.46    0  friction current  +146.52 mA
+INF 152.027857 motor dyn: speed:  8  -0.500 +0.0047 -0.1065    +0.00   -13.29    0  friction current   -89.85 mA
+INF 152.037875 motor dyn: speed:  9  -0.999 +0.0063 -0.2528    +0.00   -59.71    0  friction current   -88.04 mA
+INF 152.047886 motor dyn: speed: 10  -1.500 +0.0005 -0.3782    +0.00   -86.46    0  friction current   -87.23 mA
+INF 152.057907 motor dyn: speed: 11  -2.496 -0.0037 -0.5706    -0.01   -99.21    0  friction current   -87.16 mA
+INF 152.067922 motor dyn: speed: 12 -11.999 -0.0122 -2.2646    +0.00  -122.61    0  friction current  -121.81 mA
+INF 152.077938 motor dyn: speed: 13 -17.999 -0.0194 -3.3364    -0.00  -125.03    0  friction current  -124.84 mA
+INF 152.087954 motor dyn: speed: 14 -24.001 -0.0317 -4.4097    -0.02  -134.39    0  friction current  -134.48 mA
+INF 152.097967 motor dyn: speed: 15 -30.001 -0.0415 -5.4782    +0.01  -145.58    0  friction current  -145.67 mA
+INF 152.108150 motor dyn: speed: psi_m 7.0622 mWb (R 1.100 Ohm fixed, rms 11.42 mV), with R free: psi_m 7.0123 mWb, R 1.309 Ohm (rms 4.66 mV)
+INF 152.120887 motor dyn: speed: frame error eps0 0.063 deg el., speed term 12.93 us: delay t_d 266.3 us (output advance 279.2 us, timing 279.2 us, current advance 143.9 us), rms 5.16 mV
+INF 152.137344 motor dyn: speed: t_d - timing -12.9 us (timing sd 0.008 us). L sensitivity of t_d -29.9 us/mH (model L 0.750 mH): t_d = timing at L 0.318 mH. t_d sets no parameter
+INF 152.153463 motor dyn: speed: with the iron-loss term a |w_e|: t_d 276.5 us (sd 1.9, t_d - timing -2.7 us), iron-loss current a psi / L 63.3 mA (sd 11.4, model L 0.750 mH), flux lag 0.39 deg el., eps0 0.063 deg el., rms 2.81 mV (without the term 5.16 mV). Sets no parameter
+INF 152.177878 motor dyn: speed: friction from the measured current: tau_c 3.671 mN m, B 0.0139 mN m s (0.0872 mN m per rev/s), rms 0.196 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 152.199174 motor dyn: speed: detent torque current (J 4.24e-06 kg m^2): level  w rev/s  h 6: amplitude mA, phase deg (of the h phi frame), J part mA  h 12: amplitude mA, phase deg
+INF 152.215455 motor dyn: speed: detent  0  +0.499   186.57    -2.3  40.89     8.65   +87.4
+INF 152.223723 motor dyn: speed: detent  1  +0.997   185.72    -0.8  51.76    10.93   +82.2
+INF 152.231944 motor dyn: speed: detent  2  +1.503   187.39    +1.3  58.03    16.14   +79.9
+INF 152.240160 motor dyn: speed: detent  8  -0.500   185.28    -1.2  41.62    10.15   -92.9
+INF 152.248365 motor dyn: speed: detent  9  -0.999   185.13    -2.4  51.62    13.17   -83.6
+INF 152.256576 motor dyn: speed: detent 10  -1.500   186.19    -4.2  57.59    17.11   -80.8
+INF 152.264840 motor dyn: speed: detent with J free: h 6 183.82 mA, phase -1.6 deg, J 4.46e-06 kg m^2 (J used: 4.24e-06)
+INF 152.275655 motor dyn: speed: detent mean: h 6 185.97 mA, phase -1.6 deg, sd of the levels 5.54 mA; h 12 1.61 mA, phase -29.6 deg. Spin test: h 6 252.73 mA, phase -2.1 deg
+INF 152.291155 motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)
+INF 152.304123 motor dyn: speed: parameters set: psi_m 7.0622 mWb, theta0 207.78 deg el., current friction tau_ci 3.671 mN m, B_i 0.0139 mN m s (output advance 279.2 us, not changed)
+DBG 152.320273 loop state request off
+INF 152.323722 motor dyn: sequence done
+DBG 152.327356 bar 152.327353
+DBG 152.330094 t_chip 30.784
+DBG 152.332758 vbus 20.005, vdd 10.290
+DBG 153.327697 bar 153.327695
+DBG 153.330452 t_chip 30.784
+DBG 153.333110 vbus 20.025, vdd 10.286
+DBG 154.328000 bar 154.327997
+DBG 154.330749 t_chip 31.253
+DBG 154.333404 vbus 20.005, vdd 10.269
+DBG 155.328123 bar 155.328120
+DBG 155.330871 t_chip 30.784
+DBG 155.333523 vbus 20.005, vdd 10.278
+DBG 156.328183 bar 156.328180
+DBG 156.330926 t_chip 31.721
+DBG 156.333579 vbus 19.966, vdd 10.282
+DBG 157.328273 bar 157.328271
+DBG 157.331021 t_chip 31.721
+DBG 157.333673 vbus 20.025, vdd 10.269
+DBG 158.328325 bar 158.328323
+DBG 158.331072 t_chip 31.253
+DBG 158.333721 vbus 20.005, vdd 10.273
+DBG 159.328341 bar 159.328339
+DBG 159.331087 t_chip 30.784
+DBG 159.333738 vbus 19.966, vdd 10.273
+DBG 160.328525 bar 160.328522
+DBG 160.331271 t_chip 31.253
+DBG 160.333920 vbus 19.986, vdd 10.273
+DBG 161.328646 bar 161.328644
+DBG 161.331393 t_chip 31.253
+DBG 161.334046 vbus 20.025, vdd 10.269
+DBG 162.328751 bar 162.328750
+DBG 162.331502 t_chip 30.784
+DBG 162.334160 vbus 20.005, vdd 10.278
+DBG 163.328840 bar 163.328837
+DBG 163.331589 t_chip 31.253
+DBG 163.334244 vbus 20.025, vdd 10.278
+DBG 164.328954 bar 164.328951
+DBG 164.331705 t_chip 30.784
+DBG 164.334359 vbus 20.005, vdd 10.286
+DBG 165.329062 bar 165.329059
+DBG 165.331807 t_chip 30.784
+DBG 165.334461 vbus 19.986, vdd 10.282
+DBG 166.329201 bar 166.329198
+DBG 166.331950 t_chip 31.721
+DBG 166.334604 vbus 20.005, vdd 10.282
+DBG 167.329324 bar 167.329321
+DBG 167.332075 t_chip 31.253
+DBG 167.334726 vbus 19.966, vdd 10.273
+DBG 168.329495 bar 168.329492
+DBG 168.332242 t_chip 31.253
+DBG 168.334898 vbus 20.005, vdd 10.299
+DBG 169.329626 bar 169.329623
+DBG 169.332377 t_chip 31.721
+DBG 169.335031 vbus 20.005, vdd 10.282
+DBG 170.329667 bar 170.329664
+DBG 170.332417 t_chip 31.721
+DBG 170.335068 vbus 19.986, vdd 10.282
+DBG 171.329709 bar 171.329707
+DBG 171.332457 t_chip 31.253
+DBG 171.335111 vbus 20.025, vdd 10.273
+DBG 172.329833 bar 172.329830
+DBG 172.332581 t_chip 30.784
+DBG 172.335231 vbus 20.025, vdd 10.273
+DBG 173.330070 bar 173.330067
+DBG 173.332818 t_chip 31.253
+DBG 173.335471 vbus 20.025, vdd 10.273
+DBG 174.330197 bar 174.330194
+DBG 174.332948 t_chip 31.253
+DBG 174.335603 vbus 20.005, vdd 10.282
+DBG 175.330253 bar 175.330250
+DBG 175.333000 t_chip 31.721
+DBG 175.335650 vbus 19.986, vdd 10.278
+DBG 176.330356 bar 176.330354
+DBG 176.333106 t_chip 31.253
+DBG 176.335758 vbus 20.005, vdd 10.269
+DBG 177.330529 bar 177.330526
+DBG 177.333279 t_chip 31.253
+DBG 177.335930 vbus 20.005, vdd 10.282
+DBG 178.330773 bar 178.330770
+DBG 178.333522 t_chip 30.784
+DBG 178.336181 vbus 20.005, vdd 10.286
+DBG 179.330949 bar 179.330945
+DBG 179.333695 t_chip 31.721
+DBG 179.336347 vbus 20.005, vdd 10.273
+DBG 180.331081 bar 180.331078
+DBG 180.333828 t_chip 31.721
+DBG 180.336483 vbus 20.005, vdd 10.269
+DBG 181.331246 bar 181.331242
+DBG 181.333991 t_chip 31.721
+DBG 181.336647 vbus 20.025, vdd 10.282
+DBG 182.331320 bar 182.331318
+DBG 182.334067 t_chip 31.721
+DBG 182.336719 vbus 20.005, vdd 10.290
+DBG 183.331436 bar 183.331433
+DBG 183.334187 t_chip 31.253
+DBG 183.336839 vbus 20.005, vdd 10.282
+DBG 184.331566 bar 184.331563
+DBG 184.334311 t_chip 31.721
+DBG 184.336966 vbus 20.005, vdd 10.282
+DBG 185.331637 bar 185.331634
+DBG 185.334386 t_chip 31.721
+DBG 185.337036 vbus 20.005, vdd 10.278
+### 111.3 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 185.621113 process_line: loop_end_delay
+DBG 185.625090 process_command: loop_end_delay
+INF 185.629344 loop end delay 0 clocks, loop end after the wrap: min 24.020 mean 43.385 max 48.680 us (912273 loops)
+INF 185.639729 ADC IRQ: tail delay 0 clocks, after the wrap: start min 0.300 mean 0.326 max 0.353 us, end min 2.140 mean 2.170 max 2.400 us (4836979 IRQs)
+INF 185.653420 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 186.332311 bar 186.332308
+DBG 186.335060 t_chip 30.784
+DBG 186.337726 vbus 20.005, vdd 10.290
+### 112.6 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 186.900396 process_line: drv_dis
+DBG 186.903746 process_command: drv_dis
+INF 186.907594 TMC6200 disabled
+DBG 187.332492 bar 187.332489
+DBG 187.335241 t_chip 31.721
+DBG 187.337908 vbus 20.025, vdd 10.278
