@@ -12,7 +12,7 @@
 #define TMC_REG_OTP_PROG 0x06
 #define TMC_REG_OTP_READ 0x07
 #define TMC_REG_FACTORY_CONF 0x08
-// FCLKTRIM: FACTORY_CONF bits 4..0, and its OTP factory value in OTP_READ bits 4..0
+// FCLKTRIM: FACTORY_CONF bits 4..0
 #define TMC_FCLKTRIM_MASK (0x1Fu)
 #define TMC_REG_SHORT_CONF 0x09
 #define TMC_REG_DRV_CONF 0x0A
@@ -104,6 +104,25 @@ typedef struct {
 			uint32_t _res20_31:12;	// 0xFFF00000
 		};
 	} DRV_CONF;
+
+	// OTP byte 0 (datasheet 5.1.1): the power-up defaults of FCLKTRIM, of the SHORT_CONF short detection levels and of BBMCLKS
+	union  {
+		uint32_t reg;
+		struct {
+			uint32_t FCLKTRIM:5;	// 0x0000001F, factory clock trim
+			uint32_t S2_LEVEL:1;	// 0x00000020, 0: S2G_LEVEL = S2VS_LEVEL = 6, 1: 12
+			uint32_t BBM:2;			// 0x000000C0, BBMCLKS: 0: 4, 1..3: 1..3
+			uint32_t _res8_31:24;	// 0xFFFFFF00
+		};
+	} OTP_READ;
+
+	union  {
+		uint32_t reg;
+		struct {
+			uint32_t FCLKTRIM:5;	// 0x0000001F
+			uint32_t _res5_31:27;	// 0xFFFFFFE0
+		};
+	} FACTORY_CONF;
 
 } tmc_state_t;
 

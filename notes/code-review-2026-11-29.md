@@ -39,6 +39,12 @@ Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the co
 - Later (user decision): `drv_fclk` has no OTP limit now. It accepts 0..31. The init sets the OTP value at each boot. Board 2 (driver disabled): `drv_fclk 15` works (FACTORY_CONF 0x0f), then 14 again.
 - Later (user decision): `drv_fclk` does not read OTP_READ. Only the init reads it.
 - Later (user decision): `drv_fclk` does not check the FACTORY_CONF read. It masks the read with `TMC_FCLKTRIM_MASK` (bits 4..0). Board 2: 14, 12, 12, 14.
+- Later (user decision): the init sets all OTP-backed registers to their OTP power-up defaults (datasheet 5.1, 5.1.1). OTP byte 0 has the defaults of FCLKTRIM (bits 4..0), of the short detection levels S2VS_LEVEL and S2G_LEVEL (bit 5: 6 or 12) and of BBMCLKS (bits 7..6).
+  - SHORT_CONF: before this change, the init did not write it. Now it gets the power-up defaults: S2 levels from the OTP, SHORTFILTER 1, shortdelay 0, RETRY 3, protect_parallel 1, both short detectors on.
+  - FACTORY_CONF: FCLKTRIM from the OTP.
+  - DRV_CONF: BBMCLKS stays the firmware value (`TMC_BBMCLKS`, the config key `bbmclks`), not the OTP default.
+  - `tmc6200_read_state` also reads OTP_READ and FACTORY_CONF. `_config_matches` also checks SHORT_CONF and FACTORY_CONF, and `_write_config` writes them. Thus `smol_drv_enable` also writes them again after a TMC6200 reset. `drv_fclk` writes the trim to `_config`, so the enable keeps a test trim. `drv_io` prints all registers.
+  - Board 2 (OTP_READ 0x0e): old firmware `drv_fclk 12`, then a flash of the new firmware. `drv_io`: SHORT_CONF 0x13010606 (S2 levels 6), DRV_CONF 0x00080004, FACTORY_CONF 0x0e. Then `drv_fclk 12`, `drv_en` (no "configuration lost", FACTORY_CONF 0x0c), `drv_dis`, `drv_fclk 14`. No motor test.
 
 ## 3. Open points (not changed)
 

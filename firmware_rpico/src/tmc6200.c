@@ -23,7 +23,7 @@
  */
 
 #define TMC_RW_BLOCK_SIZE 5
-#define TMC_STATE_NUM_REGISTERS 5
+#define TMC_STATE_NUM_REGISTERS 7
 
 static spi_inst_t *m_spi = NULL;
 static int m_spi_mosi_pin;
@@ -102,6 +102,8 @@ int tmc6200_read_state(tmc_state_t* state) {
 		TMC_REG_IOIN,
 		TMC_REG_SHORT_CONF,
 		TMC_REG_DRV_CONF,
+		TMC_REG_OTP_READ,
+		TMC_REG_FACTORY_CONF,
 	};
 
 	uint8_t rx[TMC_STATE_NUM_REGISTERS][TMC_RW_BLOCK_SIZE] = {{0}};
@@ -117,6 +119,8 @@ int tmc6200_read_state(tmc_state_t* state) {
 	state->IOIN.reg = (rx[2][1] << 24) | (rx[2][2] << 16) | (rx[2][3] << 8) | (rx[2][4] << 0);
 	state->SHORT_CONF.reg = (rx[3][1] << 24) | (rx[3][2] << 16) | (rx[3][3] << 8) | (rx[3][4] << 0);
 	state->DRV_CONF.reg = (rx[4][1] << 24) | (rx[4][2] << 16) | (rx[4][3] << 8) | (rx[4][4] << 0);
+	state->OTP_READ.reg = (rx[5][1] << 24) | (rx[5][2] << 16) | (rx[5][3] << 8) | (rx[5][4] << 0);
+	state->FACTORY_CONF.reg = (rx[6][1] << 24) | (rx[6][2] << 16) | (rx[6][3] << 8) | (rx[6][4] << 0);
 
 	return 0;
 }

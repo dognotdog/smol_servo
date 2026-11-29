@@ -277,8 +277,10 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 			err_println("drv_io: read failed");
 			return;
 		}
-		info_println("drv_io: UH %u UL %u VH %u VL %u WH %u WL %u DRV_EN %u, GSTAT 0x%08" PRIx32 ", GCONF 0x%08" PRIx32,
-			st.IOIN.UH, st.IOIN.UL, st.IOIN.VH, st.IOIN.VL, st.IOIN.WH, st.IOIN.WL, st.IOIN.DRV_EN, st.GSTAT.reg, st.GCONF.reg);
+		info_println("drv_io: UH %u UL %u VH %u VL %u WH %u WL %u DRV_EN %u, GSTAT 0x%08" PRIx32 ", GCONF 0x%08" PRIx32 ", SHORT_CONF 0x%08" PRIx32
+			", DRV_CONF 0x%08" PRIx32 ", OTP_READ 0x%08" PRIx32 ", FACTORY_CONF 0x%08" PRIx32,
+			st.IOIN.UH, st.IOIN.UL, st.IOIN.VH, st.IOIN.VL, st.IOIN.WH, st.IOIN.WL, st.IOIN.DRV_EN, st.GSTAT.reg, st.GCONF.reg, st.SHORT_CONF.reg,
+			st.DRV_CONF.reg, st.OTP_READ.reg, st.FACTORY_CONF.reg);
 	}
 	else if (0 == strcmp("drv_fclk", cmd)) {
 		// drv_fclk [trim 0..31]: TMC6200 FCLKTRIM (clock trim), test only. No argument: read.

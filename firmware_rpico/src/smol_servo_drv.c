@@ -33,6 +33,10 @@
 
 #define GCONF_WRITE_MASK 0x000000FFu
 #define DRV_CONF_WRITE_MASK 0x000F001Fu
+// SHORT_CONF: S2VS_LEVEL, S2G_LEVEL, SHORTFILTER, shortdelay, RETRY, protect_parallel, disable_S2G, disable_S2VS
+#define SHORT_CONF_WRITE_MASK 0x73130F0Fu
+// OTP_READ has only the OTP byte: other bits set are a bad SPI read
+#define OTP_READ_MASK 0x000000FFu
 // GSTAT flags that prevent the enable: drv_ot, uv_cp, s2g*, s2vs*. drv_otpw and shortdet_* are for information only.
 #define GSTAT_ERROR_MASK 0x0000666Cu
 #define GSTAT_ALL_MASK 0x0000777Fu
@@ -55,25 +59,26 @@ static drv_init_result_t _init_result = DRV_INIT_NOT_RUN;
 static tmc_state_t _state_before;
 static tmc_state_t _state_after;
 static tmc_state_t _config;
-// FCLKTRIM: the OTP factory value, and FACTORY_CONF before the init (-1: not read)
-static int32_t _fclktrim_otp = -1;
-static int32_t _fclktrim_before = -1;
 static bool _drv_enabled = false;
 
 static void _log_state(const char* label, const tmc_state_t* state) {
-	dbg_println("TMC6200 %s GCONF 0x%08" PRIx32 " GSTAT 0x%08" PRIx32 " IOIN 0x%08" PRIx32 " SHORT_CONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32,
-		label, state->GCONF.reg, state->GSTAT.reg, state->IOIN.reg, state->SHORT_CONF.reg, state->DRV_CONF.reg);
+	dbg_println("TMC6200 %s GCONF 0x%08" PRIx32 " GSTAT 0x%08" PRIx32 " IOIN 0x%08" PRIx32 " SHORT_CONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " OTP_READ 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32,
+		label, state->GCONF.reg, state->GSTAT.reg, state->IOIN.reg, state->SHORT_CONF.reg, state->DRV_CONF.reg, state->OTP_READ.reg, state->FACTORY_CONF.reg);
 }
 
 static bool _config_matches(const tmc_state_t* state) {
 	bool gconf_ok = ((state->GCONF.reg ^ _config.GCONF.reg) & GCONF_WRITE_MASK) == 0;
+	bool short_conf_ok = ((state->SHORT_CONF.reg ^ _config.SHORT_CONF.reg) & SHORT_CONF_WRITE_MASK) == 0;
 	bool drv_conf_ok = ((state->DRV_CONF.reg ^ _config.DRV_CONF.reg) & DRV_CONF_WRITE_MASK) == 0;
-	return gconf_ok && drv_conf_ok;
+	bool fclk_ok = ((state->FACTORY_CONF.reg ^ _config.FACTORY_CONF.reg) & TMC_FCLKTRIM_MASK) == 0;
+	return gconf_ok && short_conf_ok && drv_conf_ok && fclk_ok;
 }
 
 static void _write_config(void) {
 	tmc6200_write_register(TMC_REG_GCONF, _config.GCONF.reg);
+	tmc6200_write_register(TMC_REG_SHORT_CONF, _config.SHORT_CONF.reg);
 	tmc6200_write_register(TMC_REG_DRV_CONF, _config.DRV_CONF.reg);
+	tmc6200_write_register(TMC_REG_FACTORY_CONF, _config.FACTORY_CONF.reg);
 }
 
 /**
@@ -102,7 +107,13 @@ void smol_drv_init(void) {
 		_init_result = DRV_INIT_NOT_FOUND;
 		return;
 	}
+	if (_state_before.OTP_READ.reg & ~OTP_READ_MASK) {
+		_init_result = DRV_INIT_READ_FAILED;
+		return;
+	}
 
+	// An MCU reset does not reset the TMC6200, so all writable registers get a defined value here. The OTP-backed fields
+	// (FCLKTRIM, S2VS_LEVEL, S2G_LEVEL) get their OTP power-up defaults (datasheet 5.1, 5.1.1), so that a test value does not stay after a reset.
 	_config = _state_before;
 
 	_config.GCONF.reg &= ~GCONF_WRITE_MASK;
@@ -115,30 +126,35 @@ void smol_drv_init(void) {
 	_config.GCONF.amplifier_off = 0;
 	_config.GCONF.test_mode = 0;
 
+	// SHORT_CONF: the power-up defaults, with the short detection levels from the OTP
+	const uint32_t s2_level = _state_before.OTP_READ.S2_LEVEL ? 12 : 6;
+	_config.SHORT_CONF.reg = 0;
+	_config.SHORT_CONF.S2VS_LEVEL = s2_level;
+	_config.SHORT_CONF.S2G_LEVEL = s2_level;
+	_config.SHORT_CONF.SHORTFILTER = 1;
+	_config.SHORT_CONF.shortdelay = 0;
+	_config.SHORT_CONF.RETRY = 3;
+	_config.SHORT_CONF.protect_parallel = 1;
+	_config.SHORT_CONF.disable_S2G = 0;
+	_config.SHORT_CONF.disable_S2VS = 0;
+
+	// DRV_CONF: BBMCLKS is the firmware value (the config can change it), not the OTP default
 	_config.DRV_CONF.BBMCLKS = TMC_BBMCLKS;
 	_config.DRV_CONF.OTSELECT = TMC_OTSELECT;
 	_config.DRV_CONF.DRVSTRENGTH = TMC_DRVSTRENGTH;
 
-	_write_config();
+	// FACTORY_CONF: the OTP factory clock trim
+	_config.FACTORY_CONF.reg = 0;
+	_config.FACTORY_CONF.FCLKTRIM = _state_before.OTP_READ.FCLKTRIM;
 
-	// FACTORY_CONF (FCLKTRIM) is volatile, and an MCU reset does not reset the TMC6200: set it to the OTP factory value (OTP_READ bits 4..0),
-	// so that a value from drv_fclk does not stay after a reset. OTP_READ has only the OTP byte (bits 7..0): other bits are a bad SPI read.
-	const uint32_t otp = tmc6200_read_register(TMC_REG_OTP_READ);
-	if (otp & ~0xFFu) {
-		_init_result = DRV_INIT_READ_FAILED;
-		return;
-	}
-	_fclktrim_otp = (int32_t)(otp & TMC_FCLKTRIM_MASK);
-	_fclktrim_before = (int32_t)(tmc6200_read_register(TMC_REG_FACTORY_CONF) & TMC_FCLKTRIM_MASK);
-	tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)_fclktrim_otp);
+	_write_config();
 
 	if (tmc6200_read_state(&_state_after) != 0) {
 		_init_result = DRV_INIT_READ_FAILED;
 		return;
 	}
 
-	const bool fclk_ok = (tmc6200_read_register(TMC_REG_FACTORY_CONF) == (uint32_t)_fclktrim_otp);
-	_init_result = (_config_matches(&_state_after) && fclk_ok) ? DRV_INIT_OK : DRV_INIT_READBACK_FAILED;
+	_init_result = _config_matches(&_state_after) ? DRV_INIT_OK : DRV_INIT_READBACK_FAILED;
 }
 
 /**
@@ -163,13 +179,14 @@ void smol_drv_log_status(void) {
 	_log_state("after init", &_state_after);
 
 	if (_init_result == DRV_INIT_READBACK_FAILED) {
-		err_println("TMC6200 readback GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32 ", expected GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32,
-			_state_after.GCONF.reg, _state_after.DRV_CONF.reg, tmc6200_read_register(TMC_REG_FACTORY_CONF), _config.GCONF.reg, _config.DRV_CONF.reg, (uint32_t)_fclktrim_otp);
+		err_println("TMC6200 readback failed, expected GCONF 0x%08" PRIx32 " SHORT_CONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32,
+			_config.GCONF.reg, _config.SHORT_CONF.reg, _config.DRV_CONF.reg, _config.FACTORY_CONF.reg);
 		return;
 	}
 
-	info_println("TMC6200 configured, defaults: gain %.0f, BBMCLKS %d, DRVSTRENGTH %d, FCLKTRIM %" PRId32 " (OTP, before the init %" PRId32 ")",
-		smol_drv_isense_gain(), TMC_BBMCLKS, TMC_DRVSTRENGTH, _fclktrim_otp, _fclktrim_before);
+	info_println("TMC6200 configured, defaults: gain %.0f, BBMCLKS %d, DRVSTRENGTH %d, S2 levels %u (OTP), FCLKTRIM %u (OTP, before the init %u)",
+		smol_drv_isense_gain(), TMC_BBMCLKS, TMC_DRVSTRENGTH, (unsigned)_config.SHORT_CONF.S2VS_LEVEL, (unsigned)_config.FACTORY_CONF.FCLKTRIM,
+		(unsigned)_state_before.FACTORY_CONF.FCLKTRIM);
 }
 
 static int _gain_to_code(int32_t gain) {
@@ -303,15 +320,18 @@ bool smol_drv_is_enabled(void) {
 
 /**
  * Test only: TMC6200 FCLKTRIM (FACTORY_CONF, the clock trim). trim < 0: read only, else write trim (0..31). Also with the driver enabled.
- * Volatile: smol_drv_init sets the OTP value. Returns FCLKTRIM, or -1.
+ * Not in the configuration file: smol_drv_init sets the OTP value. Returns FCLKTRIM, or -1.
  */
 int32_t smol_drv_fclktrim(int32_t trim) {
 	if (_init_result != DRV_INIT_OK) {
 		err_println("TMC6200 FCLKTRIM: init not complete");
 		return -1;
 	}
-	if (trim >= 0)
-		tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)trim & TMC_FCLKTRIM_MASK);
+	if (trim >= 0) {
+		// in _config, so that the configuration check of smol_drv_enable keeps the value
+		_config.FACTORY_CONF.FCLKTRIM = (uint32_t)trim & TMC_FCLKTRIM_MASK;
+		tmc6200_write_register(TMC_REG_FACTORY_CONF, _config.FACTORY_CONF.reg);
+	}
 	const uint32_t trim_now = tmc6200_read_register(TMC_REG_FACTORY_CONF) & TMC_FCLKTRIM_MASK;
 	info_println("TMC6200 FCLKTRIM %" PRIu32, trim_now);
 	return (int32_t)trim_now;
@@ -361,7 +381,8 @@ int smol_drv_enable(void) {
 		return -1;
 	}
 	if (!_config_matches(&state)) {
-		warn_println("TMC6200 enable: configuration lost (GCONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 "), write again", state.GCONF.reg, state.DRV_CONF.reg);
+		warn_println("TMC6200 enable: configuration lost (GCONF 0x%08" PRIx32 " SHORT_CONF 0x%08" PRIx32 " DRV_CONF 0x%08" PRIx32 " FACTORY_CONF 0x%08" PRIx32 "), write again",
+			state.GCONF.reg, state.SHORT_CONF.reg, state.DRV_CONF.reg, state.FACTORY_CONF.reg);
 		_write_config();
 	}
 
