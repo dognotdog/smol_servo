@@ -37,6 +37,7 @@ Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the co
 - Later (user decision): `smol_drv_init` sets FACTORY_CONF to the OTP value (OTP_READ bits 4..0) and checks the readback. Thus a value from `drv_fclk` does not stay after an MCU reset (a flash with picotool does not reset the TMC6200). The boot status line gives FCLKTRIM and the value before the init. Board 2, `drv_fclk 12`, then an MCU reset (flash of the same image): the firmware before this change still has FCLKTRIM 12, the new firmware has 14. A `picotool reboot` with the old firmware left board 2 without USB (20 V, 17 mA); a power cycle of hub port 1 (off 4 s, on) recovered it.
 - Later (user decision): a change at runtime is permitted. `drv_fclk` now also writes with the driver enabled. The OTP limit stays. Board 2 (`board2-fclk-runtime-2026-11-29.log`, driver enabled, 20 V): 12 and 14 work, 15 is refused, no driver error. End state: FCLKTRIM 14.
 - Later (user decision): `drv_fclk` has no OTP limit now. It accepts 0..31. The init sets the OTP value at each boot. Board 2 (driver disabled): `drv_fclk 15` works (FACTORY_CONF 0x0f), then 14 again.
+- Later (user decision): `drv_fclk` does not read OTP_READ. Only the init reads it.
 
 ## 3. Open points (not changed)
 

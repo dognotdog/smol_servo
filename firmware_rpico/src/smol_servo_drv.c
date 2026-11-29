@@ -316,13 +316,7 @@ int32_t smol_drv_fclktrim(int32_t trim) {
 		err_println("TMC6200 FCLKTRIM: init not complete");
 		return -1;
 	}
-	// OTP_READ has the OTP byte 0 (bits 7..0), FACTORY_CONF only FCLKTRIM (bits 4..0): other bits set are a bad SPI read (for example MISO high)
-	const uint32_t otp = tmc6200_read_register(TMC_REG_OTP_READ);
-	if (otp & ~0xFFu) {
-		err_println("TMC6200 OTP_READ read 0x%08" PRIx32 " not valid (bits above the OTP byte set)", otp);
-		return -1;
-	}
-	const int32_t trim_otp = (int32_t)(otp & 0x1Fu);
+	// FACTORY_CONF has only FCLKTRIM (bits 4..0): other bits set are a bad SPI read (for example MISO high)
 	uint32_t reg = _read_factory_conf();
 	if (reg & ~0x1Fu) {
 		err_println("TMC6200 FACTORY_CONF read 0x%08" PRIx32 " not valid (bits above FCLKTRIM set)", reg);
@@ -336,7 +330,7 @@ int32_t smol_drv_fclktrim(int32_t trim) {
 		tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)trim);
 		reg = _read_factory_conf();
 	}
-	info_println("TMC6200 FACTORY_CONF 0x%08" PRIx32 ", FCLKTRIM %" PRIu32 " (OTP factory value %" PRId32 ", OTP_READ 0x%02" PRIx32 "; FACTORY_CONF is volatile)", reg, reg & 0x1Fu, trim_otp, otp);
+	info_println("TMC6200 FACTORY_CONF 0x%08" PRIx32 ", FCLKTRIM %" PRIu32 " (volatile, the init sets the OTP value)", reg, reg & 0x1Fu);
 	return (int32_t)(reg & 0x1Fu);
 }
 
