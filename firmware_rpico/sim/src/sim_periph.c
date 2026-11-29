@@ -65,12 +65,10 @@ void smol_adc_start(void) {
 	sim_adc_started = true;
 }
 
-void smol_adc_get_isense_values(float values[3][2], uint32_t times[3][2]) {
+void smol_adc_get_isense_values(float values[3][2]) {
 	for (size_t i = 0; i < 3; ++i) {
-		for (size_t j = 0; j < 2; ++j) {
+		for (size_t j = 0; j < 2; ++j)
 			values[i][j] = sim_adc_read_buf[i][j] * ADC_COUNT_TO_VOLTAGE;
-			times[i][j] = sim_adc_time_buf[i][j];
-		}
 	}
 }
 

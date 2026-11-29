@@ -70,8 +70,6 @@
 // 4 ADC reads for every interrupt 
 #define ADC_PATTERN_BLOCK_SIZE 4
 #define ADC_PATTERN_NUM_BLOCKS 3
-// time from the hold of the last sample in a block to the FIFO threshold IRQ (the end of its conversion)
-#define ADC_IRQ_HOLD_OFFSET_CLOCKS (2*SMOL_SERVO_ADC_CENTER_COUNT - SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT)
 
 /*
  * The ADC trigger slice wraps (DMA request = trigger) every SMOL_SERVO_ADC_PERIOD_CLOCKS. The 4 trigger slots of a bridge PWM period are at k * SMOL_SERVO_ADC_PERIOD_CLOCKS - SMOL_SERVO_ADC_ADVANCE_COUNT (k = 0..3) after counter 0.
@@ -116,7 +114,6 @@ static uint32_t _adc_cs_buf[ADC_PATTERN_NUM_BLOCKS][ADC_PATTERN_BLOCK_SIZE];
 static uint32_t _adc_cs_ringbuf[ADC_RINGBUF_NUM_BLOCKS][ADC_PATTERN_BLOCK_SIZE] __attribute__((aligned(4*ADC_RINGBUF_WORDS)));
 
 static volatile uint32_t _adc_read_buf[NUM_ADC_CHANNELS][2];
-static volatile uint32_t _adc_time_buf[NUM_ADC_CHANNELS][2];
 
 uint32_t smol_adc_block_index(void) {
 	return _block_index;
@@ -297,12 +294,6 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 		_adc_read_buf[block_complete_index][1] = samples[2];
 		_adc_read_buf[2*block_complete_index + 3][0] = samples[1];
 		_adc_read_buf[2*block_complete_index + 4][0] = samples[3];
-
-		// TIME: we're executed roughly at the end of the conversion of the 4th sample. The conversion ends 2us (2 * SMOL_SERVO_ADC_CENTER_COUNT) after the trigger, and the trigger is SMOL_SERVO_ADC_TRIGGER_TO_HOLD_COUNT before the hold. So the hold of the 4th sample is ADC_IRQ_HOLD_OFFSET_CLOCKS before now.
-		_adc_time_buf[block_complete_index][0] = t_clocks - 3 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
-		_adc_time_buf[block_complete_index][1] = t_clocks - 1 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
-		_adc_time_buf[2*block_complete_index + 3][0] = t_clocks - 2 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
-		_adc_time_buf[2*block_complete_index + 4][0] = t_clocks - 0 *SMOL_SERVO_ADC_PERIOD_CLOCKS - ADC_IRQ_HOLD_OFFSET_CLOCKS;
 	}
 
 	// refill CS pattern. This is a software op because of the power-of-two restriction on DMA ringbuffer sizes, but we have a 3x factor for our 3-phase pattern.
@@ -548,14 +539,12 @@ static float _adc_to_temperature_celsius(uint16_t sample) {
 	return t_celsius;
 }
 
-void __not_in_flash_func(smol_adc_get_isense_values)(float values[3][2], uint32_t times[3][2]) {
+void __not_in_flash_func(smol_adc_get_isense_values)(float values[3][2]) {
 	for (size_t i = 0; i < 3; ++i) {
 		uint16_t sample0 = _adc_read_buf[i][0];
 		uint16_t sample1 = _adc_read_buf[i][1];
 		values[i][0] = sample0 * ADC_COUNT_TO_VOLTAGE;
 		values[i][1] = sample1 * ADC_COUNT_TO_VOLTAGE;
-		times[i][0] = _adc_time_buf[i][0];
-		times[i][1] = _adc_time_buf[i][1];
 	}
 }
 

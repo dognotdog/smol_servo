@@ -265,7 +265,7 @@ static float _bin_q2[2][DYN_BINS];
 
 static float _coast[DYN_COAST_N];
 
-// speed level trace (step 2b, dyn_speed_dump): per constant-speed segment, DYN_TR_N box means over _tr_dec[s] loops from _tr_k0[s] (1 mech. rev)
+// speed level trace (step 2b with id_trace 1, dyn_speed_dump): per constant-speed segment, DYN_TR_N box means over _tr_dec[s] loops from _tr_k0[s] (1 mech. rev)
 // channels (int16): phase currents sample 0 and 1 after the baseline A0 A1 B0 B1 C0 C1 (0.1 mA), duties A B C (cc x10, the output of the loop),
 // i_d i_q (0.1 mA, i_q with the detent part), u_d u_q (mV), speed (rad/s x100), frame angle at the bin start (rev x 65536, uint16)
 #define DYN_TR_SEG (8u)
@@ -1032,6 +1032,8 @@ static struct {
 	// coast settings
 	float coast_w;
 	uint32_t coast_reps;
+	// speed levels: record the trace (_trc, dyn_speed_dump). id_trace sets it. Off by default: it adds approx. 4.7 us to each loop while it records.
+	bool trace;
 } _seq = {
 	// 0: the EMF speed limit of the motor (_w_emf)
 	.coast_w = 0.0f,
@@ -1341,7 +1343,7 @@ static int _prepare_speed(bool hot) {
 	_tr_m = 0u;
 	for (size_t c = 0; c < DYN_TR_CH - 1u; ++c)
 		_tr_acc[c] = 0.0f;
-	_c.trace = true;
+	_c.trace = _seq.trace;
 	float total = 0.0f;
 	for (uint32_t s = 0; s < _c.nseg; ++s)
 		total += (float)_seg[s].loops / DYN_FLOOP;
@@ -2715,8 +2717,23 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		for (uint32_t i = 0; i < _d.coast_n; i += st)
 			info_println("motor dyn: coast %4" PRIu32 " %.2f", i, _coast[i]);
 	}
+	else if (!strcmp(cmd, "id_trace")) {
+		// id_trace <0|1>: the speed levels record the trace (dyn_speed_dump). Off by default (loop time).
+		double v[1] = {_seq.trace ? 1.0 : 0.0};
+		if ((_args_f(args, v, 1) != 1) || !((v[0] == 0.0) || (v[0] == 1.0))) {
+			warn_println("usage: id_trace <0|1> (the trace of the speed levels for dyn_speed_dump, approx. 4.7 us more loop time while it records; now %u)", _seq.trace ? 1u : 0u);
+			return true;
+		}
+		_seq.trace = (v[0] != 0.0);
+		info_println("motor dyn: trace of the speed levels %s", _seq.trace ? "on" : "off");
+	}
 	else if (!strcmp(cmd, "dyn_speed_dump")) {
-		// dyn_speed_dump: the trace of the last speed levels (step 2b). Channels: see _trc.
+		// dyn_speed_dump: the trace of the last speed levels (step 2b, id_trace 1). Channels: see _trc.
+		uint32_t n_tr = 0u;
+		for (uint32_t s = 0; s < DYN_TR_SEG; ++s)
+			n_tr += _tr_cnt[s];
+		if (n_tr == 0u)
+			warn_println("motor dyn: speed dump: no trace recorded (id_trace 1 before the speed levels)");
 		info_println("motor dyn: speed dump: %u segments, %u bins, loop %.0f Hz, VBUS %.3f V, cc/V %.3f, np %u, theta0 %.5f rev, t_adv %.3g s, base A %.5f B %.5f C %.5f A, terminals a %u b %u c %u",
 			DYN_TR_SEG, DYN_TR_N, DYN_FLOOP, _p.vbus, _k.cc_per_v, (unsigned)_p.np, _p.theta0, _p.t_adv, _d.base[0], _d.base[1], _d.base[2], (unsigned)_k.ta, (unsigned)_k.tb, (unsigned)_k.tc);
 		for (uint32_t s = 0; s < DYN_TR_SEG; ++s)

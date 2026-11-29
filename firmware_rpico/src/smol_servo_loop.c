@@ -226,19 +226,17 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	 * - `now_clocks` current PWM wrap sytem timestamp
 	 * - magnetic encoder reads
 	 * - current sensor reads
+	 * The sample ages are constants of the hardware timing, the loop does not measure them.
 	 */
 
 	// ADC values are at highest sample rate, so do that first
 	float isense_values[SMOL_SERVO_PHASES][2];
-	uint32_t isense_times_clocks[SMOL_SERVO_PHASES][2];
-	smol_adc_get_isense_values(isense_values, isense_times_clocks);
+	smol_adc_get_isense_values(isense_values);
 
 	uint32_t now_clocks = _timer1_sample_dma_buf[0];
 
 	uint32_t mag_reading_values[2];
-	int32_t mag_reading_ages_ns[2];
 	smol_mag_get_reading_values(mag_reading_values);
-	smol_mag_get_reading_ages_ns(mag_reading_ages_ns);
 
 	/**
 	 * This is our core servo loop. We need to figure out what the next set of 3 PWM cycles should look like.
