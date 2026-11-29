@@ -53,6 +53,9 @@
 
 #define FOC_FLOOP ((float)SMOL_SERVO_LOOP_FREQ_HZ)
 #define FOC_DT (1.0f / FOC_FLOOP)
+// PWM period (s): the time between the 3 output periods of one loop
+#define FOC_T_PWM (FOC_DT / (float)SMOL_SERVO_PWM_PER_LOOP)
+_Static_assert(SMOL_SERVO_LOOP_PERIOD_CLOCKS == SMOL_SERVO_PWM_PER_LOOP * SMOL_SERVO_BRIDGE_PWM_PERIOD_CLOCKS, "3 PWM periods per loop");
 #define FOC_CPT (16384u)
 #define FOC_TWO_PI (6.28318530718f)
 #define FOC_CC_ZERO (625.0f)
@@ -612,27 +615,56 @@ static float __not_in_flash_func(_det_y)(float adv_s) {
 	return _k.h_a[0] * s1 + _k.h_b[0] * c1 + _k.h_a[1] * s2 + _k.h_b[1] * c2 + _k.h_a[2] * s4 + _k.h_b[2] * c4 + _k.h_a[3] * s8 + _k.h_b[3] * c8;
 }
 
-static float __not_in_flash_func(_clamp_cc)(float cc) {
-	if (cc < FOC_CC_MIN)
-		return FOC_CC_MIN;
-	if (cc > FOC_CC_MAX)
-		return FOC_CC_MAX;
-	return cc;
+// duty limits of the output (the cc limits, FOC_CC_MIN and FOC_CC_MAX)
+#define FOC_DUTY_MIN (FOC_CC_MIN / FOC_CC_FULL)
+#define FOC_DUTY_MAX (FOC_CC_MAX / FOC_CC_FULL)
+_Static_assert(FOC_CC_ZERO * 2.0f == FOC_CC_FULL, "duty 0.5 is cc zero");
+
+// clamp to the duty limits. NaN passes: smol_duty_to_cc gives 0 (as before with the cc clamp).
+static __force_inline float _clamp_duty(float d) {
+	if (d < FOC_DUTY_MIN)
+		return FOC_DUTY_MIN;
+	if (d > FOC_DUTY_MAX)
+		return FOC_DUTY_MAX;
+	return d;
 }
 
-// winding voltages to the 3 duties (all PWM periods of the next loop)
-static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float u2) {
-	const float us = -0.5f * (u1 + u2);
-	float cc[SMOL_SERVO_PHASES];
-	cc[_k.ts] = _clamp_cc(FOC_CC_ZERO + us * _k.cc_per_v);
-	cc[_k.ta] = _clamp_cc(FOC_CC_ZERO + (us + u1) * _k.cc_per_v);
-	cc[_k.tc] = _clamp_cc(FOC_CC_ZERO + (us + u2) * _k.cc_per_v);
-	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
-		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			out->duty[k][p] = cc[p] * (1.0f / FOC_CC_FULL);
-			out->enable[k][p] = true;
-		}
-	}
+// terminal voltages v0, v1, v2 of terminals t0, t1, t2 to the duties of PWM period k (g: duty per V)
+static __force_inline void _out_k(smol_bridge_out_t* out, size_t k, size_t t0, size_t t1, size_t t2, float v0, float v1, float v2, float g) {
+	float base = 0.5f;
+	out->duty[k][t0] = _clamp_duty(base + v0 * g);
+	out->duty[k][t1] = _clamp_duty(base + v1 * g);
+	out->duty[k][t2] = _clamp_duty(base + v2 * g);
+	out->enable[k][t0] = true;
+	out->enable[k][t1] = true;
+	out->enable[k][t2] = true;
+}
+
+// winding voltages to the duties of the 3 PWM periods of the next loop.
+// Output of each PWM period: the frame angle of (u1, u2) is at period k1, the mean time of the 3 periods (notes/timing-review.md 3).
+// Periods k0 and k2 are one PWM period earlier and later: their voltage vectors turn by -we T_pwm and +we T_pwm (we: electrical speed of the frame, rad/s).
+// sin and cos to the third and second order: at |we T_pwm| 0.1 rad (955 Hz electrical) the errors are below 1e-7 and 5e-6.
+// The terminal voltages are linear in (u1, u2): x are those of period k1, y those of the vector turned by +90 deg el. Period k0 is c x - s y, k2 is c x + s y.
+// Straight-line code (no loops, no arrays): the 3 periods cost core 1 time in each loop.
+static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float u2, float we) {
+	_Static_assert(SMOL_SERVO_PWM_PER_LOOP == 3, "periods k0, k1, k2");
+	const float d = we * FOC_T_PWM;
+	const float d2 = d * d;
+	const float s = d * (1.0f - d2 * (1.0f / 6.0f));
+	const float c = 1.0f - 0.5f * d2;
+	const float g = _k.cc_per_v * (1.0f / FOC_CC_FULL);
+	// terminals S (shared), A, C: S = -(u1 + u2) / 2, A = S + u1 = (u1 - u2) / 2, C = S + u2 = -A.
+	// The vector turned by +90 deg el. (-u2, u1) gives S = -A, A = S (of the k1 values).
+	const float x0 = -0.5f * (u1 + u2);
+	const float x1 = 0.5f * (u1 - u2);
+	const size_t t0 = _k.ts, t1 = _k.ta, t2 = _k.tc;
+	const float cx0 = c * x0, cx1 = c * x1;
+	const float sy0 = -s * x1, sy1 = s * x0;
+	const float a0 = cx0 - sy0, a1 = cx1 - sy1;
+	const float b0 = cx0 + sy0, b1 = cx1 + sy1;
+	_out_k(out, 0, t0, t1, t2, a0, a1, -a1, g);
+	_out_k(out, 1, t0, t1, t2, x0, x1, -x1, g);
+	_out_k(out, 2, t0, t1, t2, b0, b1, -b1, g);
 }
 
 static void __not_in_flash_func(_fault)(foc_fault_t f, float v, smol_bridge_out_t* out) {
@@ -645,7 +677,7 @@ static void __not_in_flash_func(_fault)(foc_fault_t f, float v, smol_bridge_out_
 // settle: zero winding voltage (all terminals at 50 % duty) until the rotor is still, then the current baseline. Returns true at the end.
 // The baseline is the mean of the last FOC_BASE_LOOPS loops of a window of FOC_SETTLE_LOOPS in which the filtered angle stays within FOC_STILL_COUNTS.
 static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out) {
-	_out_uv(out, 0.0f, 0.0f);
+	_out_uv(out, 0.0f, 0.0f, 0.0f);
 	if (_s.have_ref) {
 		if (!_s.win_set) {
 			_s.still_ref = _s.ang;
@@ -950,7 +982,7 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 		_s.w_sat += 1u;
 	}
 	_sincos(_el_phase(_k.t_out, _k.theta0), &s, &c);
-	_out_uv(out, ud * c - uq * s, ud * s + uq * c);
+	_out_uv(out, ud * c - uq * s, ud * s + uq * c, we);
 
 	// Kalman prediction: the voltages of the last loop act in this loop. Then the applied (limited) voltages, without the decoupling, for the next loop.
 	_kf_predict(i_known, _s.acc * _k.c2r * FOC_FLOOP * FOC_FLOOP);

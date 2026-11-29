@@ -714,7 +714,7 @@ On both boards the measured t_d did not change. The new timing is 45 µs longer,
 ## 14. Next steps (2026-11-27)
 
 1. **First: find the cause of the t_d offset** (section 13.5: the boards show 22–41 µs less delay than the timing). Section 14.1 describes why the fit also depends on L.
-2. **Then: output angle per PWM period.** Now the FOC (`_out_uv`, `smol_foc.c`) and the stage 2 current loop (`smol_motor_dyn.c`) calculate one voltage vector per loop and write the same duties to all 3 PWM periods. The output angle is the mean time of the 3 periods (k1, +108.3 µs). Periods k0 and k2 are ±16.7 µs from it (±0.75° el. on board 1 at 2.5 rev/s, ±0.40° el. on board 2 at 16.8 rev/s). Correction: rotate the voltage vector by −ω_e · 16.7 µs for k0 and by +ω_e · 16.7 µs for k2. `smol_bridge_out_t` already has a duty for each period (`duty[k][p]`).
+2. **Then: output angle per PWM period** (done 2026-11-29, section 17). Before: the FOC (`_out_uv`, `smol_foc.c`) and the stage 2 current loop (`smol_motor_dyn.c`) calculate one voltage vector per loop and write the same duties to all 3 PWM periods. The output angle is the mean time of the 3 periods (k1, +108.3 µs). Periods k0 and k2 are ±16.7 µs from it (±0.75° el. on board 1 at 2.5 rev/s, ±0.40° el. on board 2 at 16.8 rev/s). Correction: rotate the voltage vector by −ω_e · 16.7 µs for k0 and by +ω_e · 16.7 µs for k2. `smol_bridge_out_t` already has a duty for each period (`duty[k][p]`).
 
 ### 14.1 Why t_d depends on L
 
@@ -921,3 +921,43 @@ User decision: the trace (`_trc`, section 16.2) is off by default.
 - Board 2 (`board2-trace-off-2026-11-29.log`, 20 V, kf 0, the same sequence as section 16.6, trace off): the speed levels have no overrun in 912201 loops. Loop end after the wrap: mean 42.86 µs, max 43.77 µs (section 16.6 with the trace: 43.4 / 48.68 µs). The margin to the next wrap is now 6.2 µs (before 1.3 µs).
 - The results do not change: psi_m 7.0634 mWb (16.6: 7.0622 mWb), t_d − timing −12.9 µs (the same).
 - Sim: `id_trace`, `id_trace 1`, `id_trace 0`, `id_trace 2` (usage warning) and `dyn_speed_dump` without a trace give the expected prints.
+
+## 17. Output angle per PWM period (2026-11-29)
+
+Section 14 item 2. Each of the 3 PWM periods of a loop now has its own duties.
+
+### 17.1 Change (`smol_foc.c`, `smol_motor_dyn.c`, `_out_uv`)
+
+- `_out_uv(out, u1, u2, we)` has the electrical speed of the frame (rad/s) as a new argument. The frame angle of (u1, u2) stays at period k1 (+108.3 µs, the mean time of the 3 periods, section 3).
+- Period k0 gets the vector turned by −ω_e T_pwm, period k2 the vector turned by +ω_e T_pwm. T_pwm = 50 µs / 3 = 16.7 µs (`FOC_T_PWM`, `DYN_T_PWM`). sin and cos to the third and second order (error below 1e-7 and 5e-6 at 0.1 rad, 955 Hz electrical).
+- The terminal voltages are linear in (u1, u2). Thus the code calculates x (period k1) and y (the vector turned by +90° el.) once, and period k is c x ∓ s y. 3-phase: each period has its own offset (the middle of the 3 terminal voltages, `fmaxf` and `fminf`, that is VMAXNM and VMINNM, no library call). Each period has its own clamp to the cc limits (now in duty units, the same limits, NaN passes as before).
+- The callers give the speed of their frame: the FOC and the stage 2 current loop `np · w`, the spin test `2π np w`. The heat test (fixed frame) and the zero outputs give 0, so all 3 periods are the same.
+- The trace column of the duties records period k1 (the frame angle of dq).
+- Not changed: `smol_motor_id.c` (static test outputs), `smol_pwm_prepare` and `smol_pwm_fill` (they already had a cc for each period), the offset table and the sample selection (they already use the cc of each period, `_cc_hist`).
+
+### 17.2 Sim (old: HEAD 7888aa0, new: this change)
+
+| Run | Value | Old | New |
+|---|---|---|---|
+| 42BLF01, speed levels | psi_m (plant 6.1 mWb) | 6.1307 mWb | 6.1304 mWb |
+| | t_d − timing | −1.9 µs | −2.0 µs |
+| 17HS16 (np 50), speed levels | psi_m (plant 4.5 mWb) | 4.5019 mWb | 4.5004 mWb |
+| | rms, R fixed / R free | 0.90 / 0.54 mV | 0.23 / 0.17 mV |
+| | eps0 | 0.010° el. | 0.002° el. |
+| 17HS16, FOC at +7 rev/s | i_d | 1.7 mA | 0.3 to 1.3 mA |
+
+The stepper has a high electrical speed (np 50), so ω_e T_pwm is largest there. No fault in the FOC run (hold, ±7 rev/s, move 3 rev).
+
+### 17.3 Board 2 (42BLF01, 20 V, kf 0, the same sequence as section 16.7)
+
+| Version | Log | Loop end mean / max (µs) | psi_m (mWb) | t_d − timing (µs) |
+|---|---|---|---|---|
+| Before (7888aa0) | `board2-otp-defaults-speed-2026-11-29.log` | 42.93 / 43.73 | 7.0554 | −14.7 |
+| 3 function calls, one for each period | `board2-pwm-period-angle-calls-2026-11-29.log` | 44.81 / 45.84 | 7.0725 | −12.7 |
+| One loop over the 3 periods (arrays) | `board2-pwm-period-angle-loop-2026-11-29.log` | 45.50 / 46.45 | 7.0688 | −12.9 |
+| Straight-line code (now) | `board2-pwm-period-angle-2026-11-29.log` | 43.85 / 44.74 | 7.0662 | −12.4 |
+
+- No overrun in all runs. The straight-line code adds 0.9 µs (mean) and 1.0 µs (max) to the loop. The margin to the next wrap is 5.3 µs.
+- The firmware is built with `-Os`: the loop version was not unrolled and was the slowest.
+- At the speeds of board 2 (up to 16.8 rev/s, np 4), ω_e T_pwm is ±0.40° el. The speed level results stay in the spread of the earlier runs (section 13.5, 16.6, 16.7).
+

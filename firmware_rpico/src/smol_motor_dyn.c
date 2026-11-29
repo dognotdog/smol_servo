@@ -89,6 +89,9 @@
 #define DYN_PD_USE (0.8f)
 #define DYN_BRIDGE_EFF (0.85f)
 #define DYN_DT (1.0f / DYN_FLOOP)
+// PWM period (s): the time between the 3 output periods of one loop
+#define DYN_T_PWM (DYN_DT / (float)SMOL_SERVO_PWM_PER_LOOP)
+_Static_assert(SMOL_SERVO_LOOP_PERIOD_CLOCKS == SMOL_SERVO_PWM_PER_LOOP * SMOL_SERVO_BRIDGE_PWM_PERIOD_CLOCKS, "3 PWM periods per loop");
 #define DYN_CPT (16384u)
 #define DYN_TWO_PI (6.28318530718f)
 // settle: all terminals at the zero duty until the filtered encoder angle (time constant DYN_STILL_TAU loops, against the encoder noise) stays within DYN_STILL_COUNTS for DYN_SETTLE_LOOPS.
@@ -679,42 +682,82 @@ static float __not_in_flash_func(_det_y)(float adv_s) {
 	return _det_y_sc(sc);
 }
 
-static float __not_in_flash_func(_clamp_cc)(float cc) {
-	if (cc < DYN_CC_MIN)
-		return DYN_CC_MIN;
-	if (cc > DYN_CC_MAX)
-		return DYN_CC_MAX;
-	return cc;
+// duty limits of the output (the cc limits, DYN_CC_MIN and DYN_CC_MAX)
+#define DYN_DUTY_MIN (DYN_CC_MIN / DYN_CC_FULL)
+#define DYN_DUTY_MAX (DYN_CC_MAX / DYN_CC_FULL)
+_Static_assert(DYN_CC_ZERO * 2.0f == DYN_CC_FULL, "duty 0.5 is cc zero");
+
+// clamp to the duty limits. NaN passes: smol_duty_to_cc gives 0 (as before with the cc clamp).
+static __force_inline float _clamp_duty(float d) {
+	if (d < DYN_DUTY_MIN)
+		return DYN_DUTY_MIN;
+	if (d > DYN_DUTY_MAX)
+		return DYN_DUTY_MAX;
+	return d;
 }
 
-// winding voltages (2-phase) or alpha, beta voltages (3-phase) to the 3 duties (all PWM periods of the next loop)
-static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float u2) {
-	float cc[SMOL_SERVO_PHASES];
-	if (_k.three) {
-		const float ua = u1;
-		const float ub = -0.5f * u1 + 0.86602540f * u2;
-		const float uc = -0.5f * u1 - 0.86602540f * u2;
-		float mx = (ua > ub) ? ua : ub;
-		mx = (uc > mx) ? uc : mx;
-		float mn = (ua < ub) ? ua : ub;
-		mn = (uc < mn) ? uc : mn;
-		const float off = -0.5f * (mx + mn);
-		cc[_k.ta] = _clamp_cc(DYN_CC_ZERO + (ua + off) * _k.cc_per_v);
-		cc[_k.tb] = _clamp_cc(DYN_CC_ZERO + (ub + off) * _k.cc_per_v);
-		cc[_k.tc] = _clamp_cc(DYN_CC_ZERO + (uc + off) * _k.cc_per_v);
+// terminal voltages v0, v1, v2 of terminals t0, t1, t2 to the duties of PWM period k (g: duty per V)
+static __force_inline void _out_k(smol_bridge_out_t* out, size_t k, size_t t0, size_t t1, size_t t2, float v0, float v1, float v2, float g, bool three) {
+	float base = 0.5f;
+	if (three) {
+		// 3-phase: the middle of the terminal voltages at the PWM zero (fmaxf, fminf: VMAXNM, VMINNM, no library call)
+		const float mx = __builtin_fmaxf(__builtin_fmaxf(v0, v1), v2);
+		const float mn = __builtin_fminf(__builtin_fminf(v0, v1), v2);
+		base -= 0.5f * g * (mx + mn);
+	}
+	out->duty[k][t0] = _clamp_duty(base + v0 * g);
+	out->duty[k][t1] = _clamp_duty(base + v1 * g);
+	out->duty[k][t2] = _clamp_duty(base + v2 * g);
+	out->enable[k][t0] = true;
+	out->enable[k][t1] = true;
+	out->enable[k][t2] = true;
+}
+
+// winding voltages (2-phase) or alpha, beta voltages (3-phase) to the duties of the 3 PWM periods of the next loop.
+// Output of each PWM period: the frame angle of (u1, u2) is at period k1, the mean time of the 3 periods (notes/timing-review.md 3).
+// Periods k0 and k2 are one PWM period earlier and later: their voltage vectors turn by -we T_pwm and +we T_pwm (we: electrical speed of the frame, rad/s).
+// sin and cos to the third and second order: at |we T_pwm| 0.1 rad (955 Hz electrical) the errors are below 1e-7 and 5e-6.
+// The terminal voltages are linear in (u1, u2): x are those of period k1, y those of the vector turned by +90 deg el. Period k0 is c x - s y, k2 is c x + s y.
+// Straight-line code (no loops, no arrays): the 3 periods cost core 1 time in each loop.
+static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float u2, float we) {
+	_Static_assert(SMOL_SERVO_PWM_PER_LOOP == 3, "periods k0, k1, k2");
+	const float d = we * DYN_T_PWM;
+	const float d2 = d * d;
+	const float s = d * (1.0f - d2 * (1.0f / 6.0f));
+	const float c = 1.0f - 0.5f * d2;
+	const float g = _k.cc_per_v * (1.0f / DYN_CC_FULL);
+	const bool three = _k.three;
+	float x0, x1, x2, y0, y1, y2;
+	size_t t0, t1, t2;
+	if (three) {
+		// terminals A, B, C: Clarke of (u1, u2) and of (-u2, u1)
+		x0 = u1;
+		x1 = -0.5f * u1 + 0.86602540f * u2;
+		x2 = -0.5f * u1 - 0.86602540f * u2;
+		y0 = -u2;
+		y1 = 0.5f * u2 + 0.86602540f * u1;
+		y2 = 0.5f * u2 - 0.86602540f * u1;
+		t0 = _k.ta;
+		t1 = _k.tb;
+		t2 = _k.tc;
 	}
 	else {
-		const float us = -0.5f * (u1 + u2);
-		cc[_k.ts] = _clamp_cc(DYN_CC_ZERO + us * _k.cc_per_v);
-		cc[_k.ta] = _clamp_cc(DYN_CC_ZERO + (us + u1) * _k.cc_per_v);
-		cc[_k.tc] = _clamp_cc(DYN_CC_ZERO + (us + u2) * _k.cc_per_v);
+		// terminals S (shared), A, C: S = -(u1 + u2) / 2, A = S + u1, C = S + u2
+		x0 = -0.5f * (u1 + u2);
+		x1 = 0.5f * (u1 - u2);
+		x2 = -x1;
+		y0 = x2;
+		y1 = x0;
+		y2 = -x0;
+		t0 = _k.ts;
+		t1 = _k.ta;
+		t2 = _k.tc;
 	}
-	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
-		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			out->duty[k][p] = cc[p] * (1.0f / DYN_CC_FULL);
-			out->enable[k][p] = true;
-		}
-	}
+	const float cx0 = c * x0, cx1 = c * x1, cx2 = c * x2;
+	const float sy0 = s * y0, sy1 = s * y1, sy2 = s * y2;
+	_out_k(out, 0, t0, t1, t2, cx0 - sy0, cx1 - sy1, cx2 - sy2, g, three);
+	_out_k(out, 1, t0, t1, t2, x0, x1, x2, g, three);
+	_out_k(out, 2, t0, t1, t2, cx0 + sy0, cx1 + sy1, cx2 + sy2, g, three);
 }
 
 typedef struct {
@@ -948,7 +991,7 @@ static smol_motor_id_step_t __not_in_flash_func(_spin_step)(uint32_t m, float i1
 	else if (m < b[8])
 		amp = (float)(b[8] - m) / (float)(b[8] - b[7]);
 	else {
-		_out_uv(out, 0.0f, 0.0f);
+		_out_uv(out, 0.0f, 0.0f, 0.0f);
 		return SMOL_MOTOR_ID_DONE;
 	}
 	if ((dir >= 0) && _d.valid) {
@@ -978,7 +1021,7 @@ static smol_motor_id_step_t __not_in_flash_func(_spin_step)(uint32_t m, float i1
 	_sincos(_d.th_cmd, &s, &c);
 	const float v = amp * _c.spin_v;
 	const float x = amp * we * (_p.l * _c.spin_i + _p.psi);
-	_out_uv(out, v * c - x * s, v * s + x * c);
+	_out_uv(out, v * c - x * s, v * s + x * c, we);
 	return SMOL_MOTOR_ID_RUN;
 }
 
@@ -1025,7 +1068,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 			if (_d.coasting)
 				smol_bridge_out_off(out);
 			else
-				_out_uv(out, 0.0f, 0.0f);
+				_out_uv(out, 0.0f, 0.0f, 0.0f);
 			return SMOL_MOTOR_ID_DONE;
 		}
 	}
@@ -1088,7 +1131,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	dyn_dq_t dq;
 	const uint32_t sat0 = _d.sat;
 	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), we, _c.id_ref + sg->id_ref, iq_ref, true, &u1, &u2, &dq);
-	_out_uv(out, u1, u2);
+	_out_uv(out, u1, u2, we);
 	// the torque current without the detent part (the means then need no complete detent periods), the detent at the time of the current samples
 	float dsc[4];
 	_det_sc(_k.t_cur, dsc);
@@ -1101,7 +1144,8 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			v[2u * p] = _tr_amps[p][0] * 1e4f;
 			v[2u * p + 1u] = _tr_amps[p][1] * 1e4f;
-			v[6u + p] = out->duty[0][p] * (DYN_CC_FULL * 10.0f);
+			// period k1: the duty at the frame angle of dq
+			v[6u + p] = out->duty[1][p] * (DYN_CC_FULL * 10.0f);
 		}
 		v[9] = dq.id * 1e4f;
 		v[10] = dq.iq * 1e4f;
@@ -1228,7 +1272,7 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 	if (_absf(wm) > _c.jp_w_abort) {
 		_d.jp_over = true;
 		_d.jp_over_type = _seg[_d.seg].jp_type;
-		_out_uv(out, 0.0f, 0.0f);
+		_out_uv(out, 0.0f, 0.0f, 0.0f);
 		return SMOL_MOTOR_ID_DONE;
 	}
 	const dyn_seg_t* sg = &_seg[_d.seg];
@@ -1238,7 +1282,7 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 		if (sg->end_dir != 0) {
 			_d.jp_timeout = true;
 			_d.jp_to_type = sg->jp_type;
-			_out_uv(out, 0.0f, 0.0f);
+			_out_uv(out, 0.0f, 0.0f, 0.0f);
 			return SMOL_MOTOR_ID_DONE;
 		}
 		end = true;
@@ -1258,7 +1302,7 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 		_d.seg_n = 0;
 		k = 0;
 		if (_d.seg >= _c.nseg) {
-			_out_uv(out, 0.0f, 0.0f);
+			_out_uv(out, 0.0f, 0.0f, 0.0f);
 			return SMOL_MOTOR_ID_DONE;
 		}
 		sg = &_seg[_d.seg];
@@ -1270,8 +1314,9 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 		iq_ref = -_k.i_run;
 	float u1, u2;
 	dyn_dq_t dq;
-	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), (float)_p.np * wm, 0.0f, iq_ref, true, &u1, &u2, &dq);
-	_out_uv(out, u1, u2);
+	const float we = (float)_p.np * wm;
+	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), we, 0.0f, iq_ref, true, &u1, &u2, &dq);
+	_out_uv(out, u1, u2, we);
 	float dsc[4];
 	_det_sc(_k.t_cur, dsc);
 	const float iq_net = dq.iq - _det_y_sc(dsc);
@@ -1372,7 +1417,7 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 
 static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1, float i2, smol_bridge_out_t* out) {
 	if (m >= _c.heat_loops) {
-		_out_uv(out, 0.0f, 0.0f);
+		_out_uv(out, 0.0f, 0.0f, 0.0f);
 		return SMOL_MOTOR_ID_DONE;
 	}
 	if (!_d.frame_set) {
@@ -1390,8 +1435,9 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 	const bool hi = q < DYN_HEAT_HALF;
 	float u1, u2;
 	dyn_dq_t dq;
+	// fixed frame: the same voltage in the 3 periods
 	_current_loop(i1, i2, _d.frame, _d.frame, 0.0f, hi ? _c.heat_i2 : _c.heat_i1, 0.0f, false, &u1, &u2, &dq);
-	_out_uv(out, u1, u2);
+	_out_uv(out, u1, u2, 0.0f);
 	if ((q % DYN_HEAT_HALF) >= DYN_HEAT_SKIP) {
 		if (hi) {
 			_hw_acc.uh += dq.ud;
@@ -1464,7 +1510,7 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 	const float* const a = _d.a;
 	if (!_d.settled) {
 		// all 3 terminals at the zero duty (see DYN_SETTLE_LOOPS)
-		_out_uv(out, 0.0f, 0.0f);
+		_out_uv(out, 0.0f, 0.0f, 0.0f);
 		if (_d.have_ref) {
 			if (!_d.win_set) {
 				_d.still_ref = _d.ang;
