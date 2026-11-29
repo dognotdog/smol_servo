@@ -307,10 +307,8 @@ static uint32_t _read_factory_conf(void) {
 
 /**
  * Test only (notes/current-sample-selection.md 5.2): FCLKTRIM (FACTORY_CONF bits 4..0) sets the TMC6200 clock and thus the BBM step.
- * trim < 0: read only. Else write it, also while the driver is enabled. FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value again, and smol_drv_init sets it to the OTP value.
- * The limit is the factory trim in the OTP (OTP_READ bits 4..0, datasheet 5.1.1), not FACTORY_CONF: an earlier write changes FACTORY_CONF,
- * and an MCU reset does not reset the TMC6200. Only values up to the OTP value are allowed: a lower clock gives a longer BBM time,
- * a higher clock a shorter one (cross-conduction).
+ * trim < 0: read only. Else write it (0..31), also while the driver is enabled. FACTORY_CONF is volatile: a TMC6200 reset loads the OTP value
+ * (OTP_READ bits 4..0, the factory trim, datasheet 5.1.1) again, and smol_drv_init sets it to the OTP value.
  * Returns the FCLKTRIM value after the call, or -1.
  */
 int32_t smol_drv_fclktrim(int32_t trim) {
@@ -330,11 +328,11 @@ int32_t smol_drv_fclktrim(int32_t trim) {
 		err_println("TMC6200 FACTORY_CONF read 0x%08" PRIx32 " not valid (bits above FCLKTRIM set)", reg);
 		return -1;
 	}
+	if (trim > 31) {
+		err_println("TMC6200 FCLKTRIM %" PRId32 " not possible (0..31)", trim);
+		return -1;
+	}
 	if (trim >= 0) {
-		if (trim > trim_otp) {
-			err_println("TMC6200 FCLKTRIM %" PRId32 " above the OTP factory value %" PRId32 " (shorter BBM) not allowed", trim, trim_otp);
-			return -1;
-		}
 		tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)trim);
 		reg = _read_factory_conf();
 	}

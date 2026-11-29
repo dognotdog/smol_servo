@@ -29,13 +29,14 @@ Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the co
 - Fix: `_need_theta0()` in these 5 prepares. Sim: all 5 commands give the error before `id_spin`, and the torque map after `id_spin` is correct.
 - Run 2 (`board2-theta0-check-2026-11-29.log`, 20 V, kf 0): `id_speed` before `id_spin` gives the error. Then the spin test (theta0 207.67° el.) and the speed levels: psi_m 7.0611 mWb, t_d − timing −13.2 µs, no overrun in 913979 loops, loop end mean 42.81 µs, max 43.82 µs.
 
-## 2.2 FCLKTRIM limit from the OTP (user decision 2026-11-29)
+## 2.2 FCLKTRIM: the OTP value at the init, drv_fclk 0..31 (user decisions 2026-11-29)
 
 - The limit of `drv_fclk` was the first read of FACTORY_CONF. FACTORY_CONF is the volatile configuration register: an earlier `drv_fclk` write changes it, and an MCU reset (for example a flash with picotool) does not reset the TMC6200. Thus the first read after a reboot can be a value that a test wrote.
 - Now the limit is the factory trim in the OTP: OTP_READ (0x07) bits 4..0 (datasheet 5.1.1, "pre-programmed by factory clock trimming"). Each call reads it. A read with bits above the OTP byte set gives an error.
 - Board 2 (`board2-fclk-otp-limit-2026-11-29.log`): OTP_READ 0x0e (14). `drv_fclk 15` is refused, `drv_fclk 12` and `drv_fclk 14` work, a change with the driver enabled is refused. End state: FCLKTRIM 14.
 - Later (user decision): `smol_drv_init` sets FACTORY_CONF to the OTP value (OTP_READ bits 4..0) and checks the readback. Thus a value from `drv_fclk` does not stay after an MCU reset (a flash with picotool does not reset the TMC6200). The boot status line gives FCLKTRIM and the value before the init. Board 2, `drv_fclk 12`, then an MCU reset (flash of the same image): the firmware before this change still has FCLKTRIM 12, the new firmware has 14. A `picotool reboot` with the old firmware left board 2 without USB (20 V, 17 mA); a power cycle of hub port 1 (off 4 s, on) recovered it.
 - Later (user decision): a change at runtime is permitted. `drv_fclk` now also writes with the driver enabled. The OTP limit stays. Board 2 (`board2-fclk-runtime-2026-11-29.log`, driver enabled, 20 V): 12 and 14 work, 15 is refused, no driver error. End state: FCLKTRIM 14.
+- Later (user decision): `drv_fclk` has no OTP limit now. It accepts 0..31. The init sets the OTP value at each boot. Board 2 (driver disabled): `drv_fclk 15` works (FACTORY_CONF 0x0f), then 14 again.
 
 ## 3. Open points (not changed)
 
