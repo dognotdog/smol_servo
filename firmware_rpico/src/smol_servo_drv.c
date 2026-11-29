@@ -312,14 +312,9 @@ int32_t smol_drv_fclktrim(int32_t trim) {
 	}
 	if (trim >= 0)
 		tmc6200_write_register(TMC_REG_FACTORY_CONF, (uint32_t)trim & TMC_FCLKTRIM_MASK);
-	const uint32_t reg = tmc6200_read_register(TMC_REG_FACTORY_CONF);
-	// FACTORY_CONF has only FCLKTRIM: other bits set are a bad SPI read
-	if (reg & ~TMC_FCLKTRIM_MASK) {
-		err_println("TMC6200 FACTORY_CONF read 0x%08" PRIx32 " not valid", reg);
-		return -1;
-	}
-	info_println("TMC6200 FCLKTRIM %" PRIu32, reg);
-	return (int32_t)reg;
+	const uint32_t trim_now = tmc6200_read_register(TMC_REG_FACTORY_CONF) & TMC_FCLKTRIM_MASK;
+	info_println("TMC6200 FCLKTRIM %" PRIu32, trim_now);
+	return (int32_t)trim_now;
 }
 
 /**

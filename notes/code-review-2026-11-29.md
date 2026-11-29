@@ -38,6 +38,7 @@ Scope: all uncommitted code in `firmware_rpico` (firmware and sim) before the co
 - Later (user decision): a change at runtime is permitted. `drv_fclk` now also writes with the driver enabled. The OTP limit stays. Board 2 (`board2-fclk-runtime-2026-11-29.log`, driver enabled, 20 V): 12 and 14 work, 15 is refused, no driver error. End state: FCLKTRIM 14.
 - Later (user decision): `drv_fclk` has no OTP limit now. It accepts 0..31. The init sets the OTP value at each boot. Board 2 (driver disabled): `drv_fclk 15` works (FACTORY_CONF 0x0f), then 14 again.
 - Later (user decision): `drv_fclk` does not read OTP_READ. Only the init reads it.
+- Later (user decision): `drv_fclk` does not check the FACTORY_CONF read. It masks the read with `TMC_FCLKTRIM_MASK` (bits 4..0). Board 2: 14, 12, 12, 14.
 
 ## 3. Open points (not changed)
 
