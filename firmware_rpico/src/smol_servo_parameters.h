@@ -94,9 +94,24 @@
 #define ISENSE_AMPLIFICATION_CODE (3)
 
 // TMC6200 DRV_CONF settings written at boot (datasheet 5.1). The config keys bbmclks and drvstrength can change BBMCLKS and DRVSTRENGTH (smol_config.h).
-// break-before-make time, 0..15 at 42ns each (typ.). 4 = 168ns is the reset default.
+// break-before-make time, 0..15 clocks of the TMC6200 clock (TMC_FCLK_HZ, approx. 42 ns each). 4 is the reset default.
 #define TMC_BBMCLKS (4)
-#define TMC_BBM_NS_PER_CLK (42)
+// TMC6200 internal clock (datasheet 9.1 and the clock oscillator table): factory trimmed to 24.0 MHz, 23..25 MHz at tJ 50 °C, "roughly +-4 %".
+// Temperature: typ. 23.4 MHz at tJ -50 °C, 24.2 MHz at 150 °C. The MCU cannot measure this clock at runtime, thus the models use the nominal value,
+// and the error is a uniform error of +-TMC_FCLK_TOL (sd TMC_FCLK_TOL / sqrt(3)). Board 2 (FCLKTRIM 14): 24.26 MHz (notes/current-sample-selection.md 5.2).
+#define TMC_FCLK_HZ (24.0e6)
+#define TMC_FCLK_TOL (0.04)
+// Terminal edge delay model, single-line mode, no phase current (notes/current-sample-selection.md 5.2, scope on board 2, BBMCLKS 4..12, FCLKTRIM 2..14):
+// PWM compare instant -> 10 V point of the terminal edge (50 %, the volt-second centre) = (TMC_EDGE_LOGIC_CLOCKS + BBMCLKS) / TMC_FCLK_HZ + TMC_EDGE_ANALOG_NS.
+// - TMC_EDGE_LOGIC_CLOCKS: the input synchronization (a uniform wait of 0..1 clock, mean 0.5) and 2 logic clocks before the turn-off command.
+//   The synchronization wait is a jitter of each edge: sd 1 / (sqrt(12) TMC_FCLK_HZ), 12 ns.
+// - TMC_EDGE_ANALOG_NS: the turn-on command to the 10 V point (driver, gate charge to the start of the slope, half the slope). Board 2: fall 97.7 ns, rise 105.6 ns (DRVSTRENGTH 2).
+//   It is not the datasheet t_DLY (input pin to the start of the gate driver output, singleline=0 only).
+// - TMC_EDGE_ANALOG_SD_NS: half the fall/rise difference (4.0 ns) and the difference between board 1 and board 2 (0.3 clocks of 150 MHz, 2.0 ns), as independent errors.
+//   Not included: other DRVSTRENGTH values (weak: the rise approx. 20 ns later) and the effect of the phase current (not measured).
+#define TMC_EDGE_LOGIC_CLOCKS (2.5)
+#define TMC_EDGE_ANALOG_NS (100.0)
+#define TMC_EDGE_ANALOG_SD_NS (4.5)
 // gate driver current: 0 weak, 1 weak+TC, 2 medium, 3 strong. 2 is the reset default.
 #define TMC_DRVSTRENGTH (2)
 // bridge overtemperature shutdown: 0 150C, 1 143C, 2 136C, 3 120C. 0 is the reset default.

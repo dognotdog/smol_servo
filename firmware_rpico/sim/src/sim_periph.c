@@ -186,8 +186,12 @@ bool smol_drv_is_ready(void) {
 	return true;
 }
 
+int32_t smol_drv_bbmclks(void) {
+	return _config.bbmclks;
+}
+
 int32_t smol_drv_bbm_ns(void) {
-	return _config.bbmclks * TMC_BBM_NS_PER_CLK;
+	return (int32_t)(1e9 * (double)_config.bbmclks / TMC_FCLK_HZ + 0.5);
 }
 
 float smol_drv_isense_gain(void) {
@@ -214,6 +218,12 @@ int smol_drv_set_isense_gain(int32_t gain) {
 	sim_cfg.gain = (double)gain;
 	smol_servo_loop_isense_gain_changed();
 	return 0;
+}
+
+int32_t smol_drv_fclktrim(int32_t trim) {
+	(void)trim;
+	warn_println("drv_fclk: not in the sim");
+	return -1;
 }
 
 int smol_drv_set_switching(int32_t bbmclks, int32_t drvstrength) {

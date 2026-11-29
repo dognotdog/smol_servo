@@ -265,12 +265,16 @@ int smol_drv_set_switching(int32_t bbmclks, int32_t drvstrength) {
 		return -1;
 	}
 	info_println("TMC6200 BBMCLKS %" PRId32 " (%" PRId32 " ns), DRVSTRENGTH %" PRId32 ", DRV_CONF 0x%08" PRIx32,
-		bbmclks, bbmclks * TMC_BBM_NS_PER_CLK, drvstrength, state.DRV_CONF.reg);
+		bbmclks, smol_drv_bbm_ns(), drvstrength, state.DRV_CONF.reg);
 	return 0;
 }
 
+int32_t smol_drv_bbmclks(void) {
+	return (int32_t)_config.DRV_CONF.BBMCLKS;
+}
+
 int32_t smol_drv_bbm_ns(void) {
-	return (int32_t)_config.DRV_CONF.BBMCLKS * TMC_BBM_NS_PER_CLK;
+	return (int32_t)(1e9 * (double)smol_drv_bbmclks() / TMC_FCLK_HZ + 0.5);
 }
 
 bool smol_drv_is_ready(void) {
@@ -279,6 +283,46 @@ bool smol_drv_is_ready(void) {
 
 bool smol_drv_is_enabled(void) {
 	return _drv_enabled;
+}
+
+static uint32_t _read_factory_conf(void) {
+	return tmc6200_read_register(TMC_REG_FACTORY_CONF);
+}
+
+/**
+ * Test only (notes/current-sample-selection.md 5.2): FCLKTRIM (FACTORY_CONF bits 4..0) sets the TMC6200 clock and thus the BBM step.
+ * trim < 0: read only. Else write it (driver disabled only). The register is volatile: a TMC6200 reset loads the OTP value again.
+ * Only values up to the first value read are allowed: a lower clock gives a longer BBM time, a higher clock a shorter one (cross-conduction).
+ * Returns the FCLKTRIM value after the call, or -1.
+ */
+int32_t smol_drv_fclktrim(int32_t trim) {
+	static int32_t trim_first = -1;
+	if (_init_result != DRV_INIT_OK) {
+		err_println("TMC6200 FCLKTRIM: init not complete");
+		return -1;
+	}
+	uint32_t reg = _read_factory_conf();
+	// FACTORY_CONF has only FCLKTRIM (bits 4..0): other bits set are a bad SPI read (for example MISO high), not a value to keep as the limit
+	if (reg & ~0x1Fu) {
+		err_println("TMC6200 FACTORY_CONF read 0x%08" PRIx32 " not valid (bits above FCLKTRIM set)", reg);
+		return -1;
+	}
+	if (trim_first < 0)
+		trim_first = (int32_t)(reg & 0x1Fu);
+	if (trim >= 0) {
+		if (_drv_enabled) {
+			err_println("TMC6200 FCLKTRIM change not allowed while the driver is enabled");
+			return -1;
+		}
+		if (trim > trim_first) {
+			err_println("TMC6200 FCLKTRIM %" PRId32 " above the first value %" PRId32 " (shorter BBM) not allowed", trim, trim_first);
+			return -1;
+		}
+		tmc6200_write_register(TMC_REG_FACTORY_CONF, (reg & ~0x1Fu) | (uint32_t)trim);
+		reg = _read_factory_conf();
+	}
+	info_println("TMC6200 FACTORY_CONF 0x%08" PRIx32 ", FCLKTRIM %" PRIu32 " (first value %" PRId32 ", volatile)", reg, reg & 0x1Fu, trim_first);
+	return (int32_t)(reg & 0x1Fu);
 }
 
 /**

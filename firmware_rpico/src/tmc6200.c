@@ -75,6 +75,13 @@ int tmc6200_read_registers(uint8_t cmd[], uint8_t result[][5], size_t numregs) {
 	return 0;
 }
 
+uint32_t tmc6200_read_register(uint8_t addr) {
+	uint8_t cmd[2] = {addr, addr};
+	uint8_t rx[2][TMC_RW_BLOCK_SIZE] = {{0}};
+	tmc6200_read_registers(cmd, rx, 2);
+	return ((uint32_t)rx[1][1] << 24) | ((uint32_t)rx[1][2] << 16) | ((uint32_t)rx[1][3] << 8) | (uint32_t)rx[1][4];
+}
+
 int tmc6200_write_register(uint8_t addr, uint32_t data) {
 	uint8_t buf[TMC_RW_BLOCK_SIZE] = {
 		(addr & 0x7F) | 0x80, // write access: W bit = 1

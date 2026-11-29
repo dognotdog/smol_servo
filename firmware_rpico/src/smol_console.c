@@ -252,6 +252,20 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		info_println("drv_io: UH %u UL %u VH %u VL %u WH %u WL %u DRV_EN %u, GSTAT 0x%08" PRIx32 ", GCONF 0x%08" PRIx32,
 			st.IOIN.UH, st.IOIN.UL, st.IOIN.VH, st.IOIN.VL, st.IOIN.WH, st.IOIN.WL, st.IOIN.DRV_EN, st.GSTAT.reg, st.GCONF.reg);
 	}
+	else if (0 == strcmp("drv_fclk", cmd)) {
+		// drv_fclk [trim 0..31]: TMC6200 FCLKTRIM (clock trim), test only. No argument: read. Only values up to the first value read (a lower clock), driver disabled. Volatile.
+		int32_t trim = -1;
+		if (args[0]) {
+			char* end = NULL;
+			long v = strtol(args, &end, 10);
+			if ((end == args) || (v < 0) || (v > 31)) {
+				warn_println("usage: drv_fclk [trim 0..31]");
+				return;
+			}
+			trim = (int32_t)v;
+		}
+		smol_drv_fclktrim(trim);
+	}
 	else if (0 == strcmp("drv_en", cmd)) {
 		smol_drv_enable();
 	}
