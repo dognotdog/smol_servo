@@ -12,6 +12,8 @@
 #define TMC_REG_OTP_PROG 0x06
 #define TMC_REG_OTP_READ 0x07
 #define TMC_REG_FACTORY_CONF 0x08
+// FCLKTRIM: FACTORY_CONF bits 4..0, and its OTP factory value in OTP_READ bits 4..0
+#define TMC_FCLKTRIM_MASK (0x1Fu)
 #define TMC_REG_SHORT_CONF 0x09
 #define TMC_REG_DRV_CONF 0x0A
 
