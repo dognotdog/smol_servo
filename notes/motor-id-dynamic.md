@@ -1,6 +1,6 @@
 # Motor identification with motion (stage 2, id_dyn)
 
-Stage 2 of `servo-motor-model.md` 7: the spin test, the J pulses, the speed levels, the speed ramps, the coasts and the heat test. Code: `firmware_rpico/src/smol_motor_dyn.c` (core 1: `smol_motor_dyn_step`, core 0: the evaluation and the sequence). The module runs in the loop state MOTOR_ID (`smol_motor_id_select_dyn`). The rotor must turn freely. Date: 2026-11-19.
+Stage 2 of `servo-motor-model.md` 7: the spin test, the J pulses, the speed levels, the speed ramps and the coasts (the heat test and the R test `id_rfix` were removed on 2026-11-29, see section 2.6). Code: `firmware_rpico/src/smol_motor_dyn.c` (core 1: `smol_motor_dyn_step`, core 0: the evaluation and the sequence). The module runs in the loop state MOTOR_ID (`smol_motor_id_select_dyn`). The rotor must turn freely. Date: 2026-11-19.
 
 ## 1. Commands
 
@@ -11,7 +11,6 @@ Stage 2 of `servo-motor-model.md` 7: the spin test, the J pulses, the speed leve
 | `id_speed` | Speed levels | 21.3 s |
 | `id_ramps` | Speed ramps: J | 2.7 s |
 | `id_coast [reps 1..7] [mrev/s]` | Coasts: mechanical friction. Default 3 pairs at 2500 mrev/s | 0.75 s per coast |
-| `id_heat [s] [mA1] [mA2]` | Heat test, then the hot speed levels. Default 60 s, 1000 mA, 1500 mA | 60 s + 9.3 s |
 | `id_dyn` | Spin test, J pulses, speed levels, speed ramps, coasts | approx. 44 s |
 | `dyn_param`, `dyn_set <name> <value>` | Print or set the parameters (`dyn_set j_gcm2 54`) | — |
 | `dyn_dump [step]` | Angle samples of the last coast | — |
@@ -63,7 +62,10 @@ Each test uses the parameters of the tests before it. Thus run them in the seque
 - J is fixed (4 parameters: angle, speed, τ_c, B). A fit with J free is a check.
 - A result is used only if sd(τ_c) ≤ 20 % of τ_c and B > −2 sd(B). The parameters τ_c and B are the mean of the 2 direction means.
 
-### 2.6 Heat test: heating run
+### 2.6 Heat test: heating run (removed 2026-11-29)
+
+User decision 2026-11-29: `id_heat` (this test and the hot speed levels) and `id_rfix` are removed from the firmware, with the fixed-frame mode `DYN_HEAT`. The text below and the results in this file are the history. Board 2 log after the removal: `board2-no-heat-test-2026-11-29.log` (speed levels: psi_m 7.0500 mWb, t_d − timing −13.8 µs, loop end mean 43.96 µs, max 44.81 µs, no overrun).
+
 
 - d-axis current square wave (1.0 A / 1.5 A, 10 ms per level) in a fixed frame at standstill (no torque).
 - R = ΔU / ΔI of the 2 levels, in windows of 1 s. The 2 levels have the same sign, thus the dead-time voltage cancels. R_dt is not in R. The FET, shunt and trace resistance stays in R0 (not removed).
@@ -198,7 +200,7 @@ Stage 2 supports a 3-phase wye motor (42BLF01 on board 2). The frames are in the
 - Direction check in the spin test: the encoder angle of the forward part at constant speed must be within 10 % of +turns · 16384 counts. If it is less than −50 %, the test changes `seq` and stops ("Do the test again"). If the rotor does not follow, the test stops.
 - INL: a term h/turn with h a multiple of np has the frequency of an electrical harmonic. The spin test cannot separate the two. It sets this term to 0 (42BLF01, np 4: the 4/turn term).
 - Coast fit: a detent scale factor s_det is a free parameter (J fixed). The check fit has J free too (6 parameters).
-- `id_rfix [s] [mA1] [mA2] [angle deg el.]`: the square wave of the heat test in a fixed frame at an angle from the rotor d axis (default 20 s, 50/100 mA, 90°: q axis). It prints the rotor motion and Δω_e/ΔI for the EMF correction. It sets no parameters. The heat window ring has 2 more values (the speed sums of the 2 levels).
+- (Removed 2026-11-29.) `id_rfix [s] [mA1] [mA2] [angle deg el.]`: the square wave of the heat test in a fixed frame at an angle from the rotor d axis (default 20 s, 50/100 mA, 90°: q axis). It prints the rotor motion and Δω_e/ΔI for the EMF correction. It sets no parameters. The heat window ring has 2 more values (the speed sums of the 2 levels).
 - `dyn_set id_run_ma <mA>`: test setting, a constant i_d in the speed levels. The results set no parameters.
 - `smol_motor_param_t` has `phases`, `seq` and `det_h`. The FOC servo stops for a 3-phase motor, uses `seq` for 2-phase, and switches the detent feedforward off if `det_h` is not 4.
 - Stack: `_coast_fit` 1040 bytes (before: 1208 bytes). `cov` and `c2` are static.

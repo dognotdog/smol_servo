@@ -9,7 +9,6 @@
  *    Speed levels: psi_m, the angle error (theta0, delay t_d), the friction from the measured current (tau_ci, B_i, with the current sense error at speed).
  *    Speed ramps: J (from the current friction, thus the current sense error cancels).
  *    Coast: the bridge goes off at a constant speed. A model fit of the angle (J fixed, detent from the spin test) gives the mechanical friction tau_c and B.
- *  - HEAT (heat test): d-axis current square wave in a fixed frame at standstill. Result: the resistance ratio against the time, the thermal time constant and resistance. A RUN at speed after it gives psi_m hot.
  * Each test starts with a settle phase at the zero duty: the rotor must be still (encoder), then the current baseline. If the rotor does not stop in 2 s, the test stops.
  * 2-phase motor on 3 terminals only (shared terminal from id_auto). The rotor must turn freely. Core 1: smol_motor_dyn_step(). Core 0: the rest.
  */
@@ -26,13 +25,13 @@ smol_motor_id_step_t smol_motor_dyn_step(const float amps[SMOL_SERVO_PHASES][2],
 
 // core 0: after MOTOR_ID_DONE in a dyn test (smol_motor_id_evaluate() calls it)
 void smol_motor_dyn_evaluate(void);
-// core 0: in each main loop (smol_motor_id_core0_run() calls it): the sequence and the heat log
+// core 0: in each main loop (smol_motor_id_core0_run() calls it): the sequence
 void smol_motor_dyn_core0_run(void);
 // true while a dyn sequence runs (also between 2 runs)
 bool smol_motor_dyn_sequence_active(void);
 void smol_motor_dyn_cancel(void);
 /**
- * Console commands (also the sim): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_heat, id_dyn (spin, J pulses, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set.
+ * Console commands (also the sim): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn (spin, J pulses, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set.
  * Returns false if cmd is not a dyn command.
  */
 bool smol_motor_dyn_command(const char* cmd, const char* args);

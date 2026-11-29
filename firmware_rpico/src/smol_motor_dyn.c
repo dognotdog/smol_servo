@@ -125,16 +125,9 @@ _Static_assert(SMOL_SERVO_LOOP_PERIOD_CLOCKS == SMOL_SERVO_PWM_PER_LOOP * SMOL_S
 #define DYN_RAMP_PH_WIN (0.005f)
 // speed ramps: number of end angles per direction (one per up segment), spread over the turn
 #define DYN_RAMP_NPH (10u)
-// heat: half period of the square wave, loops after each change without accumulation, loops per window (1 s)
-#define DYN_HEAT_HALF (200u)
-#define DYN_HEAT_SKIP (30u)
-#define DYN_HEAT_WIN (20000u)
-#define DYN_HEAT_RING (16u)
-#define DYN_HEAT_LOG (1024u)
 // coast: angle samples (counts, INL removed, relative to the first sample), 0.2 s
 #define DYN_COAST_N (4000u)
 #define DYN_COAST_INVALID (-1e9f)
-#define DYN_ALPHA_CU (0.00393)
 /*
  * Loop timing: smol_servo_loop_timing() (smol_servo_loop.h, notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks).
  * Current frame: the encoder age minus the mean age of the 3 terminal currents (143.9 us). Output frame: the encoder age plus the output time (279.0 us). The encoder age has the 45 us mean ANGLEUNC sample age (smol_servo.h).
@@ -144,7 +137,6 @@ _Static_assert(SMOL_SERVO_LOOP_PERIOD_CLOCKS == SMOL_SERVO_PWM_PER_LOOP * SMOL_S
 typedef enum {
 	DYN_SPIN = 0,
 	DYN_RUN,
-	DYN_HEAT,
 } dyn_mode_t;
 
 /**
@@ -347,13 +339,6 @@ typedef struct {
 	uint32_t sat;
 } dyn_seg_acc_t;
 
-typedef struct {
-	float uh, ih, ul, il, p, i2;
-	// sums of the electrical speed (rad/s, encoder filter) of the high and the low level: the EMF part of dU (R test with rotor motion)
-	float wh, wl;
-	uint32_t nh, nl, nw;
-} dyn_heat_win_t;
-
 // test configuration (core 0 sets it before the test)
 static struct {
 	dyn_mode_t mode;
@@ -365,7 +350,6 @@ static struct {
 	uint32_t spin_b[9];
 	// run
 	uint32_t nseg;
-	bool hot;
 	bool ramps;
 	bool coast;
 	// d-axis current reference of the run (A): _p.id_run in the speed levels, else 0
@@ -374,13 +358,6 @@ static struct {
 	float l_id;
 	// L_q ramps (id_speed_lq)
 	bool lq;
-	// heat
-	float heat_i1, heat_i2;
-	uint32_t heat_loops;
-	// frame of the current: the rotor d axis (theta0 from the spin test) plus heat_off (rev). R test (id_rfix): not 0 for the q axis.
-	float heat_off;
-	// R test (id_rfix): the result sets no parameters (no heat test result)
-	bool heat_test;
 	// speed levels: record the trace (_trc)
 	bool trace;
 	// torque map (id_tmap): bin i_q and w by the shaft angle (_tq_*), angle advance (loops)
@@ -437,12 +414,6 @@ static uint32_t _tq_nr[DYN_TR_SEG][DYN_TQ_N];
 static float _tq_dr[DYN_TR_SEG][DYN_TQ_N];
 static float _tr_ph0;
 static float _tr_amps[SMOL_SERVO_PHASES][2];
-
-// heat windows: core 1 writes a slot, then increments _hw_count
-static dyn_heat_win_t _hw_acc;
-static volatile float _hw_ring_f[DYN_HEAT_RING][8];
-static volatile uint32_t _hw_ring_n[DYN_HEAT_RING][3];
-static volatile uint32_t _hw_count;
 
 // core 1 state
 static struct {
@@ -513,12 +484,6 @@ static struct {
 	uint32_t coast_raw0;
 	float coast_inl0;
 	uint32_t coast_n;
-	// heat
-	bool frame_set;
-	float frame;
-	// heat: encoder angle at the start, largest change (counts)
-	int32_t heat_ang0;
-	uint32_t heat_dmax;
 	uint32_t win;
 	// J pulses: the speed was above _c.jp_w_abort, a segment timeout, the segment types at these events, the loop of the stage (fit windows),
 	// the sum of the loops and the number of the up and down segments
@@ -1415,77 +1380,6 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 	return SMOL_MOTOR_ID_RUN;
 }
 
-static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1, float i2, smol_bridge_out_t* out) {
-	if (m >= _c.heat_loops) {
-		_out_uv(out, 0.0f, 0.0f, 0.0f);
-		return SMOL_MOTOR_ID_DONE;
-	}
-	if (!_d.frame_set) {
-		_d.frame = _wrap1(_e_phase(0.0f) + _c.heat_off);
-		_d.frame_set = true;
-		_d.heat_ang0 = _d.ang;
-	}
-	{
-		const int32_t da = _d.ang - _d.heat_ang0;
-		const uint32_t ad = (uint32_t)((da < 0) ? -da : da);
-		if (ad > _d.heat_dmax)
-			_d.heat_dmax = ad;
-	}
-	const uint32_t q = m % (2u * DYN_HEAT_HALF);
-	const bool hi = q < DYN_HEAT_HALF;
-	float u1, u2;
-	dyn_dq_t dq;
-	// fixed frame: the same voltage in the 3 periods
-	_current_loop(i1, i2, _d.frame, _d.frame, 0.0f, hi ? _c.heat_i2 : _c.heat_i1, 0.0f, false, &u1, &u2, &dq);
-	_out_uv(out, u1, u2, 0.0f);
-	if ((q % DYN_HEAT_HALF) >= DYN_HEAT_SKIP) {
-		if (hi) {
-			_hw_acc.uh += dq.ud;
-			_hw_acc.ih += dq.id;
-			_hw_acc.wh += _d.w * _k.k_w * (float)_p.np;
-			_hw_acc.nh += 1u;
-		}
-		else {
-			_hw_acc.ul += dq.ud;
-			_hw_acc.il += dq.id;
-			_hw_acc.wl += _d.w * _k.k_w * (float)_p.np;
-			_hw_acc.nl += 1u;
-		}
-	}
-	// power and the sum of the squared winding (phase) currents: kp = 1.5 for 3-phase
-	_hw_acc.p += _k.kp * (dq.ud * dq.id + dq.uq * dq.iq);
-	_hw_acc.i2 += _k.kp * (dq.id * dq.id + dq.iq * dq.iq);
-	_hw_acc.nw += 1u;
-	if ((m % DYN_HEAT_WIN) == DYN_HEAT_WIN - 1u) {
-		const uint32_t slot = _hw_count % DYN_HEAT_RING;
-		_hw_ring_f[slot][0] = _hw_acc.uh;
-		_hw_ring_f[slot][1] = _hw_acc.ih;
-		_hw_ring_f[slot][2] = _hw_acc.ul;
-		_hw_ring_f[slot][3] = _hw_acc.il;
-		_hw_ring_f[slot][4] = _hw_acc.p;
-		_hw_ring_f[slot][5] = _hw_acc.i2;
-		_hw_ring_f[slot][6] = _hw_acc.wh;
-		_hw_ring_f[slot][7] = _hw_acc.wl;
-		_hw_ring_n[slot][0] = _hw_acc.nh;
-		_hw_ring_n[slot][1] = _hw_acc.nl;
-		_hw_ring_n[slot][2] = _hw_acc.nw;
-		__dmb();
-		_hw_count += 1u;
-		_hw_acc.uh = 0.0f;
-		_hw_acc.ih = 0.0f;
-		_hw_acc.ul = 0.0f;
-		_hw_acc.il = 0.0f;
-		_hw_acc.p = 0.0f;
-		_hw_acc.i2 = 0.0f;
-		_hw_acc.wh = 0.0f;
-		_hw_acc.wl = 0.0f;
-		_hw_acc.nh = 0u;
-		_hw_acc.nl = 0u;
-		_hw_acc.nw = 0u;
-	}
-	return SMOL_MOTOR_ID_RUN;
-}
-
 smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out, uint32_t mag_raw) {
 	const uint32_t n = _d.n;
 	_d.n = n + 1u;
@@ -1583,16 +1477,13 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 	const uint32_t m = n - _d.settle_end;
 	if (_c.mode == DYN_SPIN)
 		return _spin_step(m, i1, i2, out);
-	if (_c.mode == DYN_RUN) {
-		if (_c.trace) {
-			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-				_tr_amps[p][0] = amps[p][0] - _d.base[p][0];
-				_tr_amps[p][1] = amps[p][1] - _d.base[p][1];
-			}
+	if (_c.trace) {
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			_tr_amps[p][0] = amps[p][0] - _d.base[p][0];
+			_tr_amps[p][1] = amps[p][1] - _d.base[p][1];
 		}
-		return _c.pulse ? _pulse_step(i1, i2, out) : _run_step(i1, i2, out);
 	}
-	return _heat_step(m, i1, i2, out);
+	return _c.pulse ? _pulse_step(i1, i2, out) : _run_step(i1, i2, out);
 }
 
 /**
@@ -1602,19 +1493,8 @@ static const char _tn[3] = {'A', 'B', 'C'};
 
 // results that a later test uses
 static struct {
-	bool psi_cold_valid;
-	float psi_cold;
-	// psi of each cold segment (u_q - w_e L i_d - R i_q) / w_e and its speed (rad/s): the hot test compares segments at the same speed and direction
-	// (on the board, psi of a segment depends on the direction by approx. 4 %, more than the temperature change)
-	uint32_t cold_n;
-	float cold_w[DYN_SEG_MAX];
-	float cold_psi[DYN_SEG_MAX];
-	bool heat_valid;
-	float r_hot;
-	float r0_heat;
-	float dt_end;
-	// thermal time constant (s) from the heat fit, 0: not determined
-	float heat_tau;
+	// psi_m is from the speed levels
+	bool psi_valid;
 	bool spin_valid;
 	// theta0 is from the spin test or from dyn_set (the FOC servo needs it)
 	bool theta0_valid;
@@ -1638,33 +1518,19 @@ static struct {
 	uint32_t coast_nd[2];
 } _res;
 
-// heat log (core 0): time (s), R (Ohm), power into the motor (W), mean i^2 (A^2)
-static float _hl_tm[DYN_HEAT_LOG];
-static float _hl_r[DYN_HEAT_LOG];
-static float _hl_p[DYN_HEAT_LOG];
-static float _hl_i2[DYN_HEAT_LOG];
-// d omega_e / dI of the 2 levels (rad/s per A): the EMF part of R is psi_m times this value
-static float _hl_k[DYN_HEAT_LOG];
-static uint32_t _hl_n;
-static uint32_t _hl_read;
-static uint32_t _hl_lost;
-
 typedef enum {
 	ST_SPIN = 0,
 	ST_SPEED,
 	ST_RAMPS,
-	ST_HEAT,
-	ST_SPEED_HOT,
 	ST_COAST_F,
 	ST_COAST_B,
-	ST_RFIX,
 	ST_JPULSE,
 	ST_TMAP,
 	ST_SPEED_L,
 	ST_SPEED_LQ,
 } dyn_stage_t;
 
-static const char* const _stage_names[] = {"spin test", "speed levels", "speed ramps", "heat test", "speed levels hot", "coast forward", "coast back", "R test in a fixed frame", "J pulses", "torque map", "speed levels with L", "L_q ramps"};
+static const char* const _stage_names[] = {"spin test", "speed levels", "speed ramps", "coast forward", "coast back", "J pulses", "torque map", "speed levels with L", "L_q ramps"};
 
 static struct {
 	bool active;
@@ -1677,12 +1543,6 @@ static struct {
 	float spin_i;
 	float spin_w;
 	uint32_t spin_turns;
-	// heat settings
-	uint32_t heat_s;
-	float heat_i1, heat_i2;
-	// R test settings (id_rfix)
-	uint32_t rfix_s;
-	float rfix_i1, rfix_i2, rfix_deg;
 	// coast settings
 	float coast_w;
 	uint32_t coast_reps;
@@ -1721,13 +1581,6 @@ static struct {
 	.spin_i = 0.5f,
 	.spin_w = 0.2f,
 	.spin_turns = 1,
-	.heat_s = 60,
-	.heat_i1 = 1.0f,
-	.heat_i2 = 1.5f,
-	.rfix_s = 20,
-	.rfix_i1 = 0.05f,
-	.rfix_i2 = 0.1f,
-	.rfix_deg = 90.0f,
 };
 
 static dyn_stage_t _cur_stage;
@@ -2092,7 +1945,6 @@ static int _prepare_tmap(void) {
 	// the angle advance of the current bins (loops): the rotor angle at the time of the current samples. id_tmap_adv sets it, < 0: the current frame advance _k.t_cur (the encoder age minus the current age).
 	// Not t_adv: t_adv is the advance of the output frame (encoder age plus output time).
 	_c.tq_adv = ((_seq.tq_adv_us >= 0.0f) ? 1e-6f * _seq.tq_adv_us : _k.t_cur) * DYN_FLOOP;
-	_c.hot = false;
 	_c.ramps = false;
 	_c.id_ref = 0.0f;
 	float w0 = 0.0f;
@@ -2134,57 +1986,33 @@ static int _prepare_tmap(void) {
  * The q-axis voltage difference gives the synchronous L at speed: u_q = R i_q + w_e (L i_d + psi), thus L = (du_q - R di_q) / (w_e di_d), first order free of the delay.
  * The delay fit then uses this L (notes/timing-review.md 5.3). The result sets no parameters.
  */
-static int _prepare_speed(bool hot, float l_id) {
+static int _prepare_speed(float l_id) {
 	if (!_need_theta0("speed levels") || !_need_j("speed levels") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
-	_c.hot = hot;
 	_c.ramps = false;
 	_c.id_ref = _p.id_run;
-	_c.l_id = hot ? 0.0f : l_id;
+	_c.l_id = l_id;
 	if (_c.l_id > 0.0f)
 		info_println("motor dyn: speed levels with L: level pairs at i_d %+.3f A and %+.3f A", _c.l_id, -_c.l_id);
 	if (_c.id_ref != 0.0f)
 		warn_println("motor dyn: speed levels with a constant i_d of %.3f A (test setting dyn_set id_run_ma): the results set no parameters", _c.id_ref);
 	// levels: 0.5, 1, 1.5, 2.5 rev/s up to the EMF speed w_top (_w_emf), then 0.4, 0.6, 0.8, 1.0 w_top above 3 rev/s.
 	// With the output range cc 25..1225 (smol_isense_sel.h), 20 V: 17HS16 (np 50) w_top approx. 7 rev/s (before, with cc 409..857: 2.4 rev/s), 42BLF01 (np 4) w_top 30 rev/s (the limit of _w_emf, before 16 rev/s). 8 levels: the low levels for the detent and the friction (friction: detent frequency <= DYN_DET_FMAX, detent fit: <= DYN_DET_FIT_FMAX), the high levels for psi_m and R.
-	// hot: 2 levels of the cold test (segment pairs for alpha_psi): the 3rd and the 2nd highest
-	static float lv_cold[8];
-	static size_t nl_cold = 0;
 	float lv[8];
 	size_t nl = 0;
-	if (hot && (nl_cold >= 3u)) {
-		lv[0] = lv_cold[nl_cold - 3u];
-		lv[1] = lv_cold[nl_cold - 2u];
-		nl = 2u;
-	}
-	else {
-		const float w_top = _w_emf();
-		static const float lo[] = {0.5f, 1.0f, 1.5f, 2.5f};
-		for (size_t i = 0; i < 4u; ++i)
-			if (lo[i] <= 0.95f * w_top)
-				lv[nl++] = lo[i];
-		static const float hi[] = {0.4f, 0.6f, 0.8f, 1.0f};
-		for (size_t i = 0; i < 4u; ++i)
-			if (hi[i] * w_top > 3.0f)
-				lv[nl++] = hi[i] * w_top;
-		if ((nl == 0u) || (lv[nl - 1u] < 0.95f * w_top))
-			lv[nl++] = w_top;
-		if (hot) {
-			if (nl >= 3u) {
-				lv[0] = lv[nl - 3u];
-				lv[1] = lv[nl - 2u];
-				nl = 2u;
-			}
-			warn_println("motor dyn: hot: no cold speed levels: the levels are from the EMF speed now");
-		}
-		else {
-			for (size_t i = 0; i < nl; ++i)
-				lv_cold[i] = lv[i];
-			nl_cold = nl;
-		}
-	}
+	const float w_top = _w_emf();
+	static const float lo[] = {0.5f, 1.0f, 1.5f, 2.5f};
+	for (size_t i = 0; i < 4u; ++i)
+		if (lo[i] <= 0.95f * w_top)
+			lv[nl++] = lo[i];
+	static const float hi[] = {0.4f, 0.6f, 0.8f, 1.0f};
+	for (size_t i = 0; i < 4u; ++i)
+		if (hi[i] * w_top > 3.0f)
+			lv[nl++] = hi[i] * w_top;
+	if ((nl == 0u) || (lv[nl - 1u] < 0.95f * w_top))
+		lv[nl++] = w_top;
 	float w0 = 0.0f;
 	for (int sgn = 1; sgn >= -1; sgn -= 2) {
 		for (size_t i = 0; i < nl; ++i) {
@@ -2229,8 +2057,8 @@ static int _prepare_speed(bool hot, float l_id) {
 	float total = 0.0f;
 	for (uint32_t s = 0; s < _c.nseg; ++s)
 		total += (float)_seg[s].loops / DYN_FLOOP;
-	info_println("motor dyn: speed levels%s, %" PRIu32 " segments, approx. %.1f s, current loop %.0f Hz, speed loop %.0f Hz, i_max %.2f A, VBUS %.2f V, |u| limit %.2f V",
-		hot ? " (hot)" : "", _c.nseg, total, _p.f_i, _p.f_w, _k.i_run, _p.vbus, _k.ulim);
+	info_println("motor dyn: speed levels, %" PRIu32 " segments, approx. %.1f s, current loop %.0f Hz, speed loop %.0f Hz, i_max %.2f A, VBUS %.2f V, |u| limit %.2f V",
+		_c.nseg, total, _p.f_i, _p.f_w, _k.i_run, _p.vbus, _k.ulim);
 	return 0;
 }
 
@@ -2444,74 +2272,6 @@ static int _prepare_coast(float w) {
 	_seg[_c.nseg - 1u].coast = true;
 	info_println("motor dyn: coast from %.2f rev/s, bridge off for %.2f s, J %.4g kg m^2, k_t %.4f N m/A", w, (float)DYN_COAST_N / DYN_FLOOP, _p.j, _k.kt);
 	return 0;
-}
-
-// heat test: off_deg 0, test false. R test (id_rfix): current along the rotor angle off_deg (el.), i1 from 0.02 A, the result sets no parameters.
-static int _prepare_heat(uint32_t secs, float i1, float i2, float off_deg, bool test) {
-	const float i_min = test ? 0.02f : 0.1f;
-	if ((secs < 5u) || (secs > 3600u) || (i1 < i_min) || (i2 > 2.0f) || !(i2 > i1)) {
-		err_println("motor dyn: heat %" PRIu32 " s, %.3f / %.3f A not possible (5..3600 s, %.2f <= i1 < i2 <= 2 A)", secs, i1, i2, i_min);
-		return -1;
-	}
-	if (test && !_res.theta0_valid)
-		warn_println("motor dyn: R test: theta0 is not known (id_spin): the frame angle is relative to an unknown rotor angle");
-	if (_prepare_common(DYN_HEAT) != 0)
-		return -1;
-	// copper loss at i2 (R_eff with a margin for the hot winding)
-	if (!_pd_ok(_k.kp * 1.3f * (_p.r + _p.r_dt) * i2 * i2, test ? "R test" : "heating"))
-		return -1;
-	_c.heat_off = off_deg / 360.0f;
-	_c.heat_test = test;
-	memset(&_hw_acc, 0, sizeof(_hw_acc));
-	_hw_count = 0;
-	_hl_n = 0;
-	_hl_read = 0;
-	_hl_lost = 0;
-	_c.heat_i1 = i1;
-	_c.heat_i2 = i2;
-	_c.heat_loops = secs * SMOL_SERVO_LOOP_FREQ_HZ;
-	info_println("motor dyn: %s, current %.3f / %.3f A (square wave, %.0f ms per level) in a fixed frame at %.1f deg el. from the rotor d axis, %" PRIu32 " s, R in windows of %.1f s",
-		test ? "R test" : "heating", i1, i2, 1e3f * (float)DYN_HEAT_HALF / DYN_FLOOP, off_deg, secs, (float)DYN_HEAT_WIN / DYN_FLOOP);
-	return 0;
-}
-
-// copies the new heat windows into the log (core 0)
-static void _heat_poll(void) {
-	const uint32_t cnt = _hw_count;
-	__dmb();
-	while (_hl_read < cnt) {
-		if (cnt - _hl_read > DYN_HEAT_RING) {
-			_hl_lost += cnt - _hl_read - DYN_HEAT_RING;
-			_hl_read = cnt - DYN_HEAT_RING;
-		}
-		const uint32_t slot = _hl_read % DYN_HEAT_RING;
-		float v[8];
-		uint32_t nn[3];
-		for (size_t i = 0; i < 8; ++i)
-			v[i] = _hw_ring_f[slot][i];
-		for (size_t i = 0; i < 3; ++i)
-			nn[i] = _hw_ring_n[slot][i];
-		__dmb();
-		if (_hw_count - _hl_read > DYN_HEAT_RING) {
-			// overwritten during the copy
-			continue;
-		}
-		if ((_hl_n < DYN_HEAT_LOG) && (nn[0] > 0u) && (nn[1] > 0u) && (nn[2] > 0u)) {
-			const float uh = v[0] / (float)nn[0];
-			const float ih = v[1] / (float)nn[0];
-			const float ul = v[2] / (float)nn[1];
-			const float il = v[3] / (float)nn[1];
-			_hl_tm[_hl_n] = (float)(_hl_read + 1u) * (float)DYN_HEAT_WIN / DYN_FLOOP;
-			_hl_r[_hl_n] = (fabsf(ih - il) > 1e-3f) ? (uh - ul) / (ih - il) : 0.0f;
-			_hl_p[_hl_n] = v[4] / (float)nn[2];
-			_hl_i2[_hl_n] = v[5] / (float)nn[2];
-			_hl_k[_hl_n] = (fabsf(ih - il) > 1e-3f) ? (v[6] / (float)nn[0] - v[7] / (float)nn[1]) / (ih - il) : 0.0f;
-			if ((_hl_n % 10u) == 0u)
-				info_println("motor dyn: heat %.0f s: R %.4f Ohm, power %.3f W, i rms %.3f A", _hl_tm[_hl_n], _hl_r[_hl_n], _hl_p[_hl_n], sqrtf(_hl_i2[_hl_n]));
-			_hl_n += 1u;
-		}
-		_hl_read += 1u;
-	}
 }
 
 /**
@@ -2879,7 +2639,7 @@ static bool _eval_spin(void) {
  * Detent from the speed levels (core 0). For each level, over whole turns (angle weight dtheta = w dt):
  * a_h = 2 <c(phi) sin(h phi) w> / <w>, b_h = 2 <c(phi) cos(h phi) w> / <w>, c = i_q - J dw/dt / k_t: the torque current of the detent.
  * The friction and the mean of the J term are 0 over whole turns. The J term without dw/dt: the integral of dw/dt w sin(h phi) dt = -(h np / 2) integral of w^3 cos(h phi) dt.
- * Sets _res.det_a, _res.det_b (J from _p.j) if not hot, no test i_d, and a spin result (det_th0) exists. Also prints the fit with J free (harmonic h only).
+ * Sets _res.det_a, _res.det_b (J from _p.j) if no test i_d, and a spin result (det_th0) exists. Also prints the fit with J free (harmonic h only).
  */
 static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all) {
 	if (!_res.spin_valid)
@@ -2953,8 +2713,8 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 	info_println("motor dyn: speed: detent mean: h %u %.2f mA, phase %+.1f deg, sd of the levels %.2f mA; h %u %.2f mA, phase %+.1f deg. Spin test: h %u %.2f mA, phase %+.1f deg",
 		(unsigned)_p.det_h, 1e3 * hypot(am[0], bm[0]), atan2(bm[0], am[0]) * 180.0 / M_PI, 1e3 * sd, 2u * (unsigned)_p.det_h, 1e3 * hypot(am[1], bm[1]), atan2(bm[1], am[1]) * 180.0 / M_PI,
 		(unsigned)_p.det_h, 1e3 * hypot(a0, b0), atan2(b0, a0) * 180.0 / M_PI);
-	// only the plain speed levels set the detent: not hot, not at a test i_d, not the level pairs at +-i_d (speed levels with L)
-	if (_c.hot || (_c.id_ref != 0.0f) || (_c.l_id > 0.0f))
+	// only the plain speed levels set the detent: not at a test i_d, not the level pairs at +-i_d (speed levels with L)
+	if ((_c.id_ref != 0.0f) || (_c.l_id > 0.0f))
 		return false;
 	if (sd > DYN_DET_SD_MAX * hypot(am[0], bm[0])) {
 		warn_println("motor dyn: speed: detent: the levels do not agree (sd more than %.0f %% of the amplitude): the detent from the spin test stays", 100.0 * DYN_DET_SD_MAX);
@@ -3010,8 +2770,8 @@ static bool _eval_tmap(void) {
 
 static bool _eval_speed(void) {
 	const double np = (double)_p.np;
-	// hot: R_eff (with R_dt) plus the change of the copper resistance at the heat end
-	const double r_fit = _c.hot && _res.heat_valid ? (double)_p.r + (double)(_res.r_hot - _res.r0_heat) : (double)_p.r;
+	// R_eff (with R_dt)
+	const double r_fit = (double)_p.r;
 	// static: the core 0 stack is 4 KB (PICO_STACK_SIZE), an overflow goes into the core 1 stack
 	static double we[DYN_SEG_MAX], wm[DYN_SEG_MAX], ud[DYN_SEG_MAX], uq[DYN_SEG_MAX], id[DYN_SEG_MAX], iq[DYN_SEG_MAX];
 	// means of w_e i_q, w_e i_d (rad/s A), and the friction current <w i_q> / <w> (A)
@@ -3019,15 +2779,10 @@ static bool _eval_speed(void) {
 	// segment index of each used level, and its d-axis current reference (A)
 	static uint32_t sidx[DYN_SEG_MAX];
 	static double idr[DYN_SEG_MAX];
-	// time of the middle of the mean window of each segment, from the start of the test (s)
-	static double tmid[DYN_SEG_MAX];
 	size_t n = 0;
-	uint32_t seg_start = _d.settle_end;
 	info_println("motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (%" PRIu32 " loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= %.0f Hz, else the mean of i_q - detent feedforward", _d.sat, (double)DYN_DET_FMAX);
 	for (uint32_t s = 0; s < _c.nseg; ++s) {
 		const dyn_seg_acc_t* a = &_acc[s];
-		const double t_mid = ((double)seg_start + 0.5 * (double)(_seg[s].acc0 + _seg[s].acc1)) / DYN_FLOOP;
-		seg_start += _seg[s].loops;
 		if (a->n < 100u)
 			continue;
 		if (a->sat * 100u > a->n) {
@@ -3050,7 +2805,6 @@ static bool _eval_speed(void) {
 		uq[n] = a->uq * k;
 		id[n] = a->id * k;
 		iq[n] = a->iq * k;
-		tmid[n] = t_mid;
 		info_println("motor dyn: speed: %2" PRIu32 " %+7.3f %+7.4f %+7.4f %+8.2f %+8.2f %4" PRIu32 "  friction current %+8.2f mA", s, wm[n] / (2.0 * M_PI), ud[n], uq[n], 1e3 * id[n], 1e3 * iq[n], a->sat, 1e3 * iqf[n]);
 		n += 1;
 	}
@@ -3166,7 +2920,7 @@ static bool _eval_speed(void) {
 	else if (_c.l_id > 0.0f) {
 		info_println("motor dyn: speed: speed levels with L: no parameters set");
 	}
-	else if (!_c.hot) {
+	else {
 		_set_psi((float)psi);
 		if (okd) {
 			double th = (double)_p.theta0 + eps0 / (2.0 * M_PI);
@@ -3179,51 +2933,10 @@ static bool _eval_speed(void) {
 		}
 		if (det_ok)
 			info_println("motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)");
-		_res.psi_cold = (float)psi;
-		_res.psi_cold_valid = true;
-		_res.cold_n = 0;
-		for (size_t i = 0; i < n; ++i) {
-			_res.cold_w[i] = (float)wm[i];
-			_res.cold_psi[i] = (float)((yq[i] - r_fit * iq[i]) / we[i]);
-			_res.cold_n += 1u;
-		}
+		_res.psi_valid = true;
 		info_println("motor dyn: speed: parameters set: psi_m %.4f mWb, theta0 %.2f deg el., current friction tau_ci %.3f mN m, B_i %.4f mN m s (output advance %.1f us, not changed)",
 			1e3 * _p.psi, 360.0 * _p.theta0, 1e3 * _p.tau_ci, 1e3 * _p.b_i, 1e6 * (double)_t_adv());
 	}
-	else if (_res.psi_cold_valid && _res.heat_valid && (_res.dt_end > 0.5f)) {
-		// the winding cools in this test: temperature rise of each segment dT = dT_end exp(-t / tau) (tau from the heat fit, the small power of this test not included)
-		// psi of each segment, then psi_s = psi_c,s (1 - alpha dT), weight w_e^2. psi_c,s: the cold segment at the same speed (else the cold fit value)
-		const double pc_fit = (double)_res.psi_cold;
-		const double tau = (double)_res.heat_tau;
-		if (!(tau > 0.0))
-			warn_println("motor dyn: hot: no thermal time constant from the heat fit: the temperature rise is the value at the heat end for all segments (alpha_psi too small)");
-		double sn = 0, sd = 0, dtm = 0, wsum = 0;
-		for (size_t i = 0; i < n; ++i) {
-			const double dti = (double)_res.dt_end * ((tau > 0.0) ? exp(-tmid[i] / tau) : 1.0);
-			const double psi_i = (yq[i] - r_fit * iq[i]) / we[i];
-			const double w2 = we[i] * we[i];
-			double pc = pc_fit;
-			bool pair = false;
-			for (uint32_t c = 0; c < _res.cold_n; ++c) {
-				if (fabs((double)_res.cold_w[c] - wm[i]) < fmax(0.05 * 2.0 * M_PI, 0.05 * fabs(wm[i]))) {
-					pc = (double)_res.cold_psi[c];
-					pair = true;
-				}
-			}
-			info_println("motor dyn: hot: segment at %.1f s: w %+.2f rev/s, psi_m %.4f mWb, cold %.4f mWb%s, ratio %.4f, temperature rise %.1f K", tmid[i], wm[i] / (2.0 * M_PI), 1e3 * psi_i,
-				1e3 * pc, pair ? "" : " (fit value, no cold segment)", psi_i / pc, dti);
-			sn += w2 * (pc - psi_i) * pc * dti;
-			sd += w2 * pc * pc * dti * dti;
-			dtm += w2 * dti;
-			wsum += w2;
-		}
-		const double alpha = (sd > 0.0) ? sn / sd : 0.0;
-		dtm /= wsum;
-		info_println("motor dyn: hot: psi_m %.4f mWb, cold %.4f mWb, ratio %.4f, mean temperature rise %.1f K (%.1f K at the heat end): alpha_psi %.5f 1/K (rotor at the winding temperature)",
-			1e3 * psi, 1e3 * pc_fit, psi / pc_fit, dtm, (double)_res.dt_end, alpha);
-	}
-	else
-		info_println("motor dyn: hot: psi_m %.4f mWb (no cold value or no heating result: no alpha_psi)", 1e3 * psi);
 	return true;
 }
 
@@ -3997,104 +3710,6 @@ static bool _eval_coast(void) {
 	return true;
 }
 
-static bool _eval_heat(void) {
-	_heat_poll();
-	if (_hl_n < 5u) {
-		err_println("motor dyn: heat: only %" PRIu32 " windows", _hl_n);
-		return false;
-	}
-	double pm = 0, i2m = 0;
-	for (uint32_t i = 0; i < _hl_n; ++i) {
-		pm += _hl_p[i];
-		i2m += _hl_i2[i];
-	}
-	pm /= _hl_n;
-	i2m /= _hl_n;
-	// R(t) = R0 + A (1 - exp(-t / tau)): grid over tau, linear least squares for R0, A
-	double best_ss = 1e300, best_tau = 0, best_r0 = 0, best_a = 0;
-	const double t_end = _hl_tm[_hl_n - 1u];
-	for (int g = 0; g <= 80; ++g) {
-		const double tau = 2.0 * pow(10.0, g * 0.05);
-		double x1[DYN_HEAT_LOG > 1 ? 1 : 1];
-		(void)x1;
-		double a00 = 0, a01 = 0, a11 = 0, b0 = 0, b1 = 0;
-		for (uint32_t i = 0; i < _hl_n; ++i) {
-			const double xe = 1.0 - exp(-(double)_hl_tm[i] / tau);
-			a00 += 1.0;
-			a01 += xe;
-			a11 += xe * xe;
-			b0 += _hl_r[i];
-			b1 += xe * _hl_r[i];
-		}
-		const double det = a00 * a11 - a01 * a01;
-		if (!(det > 0.0))
-			continue;
-		const double r0 = (a11 * b0 - a01 * b1) / det;
-		const double a = (a00 * b1 - a01 * b0) / det;
-		double ss = 0;
-		for (uint32_t i = 0; i < _hl_n; ++i) {
-			const double e = _hl_r[i] - r0 - a * (1.0 - exp(-(double)_hl_tm[i] / tau));
-			ss += e * e;
-		}
-		if (ss < best_ss) {
-			best_ss = ss;
-			best_tau = tau;
-			best_r0 = r0;
-			best_a = a;
-		}
-	}
-	const double r_end = _hl_r[_hl_n - 1u];
-	// R = dU / dI of 2 levels with the same sign: the dead-time voltage cancels (no R_dt). The FET, shunt and trace resistance stays in R0 (small, not removed).
-	const double r_cu0 = best_r0;
-	const double k_t = DYN_ALPHA_CU * r_cu0;
-	const double dt_end = (best_r0 + best_a * (1.0 - exp(-t_end / best_tau)) - best_r0) / k_t;
-	const double dt_inf = best_a / k_t;
-	const double p_cu = r_cu0 * (1.0 + DYN_ALPHA_CU * 0.5 * dt_end) * i2m;
-	info_println("motor dyn: heat: %" PRIu32 " windows (%" PRIu32 " lost), %.0f s, R start %.4f Ohm, end %.4f Ohm (ratio %.4f), power into the motor %.3f W, i rms %.3f A",
-		_hl_n, _hl_lost, t_end, best_r0, r_end, r_end / best_r0, pm, sqrt(i2m));
-	info_println("motor dyn: heat: fit R0 %.4f Ohm, A %.4f Ohm, tau %.1f s, rms %.2f mOhm, alpha_Cu %.5f 1/K (R0 is all copper)",
-		best_r0, best_a, best_tau, 1e3 * sqrt(best_ss / _hl_n), DYN_ALPHA_CU);
-	const bool tau_ok = (best_tau > 2.5) && (best_tau < 3.0 * t_end);
-	if (tau_ok && (p_cu > 0.0) && (dt_inf > 0.0)) {
-		const double r_th = dt_inf / p_cu;
-		info_println("motor dyn: heat: winding temperature rise %.1f K at the end, %.1f K final, copper power %.3f W: R_th %.2f K/W, C_th %.2f J/K",
-			dt_end, dt_inf, p_cu, r_th, best_tau / r_th);
-	}
-	else
-		info_println("motor dyn: heat: temperature rise %.1f K at the end. tau %.0f s is not determined (the run is too short or the change too small): no R_th, C_th", dt_end, best_tau);
-	{
-		// mean and sd of the window values, and the rotor motion
-		double m = 0, q = 0;
-		for (uint32_t i = 0; i < _hl_n; ++i)
-			m += _hl_r[i];
-		m /= _hl_n;
-		for (uint32_t i = 0; i < _hl_n; ++i)
-			q += ((double)_hl_r[i] - m) * ((double)_hl_r[i] - m);
-		double km = 0, kq = 0;
-		for (uint32_t i = 0; i < _hl_n; ++i)
-			km += _hl_k[i];
-		km /= _hl_n;
-		for (uint32_t i = 0; i < _hl_n; ++i)
-			kq += ((double)_hl_k[i] - km) * ((double)_hl_k[i] - km);
-		info_println("motor dyn: heat: R of the windows: mean %.4f Ohm, sd %.4f Ohm (%" PRIu32 " windows), frame %.1f deg el. from the rotor d axis, rotor motion max %" PRIu32 " counts (%.2f deg el.)",
-			m, sqrt(q / (_hl_n - 1u)), _hl_n, 360.0 * (double)_c.heat_off, _d.heat_dmax, 360.0 * (double)_p.np * (double)_d.heat_dmax / (double)DYN_CPT);
-		// the EMF psi_m omega_e is on the rotor q axis: on the frame d axis it is psi_m omega_e sin(off)
-		const double se = sin(2.0 * M_PI * (double)_c.heat_off);
-		info_println("motor dyn: heat: d omega_e / dI %.3f rad/s per A (sd %.3f): EMF part psi_m sin(%.1f deg) times this value, R without it %.4f Ohm (psi_m %.2f mWb), %.4f Ohm (psi_m 9.4 mWb)",
-			km, sqrt(kq / (_hl_n - 1u)), 360.0 * (double)_c.heat_off, m - se * (double)_p.psi * km, 1e3 * (double)_p.psi, m - se * 9.4e-3 * km);
-	}
-	if (_c.heat_test) {
-		info_println("motor dyn: R test: no parameters set");
-		return true;
-	}
-	_res.heat_valid = true;
-	_res.r_hot = (float)r_end;
-	_res.r0_heat = (float)best_r0;
-	_res.dt_end = (float)dt_end;
-	_res.heat_tau = tau_ok ? (float)best_tau : 0.0f;
-	return true;
-}
-
 // core 0: statistics of the sample-wise current filter of the last test
 static void _kf_print(void) {
 	char line[200];
@@ -4131,10 +3746,8 @@ void smol_motor_dyn_evaluate(void) {
 	}
 	else if (_c.mode == DYN_SPIN)
 		ok = _eval_spin();
-	else if (_c.mode == DYN_RUN)
-		ok = _c.lq ? _eval_lq() : _c.tmap ? _eval_tmap() : (_c.pulse ? _eval_jpulse() : (_c.coast ? _eval_coast() : (_c.ramps ? _eval_ramps() : _eval_speed())));
 	else
-		ok = _eval_heat();
+		ok = _c.lq ? _eval_lq() : _c.tmap ? _eval_tmap() : (_c.pulse ? _eval_jpulse() : (_c.coast ? _eval_coast() : (_c.ramps ? _eval_ramps() : _eval_speed())));
 	if (_seq.active)
 		_seq.have_result = ok;
 }
@@ -4146,15 +3759,12 @@ static int _start_stage(dyn_stage_t st) {
 	int r = -1;
 	switch (st) {
 		case ST_SPIN: r = _prepare_spin(_seq.spin_i, _seq.spin_w, _seq.spin_turns); break;
-		case ST_SPEED: r = _prepare_speed(false, 0.0f); break;
-		case ST_SPEED_L: r = _prepare_speed(false, _seq.speed_l_id); break;
+		case ST_SPEED: r = _prepare_speed(0.0f); break;
+		case ST_SPEED_L: r = _prepare_speed(_seq.speed_l_id); break;
 		case ST_SPEED_LQ: r = _prepare_lq(); break;
 		case ST_RAMPS: r = _prepare_ramps(); break;
-		case ST_HEAT: r = _prepare_heat(_seq.heat_s, _seq.heat_i1, _seq.heat_i2, 0.0f, false); break;
-		case ST_RFIX: r = _prepare_heat(_seq.rfix_s, _seq.rfix_i1, _seq.rfix_i2, _seq.rfix_deg, true); break;
 		case ST_JPULSE: r = _prepare_jpulse(); break;
 		case ST_TMAP: r = _prepare_tmap(); break;
-		case ST_SPEED_HOT: r = _prepare_speed(true, 0.0f); break;
 		case ST_COAST_F: r = _prepare_coast(_seq.coast_w); break;
 		case ST_COAST_B: r = _prepare_coast(-_seq.coast_w); break;  // -0.0f: backward at the EMF speed limit
 	}
@@ -4206,8 +3816,6 @@ bool smol_motor_dyn_sequence_active(void) {
 void smol_motor_dyn_core0_run(void) {
 	if (!_seq.active)
 		return;
-	if ((_c.mode == DYN_HEAT) && (smol_servo_loop_state() == SMOL_LOOP_MOTOR_ID))
-		_heat_poll();
 	const smol_loop_state_t st = smol_servo_loop_state();
 	if ((st == SMOL_LOOP_MOTOR_ID) || (st == SMOL_LOOP_MOTOR_ID_DONE)) {
 		_seq.seen_running = true;
@@ -4267,7 +3875,7 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 	}
 	m->det_th0 = _res.det_th0;
 	m->det_h = _res.det_h;
-	*psi_measured = _res.psi_cold_valid;
+	*psi_measured = _res.psi_valid;
 	return 0;
 }
 
@@ -4512,33 +4120,6 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 			return true;
 		_seq.rp_rate = (float)x[0];
 		static const dyn_stage_t l[] = {ST_RAMPS};
-		_seq_start(l, 1);
-	}
-	else if (!strcmp(cmd, "id_heat")) {
-		// id_heat [s] [current 1 mA] [current 2 mA], default 60 1000 1500: heat test, then the speed levels hot
-		double v[3] = {(double)_seq.heat_s, 1e3 * _seq.heat_i1, 1e3 * _seq.heat_i2};
-		if (_args_f(args, v, 3) < 0) {
-			warn_println("usage: id_heat [s] [current 1 mA] [current 2 mA]");
-			return true;
-		}
-		_seq.heat_s = (uint32_t)v[0];
-		_seq.heat_i1 = (float)(1e-3 * v[1]);
-		_seq.heat_i2 = (float)(1e-3 * v[2]);
-		static const dyn_stage_t l[] = {ST_HEAT, ST_SPEED_HOT};
-		_seq_start(l, 2);
-	}
-	else if (!strcmp(cmd, "id_rfix")) {
-		// id_rfix [s] [current 1 mA] [current 2 mA] [angle deg el.], default 20 50 100 90: R = dU / dI in a fixed frame at the angle from the rotor d axis (90: q axis). The rotor must not turn (small currents: the friction holds it).
-		double v[4] = {(double)_seq.rfix_s, 1e3 * _seq.rfix_i1, 1e3 * _seq.rfix_i2, _seq.rfix_deg};
-		if (_args_f(args, v, 4) < 0) {
-			warn_println("usage: id_rfix [s] [current 1 mA] [current 2 mA] [angle deg el.]");
-			return true;
-		}
-		_seq.rfix_s = (uint32_t)v[0];
-		_seq.rfix_i1 = (float)(1e-3 * v[1]);
-		_seq.rfix_i2 = (float)(1e-3 * v[2]);
-		_seq.rfix_deg = (float)v[3];
-		static const dyn_stage_t l[] = {ST_RFIX};
 		_seq_start(l, 1);
 	}
 	else if (!strcmp(cmd, "id_coast")) {
