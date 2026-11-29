@@ -2,6 +2,7 @@
  * Commands of the host simulator (the -e commands of smol_sim). See notes/simulator-design.md, section 8.
  * sim_main.c (CLI) and sim_api.c (app) use them.
  */
+#include "smol_mag_period.h"
 #include "sim_cmd.h"
 #include "sim_engine.h"
 #include "sim_plant.h"
@@ -240,6 +241,8 @@ int sim_command(char* line) {
 	else if (0 == strcmp(cmd, "id_sq_dump")) {
 		smol_motor_id_sq_dump();
 	}
+	else if (smol_mag_period_command(cmd, args)) {
+	}
 	else if (smol_motor_dyn_command(cmd, args)) {
 		// stage 2: id_spin, id_speed, id_ramps, id_heat, id_dyn, dyn_param, dyn_set
 	}
@@ -265,8 +268,17 @@ int sim_command(char* line) {
 			return -1;
 		smol_motor_id_cal_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5]);
 	}
+	else if (0 == strcmp(cmd, "id_xt")) {
+		unsigned long v[6] = {1, 200, 440, 100, 625, 2};
+		if (_args(args, v, 6) < 0)
+			return -1;
+		smol_motor_id_xt_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5]);
+	}
 	else if (0 == strcmp(cmd, "loop_end_delay")) {
 		smol_servo_loop_set_end_delay((uint32_t)strtoul(args, NULL, 10));
+	}
+	else if (0 == strcmp(cmd, "loop_timing")) {
+		smol_servo_loop_print_timing();
 	}
 	else if (0 == strcmp(cmd, "cal_show")) {
 		smol_isense_cal_show();

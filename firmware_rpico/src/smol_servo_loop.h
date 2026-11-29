@@ -94,3 +94,49 @@ uint32_t smol_servo_loop_end_delay(void);
 uint32_t smol_servo_loop_wrap_clocks(void);
 // Core 0: print the delay and the time of the loop end after the PWM wrap of the loop signal (min, mean, max in MOTOR_ID and CONTROL since the last set)
 void smol_servo_loop_print_end_delay(void);
+
+/**
+ * Loop timing (notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks). One source for smol_motor_dyn.c and smol_foc.c.
+ * - enc_age_ns: age at t = 0 of the encoder reading that the loop uses (smol_mag_get_reading_ages_ns [1]: SPI transport plus the AS5047D core delay plus the mean ANGLEUNC sample age, 170.49 us).
+ * - i_age_ns[p]: age at t = 0 of the current of terminal (ADC channel) p, the mean of its 2 samples. Terminal p is sampled in bridge PWM period p of the last loop,
+ *   sample 0 HOLD_DELAY after counter 0, sample 1 HOLD_DELAY after TOP: age = LOOP - p PWM - PWM / 4 - HOLD_DELAY (6485, 3985, 1485 clocks).
+ *   If only one sample is valid (smol_isense_sel.h), the current of the terminal is PWM / 4 older (sample 0) or newer (sample 1) in that loop. The current loops add this with smol_isense_skew.
+ * - u_time_ns: mean effective time of the output of a loop after t = 0: smol_pwm_fill() of the next loop, output k0 starts 5 PWM periods after t = 0, the 3 periods have the same duty,
+ *   and each center-aligned period has its volt-second centroid at its middle: 6.5 periods (108.3 us), plus the terminal edge delay edge_ns.
+ * - edge_ns: the terminal edge delay after the PWM compare (smol_servo_edge_delay, TMC6200 model in smol_servo_parameters.h, the configured BBMCLKS).
+ *   edge_sd_ns: its sd, a constant error (the TMC6200 clock tolerance and the analog part). edge_jitter_ns: the sd of the jitter of each edge (input synchronization).
+ * - u_time_sd_ns: the sd of u_time_ns (edge_sd_ns; the PWM part is exact).
+ */
+typedef struct {
+	int32_t enc_age_ns;
+	int32_t i_age_ns[SMOL_SERVO_PHASES];
+	int32_t u_time_ns;
+	float u_time_sd_ns;
+	float edge_ns;
+	float edge_sd_ns;
+	float edge_jitter_ns;
+} smol_loop_timing_t;
+// Terminal edge delay model (smol_servo_parameters.h, TMC_EDGE_*): mean, sd of the constant error, sd of the jitter of each edge (ns)
+typedef struct {
+	float mean_ns;
+	float sd_ns;
+	float jitter_ns;
+} smol_edge_delay_t;
+// Core 0: the edge delay at the configured BBMCLKS
+void smol_servo_edge_delay(smol_edge_delay_t* d);
+// Core 0: copy of the loop timing (constants of the hardware timing)
+void smol_servo_loop_timing(smol_loop_timing_t* t);
+// Core 0: print the loop timing (console loop_timing)
+void smol_servo_loop_print_timing(void);
+/**
+ * Core 0: current sample skew correction for the dq transform (2 x 2, row major, s).
+ * The currents of the terminals have different sample times. With the reference age t_ref_age_ns (the frame time of the current transform),
+ * the stationary current vector at the reference time is i12 - w_e E i12 (first order in w_e times the skew, w_e signed rad/s).
+ * three: 3-phase Clarke (i1 = (2 a - b - c) / 3, i2 = (b - c) / sqrt 3) on terminals ta, tb, tc; else 2-phase with the shared terminal tb (i1 = a_ta, i2 = a_tc, a_tb = -i1 - i2).
+ */
+void smol_servo_loop_skew_matrix(bool three, uint32_t ta, uint32_t tb, uint32_t tc, double t_ref_age_ns, float e[4]);
+/**
+ * Core 0: the part of the skew correction of each terminal p for a skew of 1 s (ep[p], 2 x 2, row major): E = sum over p of skew_p ep[p].
+ * The current loops add the sample time of the selected samples of each loop with it (smol_isense_skew, smol_isense_sel.h).
+ */
+void smol_servo_loop_skew_terms(bool three, uint32_t ta, uint32_t tb, uint32_t tc, float ep[SMOL_SERVO_PHASES][4]);

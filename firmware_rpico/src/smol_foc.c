@@ -5,6 +5,7 @@
 #include "smol_motor_param.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
+#include "smol_servo_loop.h"
 #include "pico_debug.h"
 
 #include "hardware/sync.h"
@@ -20,7 +21,8 @@
  * FOC servo. See smol_foc.h and notes/foc-servo.md.
  *
  * Frames and output: the same as smol_motor_dyn.c (theta_e = np theta_enc - theta0, Park i_d = i1 cos + i2 sin, i_q = -i1 sin + i2 cos, torque k_t i_q, k_t = np psi_m).
- * All 3 terminals stay in cc 409..857 (both current samples valid), thus |u| <= approx. 0.23 VBUS.
+ * All 3 terminals stay in cc 25..1225 (the range of the offset table), thus |u| <= approx. 0.64 VBUS. The terminal currents come from the valid samples (smol_isense_sel.h):
+ * both samples in cc 409..857, one sample outside, with its sample time in the skew correction. The same method as the stage 2 tests.
  * Units on core 1: position in encoder counts (16384 per turn, integer part and fraction), trajectory speed in counts per loop, estimated speed in rad/s (mechanical).
  *
  * Controller: LQG. All estimates are in the loop on core 1. Core 0 calculates the steady-state current filter gains, the LQR gains and the filter noise values at foc_start (smol_lqg.c). No PI loops and no angle PLL.
@@ -28,13 +30,18 @@
  * - Current filters, q and d axis, state [i (A), v_e (V)]: L di/dt = v + v_e - R i, measurement i. Steady-state gains (the same for both axes).
  *   v_e: the voltage error (random walk): dead time, R error, EMF error. Without v_e, a model error gives a constant innovation and thus a position offset at hold.
  *   Input: the decoupled voltage of the last loop (one loop output delay).
- * - Mechanical Kalman filter, state [theta (rad), w (rad/s), i_l (A), delta = J / J_0 - 1] (notes/foc-servo.md 9):
+ * - Mechanical Kalman filter, state [theta (rad), w (rad/s), i_l (A), delta = J / J_0 - 1] (notes/foc-servo.md 7):
  *   J dw/dt = k_t (i_q - i_known - i_l). The model uses the estimate J^ = J_0 (1 + delta^): dw/dt = (k_t / J^) (i_q - i_known - i_l) - ((J - J^) / J^) a_ref.
  *   The J error acts as the torque -(J - J^) alpha, and alpha is approx. the reference acceleration a_ref (no sensor noise). Thus the J sensitivity is d(dw/dt)/d(delta) = -a_ref / (1 + delta^):
  *   no product with a noisy estimate (the EKF form with (i_q - i_l) in the sensitivity has a bias from the feedback on the encoder noise).
  *   i_q: the mean of the current filter estimates at the start and at the end of the loop. i_known: the detent, ripple and friction feedforward (A). i_l: the unknown load as a current (random walk), it gives the integral action.
  *   The covariance P (4 x 4) is calculated in each loop (F P F^T + Q, then one scalar update). The J information comes from the encoder innovations with their variance H P H^T + R.
- *   delta: random walk, limits -0.75..3. Measurement: the encoder angle theta - t_enc w (t_enc = t_adv - 1.5 loops: the encoder delay part of t_adv).
+ *   delta: random walk, limits -0.75..3. Measurement: the encoder angle theta - t_enc w.
+ *   Encoder variance R = (kf_x)^2 + (w T_s)^2 / 12: the ANGLEUNC sample period (T_s = kf_xs, default 90 us) gives a sawtooth angle error of 0..w T_s.
+ *   Its mean (the mean sample age, 45 us of delay) is in the encoder age, its variance is the speed term. The error is correlated over approx. 2 loops (the filter assumes white noise).
+ * - Times (smol_servo_loop_timing, notes/timing-review.md): the state is at t_s = output time - 1.5 loops (+33.5 us after the loop wrap). t_enc = encoder age + t_s (204 us, with the 45 us mean ANGLEUNC sample age).
+ *   The currents are at the mean sample time, t_ci = t_s + mean current age (60.1 us) before the state: the current transform uses the angle at that time, with the skew correction of the terminals (foc_set skew).
+ *   The current filters compare the measurement with the estimate at the measurement time (foc_set i_delay): the linear interpolation of the posterior of the last loop and the a priori estimate.
  * - LQR (designed at J_0) on z = [i - i_ref, p - p_ref, theta - theta_ref, w - w_ref] (p: the voltage of the last loop, p_ref = R i_ref), d axis z = [i_d, p_d].
  *   In the form i_dem = i_ref - (J / J_0) (f2 e_theta + f3 e_w) / g, v = g i_dem - f0 i - f1 (p + v_e) - v_e (g = f0 + R (1 + f1)): this is the same law on p + v_e, and i_dem gets the limit i_max.
  *   i_ref = J a_ref / k_t + i_known + i_l (estimated), J = J_0 (1 + delta) (estimated). The factor J / J_0 keeps the closed loop motion of the J_0 design.
@@ -50,8 +57,9 @@
 #define FOC_TWO_PI (6.28318530718f)
 #define FOC_CC_ZERO (625.0f)
 #define FOC_CC_FULL (1250.0f)
-#define FOC_CC_MIN (409.0f)
-#define FOC_CC_MAX (857.0f)
+// output range: the cc range of the offset table (smol_isense_sel.h). Outside cc 409..857 only one current sample is valid.
+#define FOC_CC_MIN ((float)SMOL_ISENSE_OUT_CC_MIN)
+#define FOC_CC_MAX ((float)SMOL_ISENSE_OUT_CC_MAX)
 #define FOC_SIN_N (1024u)
 // start: the same settle and baseline as the stage 2 tests (smol_motor_dyn.c: DYN_SETTLE_LOOPS)
 #define FOC_SETTLE_LOOPS (2200u)
@@ -118,6 +126,8 @@ static struct {
 	float kf_e;
 	float kf_i;
 	float kf_x;
+	// ANGLEUNC sample period (us) for the speed term of the encoder variance, 0: no speed term
+	float kf_xs;
 	// J estimate: random walk of delta = J / J_0 - 1 (per sqrt(s)), sd of delta at the start
 	float kf_j;
 	float j_sd;
@@ -133,13 +143,18 @@ static struct {
 	bool drag_ff;
 	// J estimate on (0: delta stays 0, thus J stays J_0 from smol_motor_dyn_get_param(): stage 2 or dyn_set j_gcm2)
 	bool j_adapt;
+	// current timing (notes/timing-review.md): the current filters use the estimate at the measurement time (i_delay), the skew correction of the terminal currents (skew). 0: the old model (no delay, no skew)
+	bool i_delay;
+	bool skew;
+	// PWM ripple correction of the current samples (smol_isense_rip_t, model L). 0: off (a test setting)
+	bool pwm_rip;
 
 	// status window, loops
 	uint32_t win_loops;
 } _cfg = {
-	// robustness (lqg_proto.py, fixed J error, no J estimate, notes/foc-servo.md 9.2): with these defaults, stable for a true J of 0.7..1.4 times J_0 and an encoder delay of 1..3 loops.
+	// robustness (lqg_proto.py, fixed J error, no J estimate, notes/foc-servo.md 7.2): with these defaults, stable for a true J of 0.7..1.4 times J_0 and an encoder delay of 1..3 loops.
 	// At J x0.7, a pole at approx. 180 Hz has a damping of only 0.10..0.16. A larger kf_t makes the filter depend less on J, but gives more speed noise (notes/foc-servo.md 6.3).
-	// kf_t 0.1 A, kf_l 0.3 A/sqrt(s) (notes/foc-servo.md 9.2): the J information depends on kf_t and kf_l, because a fast load state follows a J error. With kf_t 1 and kf_l 5, the J sd stayed at approx. J_0 (no J information).
+	// kf_t 0.1 A, kf_l 0.3 A/sqrt(s) (notes/foc-servo.md 7.2): the J information depends on kf_t and kf_l, because a fast load state follows a J error. With kf_t 1 and kf_l 5, the J sd stayed at approx. J_0 (no J information).
 	// kf_l 0.3 is a compromise of load recovery (36 ms, sim) and J sd.
 	// kf_x 3 counts: the board encoder noise (approx. 3 counts sd). The voltage error state (kf_e): without it, a current sense offset of 30 mA gives a position offset of approx. 3.6 counts at hold (Python model, notes/foc-servo.md 6.4).
 	.lqr_i = 0.5f,
@@ -152,6 +167,7 @@ static struct {
 	.kf_e = 0.1f,
 	.kf_i = 0.05f,
 	.kf_x = 3.0f,
+	.kf_xs = 1e-3f * (float)SMOL_MAG_SAMPLE_PERIOD_NS,
 	.kf_j = 0.02f,
 	.j_sd = 1.0f,
 	.i_max = 1.0f,
@@ -164,6 +180,9 @@ static struct {
 	.det_ff = true,
 	.rip_ff = true,
 	.drag_ff = true,
+	.i_delay = true,
+	.skew = true,
+	.pwm_rip = true,
 	.win_loops = 2000u,
 };
 
@@ -189,6 +208,13 @@ static struct {
 	// model R (Ohm), output angle advance (s)
 	float r;
 	float t_out;
+	// current transform: the time of the mean current sample before the state (s, 0 with i_delay off), the skew correction (2 x 2, s)
+	float t_ci;
+	float ske[4];
+	// the part of the skew correction of each terminal for 1 s (smol_servo_loop_skew_terms), for the sample times of the selected samples. Zero with skew off.
+	float ske_p[SMOL_SERVO_PHASES][4];
+	// PWM ripple model of the current samples (model L, VBUS, the terminals)
+	smol_isense_rip_t rip;
 	float i_max;
 	// counts per loop, counts per loop^2, counts, rad/s
 	float v_max;
@@ -213,12 +239,16 @@ typedef struct {
 	float c0;
 	// current filter, the same for the q and the d axis: i+ = ke_a i + ke_b (p + v_e), v_e constant, gains ke_k (rows i, v_e)
 	float ke_a, ke_b, ke_k[2];
+	// the measurement time of the currents before the state, in loops (0: no delay)
+	float i_lag;
 	// mechanical Kalman filter [theta (rad), w (rad/s), i_l (A), delta]: encoder delay (s), process noise per loop (theta theta, theta w, w w at J_0; i_l; delta), encoder noise (rad^2)
 	float t_enc;
 	float q_xx, q_xw, q_ww;
 	float q_l;
 	float q_r;
 	float r_x;
+	// speed term of the encoder noise: R = r_x + r_xw w^2 (s^2, T_s^2 / 12)
+	float r_xw;
 	// covariance at the start (P[0..9]: 00 01 02 03 11 12 13 22 23 33), the largest P33
 	float p0[10];
 	float p33_max;
@@ -261,9 +291,15 @@ static struct {
 	volatile foc_fault_t fault;
 	volatile float fault_v;
 	// settle and baseline
-	float base_sum[SMOL_SERVO_PHASES];
-	float base[SMOL_SERVO_PHASES];
+	// current baseline of each sample (A)
+	float base_sum[SMOL_SERVO_PHASES][2];
+	float base[SMOL_SERVO_PHASES][2];
 	uint32_t base_n;
+	// terminal currents of the last loop (smol_isense_currents keeps them for a terminal without a valid sample), the sample time of each value relative to the mean sample time (s)
+	float a[SMOL_SERVO_PHASES];
+	float a_dt[SMOL_SERVO_PHASES];
+	// skew correction of this loop: _k.ske plus the sample times of the selected samples
+	float ske[4];
 	bool win_set;
 	uint32_t win0;
 	int32_t still_ref;
@@ -285,6 +321,8 @@ static struct {
 	float dj;
 	float kd;
 	float ve, ved;
+	// current filter posteriors of the last loop (q, d), for the estimate at the measurement time
+	float kq_post, kd_post;
 	float p_q, p_d;
 	// covariance of [theta (rad), w, i_l, delta]: 00 01 02 03 11 12 13 22 23 33
 	float P[10];
@@ -436,6 +474,8 @@ static void __not_in_flash_func(_kf_init)(void) {
 	if (_s.have_ref)
 		_est_add(-_inl(_s.raw14));
 	_s.kq = 0.0f;
+	_s.kq_post = 0.0f;
+	_s.kd_post = 0.0f;
 	_s.w = 0.0f;
 	_s.kl = 0.0f;
 	_s.dj = 0.0f;
@@ -455,10 +495,13 @@ static void __not_in_flash_func(_kf_init)(void) {
  * Mechanical filter [theta, w, i_l, delta], y = theta - t_enc w (the encoder angle, INL removed). One scalar update, P = P - P H^T H P / S.
  */
 static void __not_in_flash_func(_kf_update)(float iq_m, float id_m) {
-	const float yi = iq_m - _s.kq;
+	// the estimate at the measurement time (i_lag loops before the state): on the line through the posterior of the last loop and the a priori estimate
+	// (i_lag > 1 is an extrapolation past the last posterior, approx. 1.2 loops with the default timing)
+	const float f = _g.i_lag;
+	const float yi = iq_m - (_s.kq - f * (_s.kq - _s.kq_post));
 	_s.kq += _g.ke_k[0] * yi;
 	_s.ve += _g.ke_k[1] * yi;
-	const float yd = id_m - _s.kd;
+	const float yd = id_m - (_s.kd - f * (_s.kd - _s.kd_post));
 	_s.kd += _g.ke_k[0] * yd;
 	_s.ved += _g.ke_k[1] * yd;
 	if (!(_s.valid && _s.have_ref))
@@ -471,7 +514,7 @@ static void __not_in_flash_func(_kf_update)(float iq_m, float id_m) {
 	const float h1 = P[1] - te * P[4];
 	const float h2 = P[2] - te * P[5];
 	const float h3 = P[3] - te * P[6];
-	const float si = 1.0f / (h0 - te * h1 + _g.r_x);
+	const float si = 1.0f / (h0 - te * h1 + _g.r_x + _g.r_xw * _s.w * _s.w);
 	const float k0 = h0 * si, k1 = h1 * si, k2 = h2 * si, k3 = h3 * si;
 	_est_add(k0 * y * _k.r2c);
 	_s.w += k1 * y;
@@ -504,6 +547,8 @@ static void __not_in_flash_func(_kf_update)(float iq_m, float id_m) {
 static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref) {
 	const float t = FOC_DT;
 	const float i0 = _s.kq;
+	_s.kq_post = _s.kq;
+	_s.kd_post = _s.kd;
 	_s.kq = _g.ke_a * _s.kq + _g.ke_b * (_s.p_q + _s.ve);
 	_s.kd = _g.ke_a * _s.kd + _g.ke_b * (_s.p_d + _s.ved);
 	const float m = 0.5f * (i0 + _s.kq) - i_known - _s.kl;
@@ -555,7 +600,7 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref) {
 	}
 }
 
-// torque current feedforward (A) at the estimated angle, advanced by adv_s: detent and ripple per electrical period (step 2a)
+// torque current feedforward (A) at the estimated angle, advanced by adv_s: detent and ripple per electrical period (spin test)
 static float __not_in_flash_func(_det_y)(float adv_s) {
 	if (!_k.det_on)
 		return 0.0f;
@@ -613,18 +658,23 @@ static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_
 			_s.win_ang = _s.still_f;
 			_s.base_n = 0;
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-				_s.base_sum[p] = 0.0f;
+				_s.base_sum[p][0] = _s.base_sum[p][1] = 0.0f;
 		}
 	}
 	const uint32_t k = n - _s.win0;
+	// baseline of each sample: all terminals at cc 625, both samples valid
 	if (k >= FOC_SETTLE_LOOPS - FOC_BASE_LOOPS) {
-		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-			_s.base_sum[p] += 0.5f * (amps[p][0] + amps[p][1]);
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			_s.base_sum[p][0] += amps[p][0];
+			_s.base_sum[p][1] += amps[p][1];
+		}
 		_s.base_n += 1u;
 	}
 	if (_s.win_set && (k + 1u >= FOC_SETTLE_LOOPS)) {
-		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-			_s.base[p] = _s.base_sum[p] / (float)_s.base_n;
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			_s.base[p][0] = _s.base_sum[p][0] / (float)_s.base_n;
+			_s.base[p][1] = _s.base_sum[p][1] / (float)_s.base_n;
+		}
 		return true;
 	}
 	if (n + 1u >= FOC_SETTLE_MAX)
@@ -769,7 +819,7 @@ static void __not_in_flash_func(_trace_add)(float wm, float iq_ref, float iq) {
 		_s.tr_k = 0;
 }
 
-void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out, uint32_t mag_raw) {
+void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out, uint32_t mag_raw) {
 	if (!_k.ready || (_s.phase == FOC_PH_FAULT)) {
 		smol_bridge_out_off(out);
 		return;
@@ -793,20 +843,26 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 		return;
 	}
 	const foc_gain_t* const g = &_g;
-	float a[SMOL_SERVO_PHASES];
+	// terminal currents from the valid samples (smol_isense_sel.h), the same method as the stage 2 tests. A terminal without a valid sample: -(the other 2), or the value of the last loop.
+	smol_isense_currents(amps, _s.base, sel, &_k.rip, _s.a, _s.a_dt);
+	smol_isense_skew(_k.ske, _k.ske_p, _s.a_dt, _s.ske);
+	const float* const a = _s.a;
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-		a[p] = 0.5f * (amps[p][0] + amps[p][1]) - _s.base[p];
 		if (_absf(a[p]) > FOC_ABORT_A) {
 			_fault(FOC_FAULT_CURRENT, a[p], out);
 			return;
 		}
 	}
-	const float i1 = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
-	const float i2 = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+	const float i1m = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
+	const float i2m = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+	// the terminal currents at the mean sample time (first order in w_e times the sample skew, with the sample times of the selected samples of this loop)
+	const float we_m = (float)_k.np * _s.w;
+	const float i1 = i1m - we_m * (_s.ske[0] * i1m + _s.ske[1] * i2m);
+	const float i2 = i2m - we_m * (_s.ske[2] * i1m + _s.ske[3] * i2m);
 
-	// Kalman update: the measured currents in the a priori frame, the encoder angle
+	// Kalman update: the measured currents in the frame at their sample time (t_ci before the a priori state), the encoder angle
 	float s, c;
-	_sincos(_el_phase(0.0f, _k.theta0), &s, &c);
+	_sincos(_el_phase(-_k.t_ci, _k.theta0), &s, &c);
 	const float id = i1 * c + i2 * s;
 	const float iq = -i1 * s + i2 * c;
 	_kf_update(iq, id);
@@ -935,10 +991,10 @@ static void _sin_init(void) {
 }
 
 static void _print_cfg(void) {
-	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_x %.2f counts, kf_j %.3f /sqrt(s), j_sd %.2f",
-		_cfg.lqr_i, _cfg.lqr_x, _cfg.lqr_w, _cfg.lqr_u, _cfg.kf_v, _cfg.kf_t, _cfg.kf_l, _cfg.kf_e, _cfg.kf_i, _cfg.kf_x, _cfg.kf_j, _cfg.j_sd);
-	info_println("foc: config: i_max %.2f A, v_max %.2f rev/s, a_max %.1f rev/s^2, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, window %.0f ms",
-		_cfg.i_max, _cfg.v_max, _cfg.a_max, _cfg.follow, _cfg.w_trip, (int)_cfg.det_ff, (int)_cfg.rip_ff, (int)_cfg.drag_ff, (int)_cfg.j_adapt, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
+	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_x %.2f counts, kf_xs %.1f us, kf_j %.3f /sqrt(s), j_sd %.2f",
+		_cfg.lqr_i, _cfg.lqr_x, _cfg.lqr_w, _cfg.lqr_u, _cfg.kf_v, _cfg.kf_t, _cfg.kf_l, _cfg.kf_e, _cfg.kf_i, _cfg.kf_x, _cfg.kf_xs, _cfg.kf_j, _cfg.j_sd);
+	info_println("foc: config: i_max %.2f A, v_max %.2f rev/s, a_max %.1f rev/s^2, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
+		_cfg.i_max, _cfg.v_max, _cfg.a_max, _cfg.follow, _cfg.w_trip, (int)_cfg.det_ff, (int)_cfg.rip_ff, (int)_cfg.drag_ff, (int)_cfg.j_adapt, (int)_cfg.i_delay, (int)_cfg.skew, (int)_cfg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
 }
 
 /**
@@ -950,7 +1006,11 @@ static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 	const double r = m->r, l = m->l, j = m->j;
 	const double kt = (double)m->np * (double)m->psi;
 	const double c2r = 2.0 * M_PI / (double)FOC_CPT;
-	double t_enc = (double)m->t_adv - 1.5 * t;
+	// the encoder delay from the loop timing: encoder age plus the state time (output time - 1.5 loops)
+	smol_loop_timing_t lt;
+	smol_servo_loop_timing(&lt);
+	const double t_s = 1e-9 * (double)lt.u_time_ns - 1.5 * t;
+	double t_enc = 1e-9 * (double)lt.enc_age_ns + t_s;
 	if (t_enc < 0.0)
 		t_enc = 0.0;
 	// q axis and mechanics at J_0 (for the LQR, and the i row for the current filter): [i, theta, w, i_l], inputs [v, i_known]
@@ -964,7 +1024,12 @@ static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 	static double ad[16], bd[8];
 	smol_lqg_zoh(4, 2, ac, bc, t, ad, bd);
 	// process noise: voltage (sd per loop) on i, torque current (sd per loop) on w, load random walk, voltage error random walk, delta random walk
-	const double sv = (double)_cfg.kf_v * (double)_cfg.kf_v * t;
+	// edge jitter (TMC6200 input synchronization, sd lt.edge_jitter_ns for each edge, independent): the high time of a terminal has the sd sqrt(2) j, the mean voltage of one
+	// PWM period the sd VBUS sqrt(2) j / T_pwm. A winding voltage is the difference of 2 terminals (x sqrt(2)), one loop is the mean of LOOP / PWM periods (3).
+	// Thus the sd per loop is VBUS 2 j / (T_pwm sqrt(3)), approx. 17 mV at 20 V. It adds to the process voltage noise kf_v (variance).
+	const double n_pwm = (double)SMOL_SERVO_LOOP_PERIOD_CLOCKS / (double)SMOL_SERVO_BRIDGE_PWM_PERIOD_CLOCKS;
+	const double v_jit = (double)smol_adc_vbus() * 2.0 * 1e-9 * (double)lt.edge_jitter_ns * (double)SMOL_SERVO_BRIDGE_PWM_FREQ_HZ / sqrt(n_pwm);
+	const double sv = ((double)_cfg.kf_v * (double)_cfg.kf_v + v_jit * v_jit) * t;
 	const double st = (double)_cfg.kf_t * (double)_cfg.kf_t * t;
 	const double sl = (double)_cfg.kf_l * (double)_cfg.kf_l;
 	const double se = (double)_cfg.kf_e * (double)_cfg.kf_e;
@@ -1015,6 +1080,8 @@ static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 	g->ke_b = (float)bd[0];
 	g->ke_k[0] = (float)ke[0];
 	g->ke_k[1] = (float)ke[1];
+	const double i_age = ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
+	g->i_lag = _cfg.i_delay ? (float)((t_s + 1e-9 * i_age) / t) : 0.0f;
 	g->t_enc = (float)t_enc;
 	// mechanical filter noise per loop: the torque current noise on w (at J_0, core 1 multiplies by (J_0 / J^)^2), and the theta terms of Qc T + (A Qc + Qc A^T) T^2 / 2 + A Qc A^T T^3 / 3
 	const double qw = st * (kt / j) * (kt / j) * t;
@@ -1024,6 +1091,8 @@ static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 	g->q_l = (float)(sl * t);
 	const double rx = (double)_cfg.kf_x * c2r;
 	g->r_x = (float)(rx * rx);
+	const double ts = 1e-6 * (double)_cfg.kf_xs;
+	g->r_xw = (float)(ts * ts / 12.0);
 	// delta random walk (0 without the J estimate)
 	g->q_r = _cfg.j_adapt ? (float)((double)_cfg.kf_j * (double)_cfg.kf_j * t) : 0.0f;
 	// start covariance: theta from the encoder noise, w 1 rad/s, i_l 0.1 A, delta j_sd (0 without the J estimate)
@@ -1045,6 +1114,8 @@ static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 		return 0;
 	info_println("foc: LQG: current filter (%d doubling steps): K i %.4f, v_e %.4g. Mechanical filter [theta, w, i_l, delta]: t_enc %.1f us, J_0 %.1f g cm^2, J estimate %s, delta sd %.2f, random walk %.3f / sqrt(s)",
 		n_ke, ke[0], ke[1], 1e6 * t_enc, 1e7 * j, _cfg.j_adapt ? "on" : "off (j_adapt 0)", j_sd, _cfg.j_adapt ? (double)_cfg.kf_j : 0.0);
+	info_println("foc: LQG: process voltage noise kf_v %.3f V and the terminal edge jitter %.1f mV per loop (TMC6200 synchronization, sd %.1f ns per edge); output time sd %.1f ns (TMC6200 clock and analog delay)",
+		(double)_cfg.kf_v, 1e3 * v_jit, (double)lt.edge_jitter_ns, (double)lt.u_time_sd_ns);
 	info_println("foc: LQG: LQR at J_0 (%d, %d steps) q: f_i %.3f V/A, f_p %.4f, f_th %.2f V/rad, f_w %.4f V s/rad, g %.3f V/A. Current only: f_i %.3f V/A, f_p %.4f, g %.3f V/A",
 		n_lq, n_lc, fq[0], fq[1], fq[2], fq[3], (double)g->lq_g, fc[0], fc[1], (double)g->lc_g);
 	return 0;
@@ -1062,7 +1133,11 @@ static int _prepare(void) {
 	smol_motor_param_t m;
 	bool psi_ok = false;
 	if (smol_motor_dyn_get_param(&m, &psi_ok) != 0) {
-		err_println("foc: theta0 is not known: run id_spin (step 2a) and id_speed (2b) first, or dyn_set theta0_deg");
+		err_println("foc: theta0 is not known: run id_spin (spin test) and id_speed (speed levels) first, or dyn_set theta0_deg");
+		return -1;
+	}
+	if (!(m.j > 0.0f)) {
+		err_println("foc: J is not known: run id_dyn (J pulses or speed ramps) or dyn_set j_gcm2");
 		return -1;
 	}
 	if (m.phases != 2u) {
@@ -1076,11 +1151,11 @@ static int _prepare(void) {
 	if (!psi_ok)
 		warn_println("foc: psi_m is not measured (no id_speed): the default %.3f mWb is used", 1e3f * m.psi);
 	if (m.det_valid && (m.det_h != 4u)) {
-		warn_println("foc: the detent of step 2a has the harmonic %" PRIu32 " (the FOC servo uses 4): no detent and ripple feedforward", m.det_h);
+		warn_println("foc: the detent of the spin test has the harmonic %" PRIu32 " (the FOC servo uses 4): no detent and ripple feedforward", m.det_h);
 		m.det_valid = false;
 	}
 	if (!m.det_valid)
-		warn_println("foc: no detent from step 2a: no detent and ripple feedforward");
+		warn_println("foc: no detent from the spin test: no detent and ripple feedforward");
 	const float vb = smol_adc_vbus();
 	if (!(vb > 5.0f)) {
 		err_println("foc: VBUS %.2f V too low", vb);
@@ -1104,15 +1179,43 @@ static int _prepare(void) {
 		_k.inl[i] = m.inl[i];
 	_k.t_adv = m.t_adv;
 	_k.l = m.l;
+	// PWM ripple of the current samples (2-phase, shared terminal ts): model L, VBUS
+	{
+		smol_edge_delay_t ed;
+		smol_servo_edge_delay(&ed);
+		smol_isense_rip_init(&_k.rip, _cfg.pwm_rip, false, _k.ta, _k.ts, _k.tc, vb, m.l, ed.mean_ns);
+	}
 	_k.psi = m.psi;
 	_k.cc_per_v = FOC_CC_FULL / vb;
+	// all 3 terminals in cc 25..1225 (FOC_CC_MIN..MAX): |u| <= sqrt(2) (625 - 25) / 1250 VBUS, with a margin (0.64 VBUS)
 	_k.ulim = 0.95f * 1.41421356f * (FOC_CC_ZERO - FOC_CC_MIN) / FOC_CC_FULL * vb;
 	_k.kt = (float)m.np * m.psi;
 	_k.k_w = FOC_TWO_PI * FOC_FLOOP / (float)FOC_CPT;
 	_k.c2r = FOC_TWO_PI / (float)FOC_CPT;
 	_k.r2c = (float)FOC_CPT / FOC_TWO_PI;
 	_k.r = m.r;
-	_k.t_out = 1.5f / FOC_FLOOP;
+	{
+		// output advance 1.5 loops from the state. A dyn_set t_adv_us (not the timing value) shifts only the output: t_out + (t_adv - timing).
+		smol_loop_timing_t lt;
+		smol_servo_loop_timing(&lt);
+		const double t_s = 1e-9 * (double)lt.u_time_ns - 1.5 / (double)FOC_FLOOP;
+		const double t_adv_timing = 1e-9 * (double)(lt.enc_age_ns + lt.u_time_ns);
+		_k.t_out = (float)(1.5 / (double)FOC_FLOOP + ((double)m.t_adv - t_adv_timing));
+		if (fabs((double)m.t_adv - t_adv_timing) > 1e-6)
+			warn_println("foc: t_adv %.1f us is not the timing value %.1f us: the output angle moves by %.1f us", 1e6 * (double)m.t_adv, 1e6 * t_adv_timing, 1e6 * ((double)m.t_adv - t_adv_timing));
+		const double i_age = ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
+		_k.t_ci = _cfg.i_delay ? (float)(t_s + 1e-9 * i_age) : 0.0f;
+		if (_cfg.skew) {
+			smol_servo_loop_skew_matrix(false, _k.ta, _k.ts, _k.tc, i_age, _k.ske);
+			smol_servo_loop_skew_terms(false, _k.ta, _k.ts, _k.tc, _k.ske_p);
+		}
+		else {
+			_k.ske[0] = _k.ske[1] = _k.ske[2] = _k.ske[3] = 0.0f;
+			memset(_k.ske_p, 0, sizeof(_k.ske_p));
+		}
+		info_println("foc: timing: state %.1f us after the loop wrap, encoder delay t_enc %.1f us, current time %.1f us before the state (%s), skew %s, output %.1f us after the state",
+			1e6 * t_s, 1e6 * (1e-9 * (double)lt.enc_age_ns + t_s), 1e6 * (double)_k.t_ci, _cfg.i_delay ? "i_delay on" : "i_delay off: 0", _cfg.skew ? "on" : "off", 1e6 * (double)_k.t_out);
+	}
 	_k.j0 = m.j;
 	_k.j_on = _cfg.j_adapt;
 	if (_design(&m, &_g, true) != 0)
@@ -1216,7 +1319,7 @@ void smol_foc_core0_run(void) {
 		_phase_seen = ph;
 		if (ph == FOC_PH_RUN) {
 			info_println("foc: running (%.1f ms settle), baseline A %.1f B %.1f C %.1f mA, position hold at %.4f rev (encoder)",
-				1e3f * (float)_s.n / FOC_FLOOP, 1e3f * _s.base[0], 1e3f * _s.base[1], 1e3f * _s.base[2], (float)_s.x0 / (float)FOC_CPT);
+				1e3f * (float)_s.n / FOC_FLOOP, 500.0f * (_s.base[0][0] + _s.base[0][1]), 500.0f * (_s.base[1][0] + _s.base[1][1]), 500.0f * (_s.base[2][0] + _s.base[2][1]), (float)_s.x0 / (float)FOC_CPT);
 		}
 		else if (ph == FOC_PH_FAULT) {
 			const foc_fault_t f = _s.fault;
@@ -1295,6 +1398,7 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "kf_e") && pos) _cfg.kf_e = (float)v;
 	else if (!strcmp(name, "kf_i") && pos) _cfg.kf_i = (float)v;
 	else if (!strcmp(name, "kf_x") && pos) _cfg.kf_x = (float)v;
+	else if (!strcmp(name, "kf_xs") && (v >= 0.0) && (v <= 1000.0)) _cfg.kf_xs = (float)v;
 	else if (!strcmp(name, "kf_j")) _cfg.kf_j = (float)v;
 	else if (!strcmp(name, "j_sd") && (v <= 3.0)) _cfg.j_sd = (float)v;
 	else if (!strcmp(name, "i_max") && (v <= 2.5)) _cfg.i_max = (float)v;
@@ -1306,6 +1410,9 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "rip_ff")) _cfg.rip_ff = (v != 0.0);
 	else if (!strcmp(name, "drag_ff")) _cfg.drag_ff = (v != 0.0);
 	else if (!strcmp(name, "j_adapt")) _cfg.j_adapt = (v != 0.0);
+	else if (!strcmp(name, "i_delay")) _cfg.i_delay = (v != 0.0);
+	else if (!strcmp(name, "skew")) _cfg.skew = (v != 0.0);
+	else if (!strcmp(name, "pwm_rip")) _cfg.pwm_rip = (v != 0.0);
 	else if (!strcmp(name, "win_ms")) return _set_cfg_win(v);
 	else
 		return -1;
@@ -1421,7 +1528,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			return true;
 		}
 		if (_set_cfg(args) != 0)
-			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_e|kf_i|kf_x|kf_j|j_sd|i_max|v_max|a_max|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|win_ms> <value> (A, counts, rev/s, V, A/sqrt(s), rev, rev/s^2, 0/1, ms)");
+			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_e|kf_i|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, 0/1, ms)");
 		else
 			_print_cfg();
 	}

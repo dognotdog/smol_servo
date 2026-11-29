@@ -4,6 +4,8 @@
 #include "smol_motor_id.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
+#include "smol_servo_loop.h"
+#include "smol_isense_sel.h"
 #include "pico_debug.h"
 
 #include "hardware/sync.h"
@@ -19,10 +21,11 @@
  * Stage 2 of the motor identification. See smol_motor_dyn.h and notes/motor-id-dynamic.md.
  *
  * Frames (2-phase motor, shared terminal s, winding 1 from terminal a to s, winding 2 from terminal c to s, a < c):
- *  - Winding currents i1, i2 from the 3 terminal currents (least squares with i_a = i1, i_c = i2, i_s = -(i1 + i2)).
+ *  - Winding currents i1, i2 from the 3 terminal currents (least squares with i_a = i1, i_c = i2, i_s = -(i1 + i2)). The terminal currents come from the valid samples (smol_isense_sel.h).
  *  - Electrical angle theta_e = np * theta_enc - theta0 (in revolutions here). theta_e = 0 is the axis of winding 1.
  *  - Park: i_d = i1 cos + i2 sin, i_q = -i1 sin + i2 cos. The motor torque is k_t i_q with k_t = np psi_m.
- *  - Output: winding voltages u1, u2. The shared terminal is at -(u1 + u2) / 2 from the zero duty (cc 625), terminal a at that + u1, c at that + u2. All 3 stay in cc 409..857, where both current samples are valid.
+ *  - Output: winding voltages u1, u2. The shared terminal is at -(u1 + u2) / 2 from the zero duty (cc 625), terminal a at that + u1, c at that + u2. All 3 stay in cc 25..1225 (the range of the offset table).
+ *    In cc 409..857 both current samples are valid, outside one sample (smol_isense_sel.h).
  *  - seq 1 swaps the terminals a and c (the field turns in the other direction).
  *
  * Frames (3-phase wye motor, phases A, B, C on the terminals ta, tb, tc, dyn_set phases 3):
@@ -37,8 +40,50 @@
  */
 
 #define DYN_FLOOP ((float)SMOL_SERVO_LOOP_FREQ_HZ)
-// 2b detent fit: the highest detent frequency of a level (Hz), and the largest spread of the levels (part of the amplitude)
+// speed-level detent fit: the highest detent frequency of a level (Hz), and the largest spread of the levels (part of the amplitude)
 #define DYN_DET_FMAX (75.0)
+// speed-level detent fit: only levels with a detent frequency up to this (board 2, 42BLF01: the level at 60 Hz gave 10 % more than the levels at 12..36 Hz)
+#define DYN_DET_FIT_FMAX (40.0)
+// speed ramps: J is set only if J > 0 and the sd of the mean is at most this part of J
+#define DYN_J_SD_MAX (0.1)
+// J pulses (no J needed, current loop only): band w_lo..w_hi (w_hi = DYN_JP_W_HI x the EMF speed, w_lo = DYN_JP_W_LO x w_hi), up/down cycles per direction (start, largest),
+// shortest segment (loops, against noise at the threshold), longest segment (s), tries, target time of one pulse (s), largest current (part of i_run), abort speed (part of the EMF speed)
+#define DYN_JP_W_HI (0.5f)
+#define DYN_JP_W_LO (0.25f)
+#define DYN_JP_CYC (8u)
+#define DYN_JP_CYC_MAX (16u)
+#define DYN_JP_MIN (10u)
+#define DYN_JP_MAX_S (0.5f)
+#define DYN_JP_TRY (5u)
+#define DYN_JP_T (0.02)
+#define DYN_JP_I_MAX (0.6f)
+#define DYN_JP_W_ABORT (0.9f)
+// J pulse fit: window length (loops), friction terms (tau_c sgn(w) + B w, the same model as the speed levels and the coasts), harmonics per electrical period (at most DYN_JW_NH, sin and cos of each:
+// 1, det_h, 2 det_h, and the torque ripple of the phase count: 3-phase 2, 3 and 9, 2-phase 2, 4 and 8; see _jw_harm),
+// number of terms (J, the friction terms, the position terms, 2 per turn, 1 for the split J)
+#define DYN_JW_LOOPS (40u)
+#define DYN_JW_NF (2u)
+#define DYN_JW_NH (6u)
+#define DYN_JW_NPOS (2u * DYN_JW_NH)
+#define DYN_JW_P (1u + DYN_JW_NF + DYN_JW_NPOS + 2u + 1u)
+// J pulse checks: J forward / back, the largest difference (part of J) for a result. Warnings: rms of the residual (part of i_up - i_dn), forward / back difference in sd and part of J.
+// A sense error that changes sign with the direction makes J forward and back different, but the mean is correct. A torque term that is not in the fit makes the residual larger.
+#define DYN_JP_FB_MAX (0.25)
+#define DYN_JP_RES_WARN (0.1)
+#define DYN_JP_FB_SD (3.0)
+#define DYN_JP_FB_REL (0.05)
+// J pulse noise model. Encoder noise: second differences theta(k + 2L) - 2 theta(k + L) + theta(k) (L = DYN_JW_LOOPS) at rest in the hold after each direction
+// (the noise of the speed change of one window pair), after DYN_JN_SKIP loops, in blocks of DYN_JN_BLK loops (the scatter of the blocks gives the sd of the noise variance).
+// Hold length (s). The noise variance is at least DYN_JN_QMIN counts^2 (quantization of 3 readings, 6 / 12).
+// HAC sd (Newey-West, Bartlett weights): correlated residuals of the window pairs up to DYN_JW_HAC_L pairs apart.
+// Largest bias correction: the encoder noise part of sum (dw^2) at most DYN_JN_CORR_MAX, else the speed change per window is too small against the noise.
+#define DYN_JP_HOLD_S (0.25f)
+#define DYN_JN_SKIP (1000u)
+#define DYN_JN_BLK (400u)
+#define DYN_JN_NBLK (24u)
+#define DYN_JN_QMIN (0.5)
+#define DYN_JW_HAC_L (16u)
+#define DYN_JN_CORR_MAX (0.5)
 #define DYN_DET_SD_MAX (0.1)
 // input current limit: this part of the USB PD contract current, and the bridge efficiency for the input current of a motor power (P / (eff VBUS))
 #define DYN_PD_USE (0.8f)
@@ -58,8 +103,9 @@
 #define DYN_STILL_TAU (32.0f)
 #define DYN_CC_ZERO (625.0f)
 #define DYN_CC_FULL (1250.0f)
-#define DYN_CC_MIN (409.0f)
-#define DYN_CC_MAX (857.0f)
+// output range of the current loop: the cc range of the offset table (smol_isense_sel.h). Outside cc 409..857 only one current sample is valid.
+#define DYN_CC_MIN ((float)SMOL_ISENSE_OUT_CC_MIN)
+#define DYN_CC_MAX ((float)SMOL_ISENSE_OUT_CC_MAX)
 // terminal current abort limit of the dyn tests, A: max(DYN_ABORT_A, DYN_ABORT_RATED sqrt(2) i_rated), not more than 0.9 SMOL_ISENSE_FAULT_A.
 // sqrt(2) i_rated is the largest current of the common terminal at the rated current amplitude. Without a rated current in the config, the limit is DYN_ABORT_A.
 #define DYN_ABORT_A (3.0f)
@@ -70,8 +116,12 @@
 #define DYN_BIN_SHIFT (3u)
 // limit of the commanded id_spin current when the config has no rated motor current, A
 #define DYN_SPIN_I_MAX_DEF (1.5f)
-#define DYN_SEG_MAX (48u)
+#define DYN_SEG_MAX (72u)
 #define DYN_TAIL_LOOPS (200u)
+// speed ramps: end angle window (turns): the angle passed ph_end by less than this. Larger than the motion of one loop at the highest ramp speed.
+#define DYN_RAMP_PH_WIN (0.005f)
+// speed ramps: number of end angles per direction (one per up segment), spread over the turn
+#define DYN_RAMP_NPH (10u)
 // heat: half period of the square wave, loops after each change without accumulation, loops per window (1 s)
 #define DYN_HEAT_HALF (200u)
 #define DYN_HEAT_SKIP (30u)
@@ -82,6 +132,11 @@
 #define DYN_COAST_N (4000u)
 #define DYN_COAST_INVALID (-1e9f)
 #define DYN_ALPHA_CU (0.00393)
+/*
+ * Loop timing: smol_servo_loop_timing() (smol_servo_loop.h, notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks).
+ * Current frame: the encoder age minus the mean age of the 3 terminal currents (143.9 us). Output frame: the encoder age plus the output time (279.0 us). The encoder age has the 45 us mean ANGLEUNC sample age (smol_servo.h).
+ * The current skew of the terminals (A -43.2, B -26.6, C -9.9 us) is a first-order correction in _current_loop (_k.ske, smol_servo_loop_skew_matrix, dyn_set skew).
+ */
 
 typedef enum {
 	DYN_SPIN = 0,
@@ -90,7 +145,7 @@ typedef enum {
 } dyn_mode_t;
 
 /**
- * Parameters. Core 0 changes them only while no dyn test runs. The tests update some of them (theta0, inl, t_adv, psi, tau_c, b, j).
+ * Parameters. Core 0 changes them only while no dyn test runs. The tests update some of them (theta0, inl, psi, tau_c, b, j). t_adv: only dyn_set (0: the loop timing).
  */
 typedef struct {
 	// 2: 2-phase motor with a shared terminal, 3: 3-phase wye motor (see the frames at the top)
@@ -111,20 +166,28 @@ typedef struct {
 	float theta0;
 	// encoder INL, counts: inl[0] cos(phi) + inl[1] sin(phi) + inl[2] cos(2 phi) + inl[3] sin(2 phi) + inl[4] cos(4 phi) + inl[5] sin(4 phi), phi = 2 pi raw14 / 16384 (the raw encoder angle, without the INL correction)
 	float inl[SMOL_INL_N];
-	// angle advance for the frame: encoder delay plus output delay, s
+	// angle advance of the output frame (the voltage), s: the encoder age plus the output time. 0: the timing value (_t_out_timing). dyn_set t_adv_us sets it.
+	// The current frame has its own advance (_k.t_cur, the encoder age minus the current age).
 	float t_adv;
-	// friction from the encoder speed (coast-down, step 2c): the mechanical values
+	// friction from the encoder speed (coasts): the mechanical values
 	float tau_c;
 	float b;
-	// friction from the measured current at constant speeds (step 2b). The current sense has a speed-dependent error (sample times), thus these values are the friction that the measured current shows. Step 2c (J) uses them.
+	// friction from the measured current at constant speeds (speed levels). The current sense has a speed-dependent error (sample times), thus these values are the friction that the measured current shows. The speed ramps (J) use them.
 	float tau_ci;
 	float b_i;
 	float j;
 	float i_max;
 	float f_i;
 	float f_w;
-	// test setting: constant d-axis current (A) in the speed levels (2b). 0: normal. Not 0: the test prints the results, but sets no parameters.
+	// test setting: constant d-axis current (A) in the speed levels. 0: normal. Not 0: the test prints the results, but sets no parameters.
 	float id_run;
+	// current sample skew correction in the dq transform (1: on, 0: off, a test setting)
+	uint32_t skew;
+	// PWM ripple correction of the current samples (smol_isense_rip_t, model L, 1: on, 0: off, a test setting)
+	uint32_t pwm_rip;
+	// current estimate (a test setting): 0: the mean of the valid samples of each terminal, Clarke, skew correction (smol_isense_currents). 1 to 4: the sample-wise Kalman update (_kf_update):
+	// 1: the noise variance of each sample from the baseline, with the common offset b. 2: one variance for all samples (the mean), with b. 3: as 1, without b. 4: as 2, without b.
+	uint32_t kf;
 } dyn_param_t;
 
 static dyn_param_t _p = {
@@ -140,15 +203,19 @@ static dyn_param_t _p = {
 	.psi = 3.5e-3f,
 	.theta0 = 0.0f,
 	.inl = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-	.t_adv = 75e-6f,
+	.t_adv = 0.0f,
 	.tau_c = 2e-3f,
 	.tau_ci = 2e-3f,
 	.b_i = 1e-4f,
 	.b = 1e-4f,
-	.j = 54e-7f,
+	// 0: not known. The J pulses (id_jpulse, in id_dyn) measure it, or dyn_set j_gcm2
+	.j = 0.0f,
 	.i_max = 1.0f,
 	.f_i = 400.0f,
 	.f_w = 30.0f,
+	.skew = 1,
+	.pwm_rip = 1,
+	.kf = 0,
 };
 
 // derived values for core 1, from _p at the start of each test
@@ -171,10 +238,28 @@ static struct {
 	float kt;
 	float pll_k1, pll_k2;
 	float k_w;
-	// detent feedforward from 2a (see _res.det_*): y = a0 sin 4phi + b0 cos 4phi + a1 sin 8phi + b1 cos 8phi, phi = np theta - det_th0
+	// detent feedforward from the spin test (see _res.det_*): y = a0 sin 4phi + b0 cos 4phi + a1 sin 8phi + b1 cos 8phi, phi = np theta - det_th0
 	bool det_on;
 	float det_a[2], det_b[2];
 	float det_th0_rev;
+	// angle advances from the encoder reading (s): current frame (the time of the current samples), output frame (the effective time of the voltage)
+	float t_cur, t_out;
+	// current skew correction (2 x 2, s): i12 at the current frame time = i12 - w_e ske i12
+	float ske[4];
+	// the part of the skew correction of each terminal for 1 s (smol_servo_loop_skew_terms), for the sample times of the selected samples. Zero with skew off.
+	float ske_p[SMOL_SERVO_PHASES][4];
+	// PWM ripple model of the current samples (model L, VBUS, the terminals)
+	smol_isense_rip_t rip;
+	// sample-wise current filter (_kf_update, _p.kf): frame advance of sample j of terminal p from the encoder reading (s: the encoder age minus the sample age),
+	// terminal vector of terminal p (the terminal current is kf_c[p] . i12, i12 in the frame of _out_uv), random walk of i_d and i_q per loop (A^2), lower limit of the sample variance (A^2).
+	// kf_dt[p][j]: kf_adv[p][j] - t_cur (s), the time of the sample after the current frame time
+	bool kf;
+	float kf_dt[SMOL_SERVO_PHASES][2];
+	bool kf_r_eq, kf_no_b;
+	float kf_adv[SMOL_SERVO_PHASES][2];
+	float kf_c[SMOL_SERVO_PHASES][2];
+	float kf_q;
+	float kf_r_min;
 } _k;
 
 typedef struct {
@@ -185,13 +270,49 @@ typedef struct {
 	// accumulate the means for loops acc0 <= k < acc1 of the segment
 	uint32_t acc0;
 	uint32_t acc1;
-	// 2b: accumulate whole turns only: from acc0 until the encoder turned this number of turns (0: all loops acc0..acc1)
+	// speed levels: accumulate whole turns only: from acc0 until the encoder turned this number of turns (0: all loops acc0..acc1)
 	uint32_t turns;
-	// 2c: this segment is a ramp between 2 holds (J)
+	// speed levels with L (id_speed_l): d-axis current of this segment (A), added to _c.id_ref
+	float id_ref;
+	// L_q ramps (id_speed_lq): 1 = |w| up, 2 = |w| down, 0: not a ramp of this test
+	uint32_t lq;
+	// speed ramps: this segment is a ramp between 2 holds (J)
 	bool j_use;
+	// speed ramps: the hold continues (up to loops_max) until the shaft angle (turns, mod 1, in the direction of the motion) passes ph_end, then the tail.
+	// The ramps then start at angles spread over the turn: a position torque does not add to the mean J (see _prepare_ramps).
+	bool ph_on;
+	float ph_end;
+	uint32_t loops_max;
 	// bridge off (all terminals float): the rotor coasts, core 1 records the angle
 	bool coast;
+	// J pulses: torque current command (A, without the detent feedforward). The segment ends when end_dir w >= w (rad/s), at the earliest after DYN_JP_MIN loops,
+	// end_dir 0: after loops. jp_type 0: start; 1: up; 2: down; 3: stop; 4: hold (encoder noise at rest). jp_dir: the direction of the motion (1, -1).
+	float iq_cmd;
+	int32_t end_dir;
+	uint32_t jp_type;
+	int32_t jp_dir;
 } dyn_seg_t;
+
+// J pulse fit window (core 1): DYN_JW_LOOPS loops from the stage start, weight u = (k + 0.5) / DYN_JW_LOOPS in the window. The pair of windows (a, a + 1):
+// J (mean speed of a + 1 - mean speed of a) = the integral of the net torque with the weight u in a and 1 - u in a + 1 (a hat function, exact for any motion).
+// The mean speed of a window is from the encoder at the window starts.
+typedef struct {
+	// i_q without the detent part: sums with the weight u and 1 - u
+	float i[2];
+	// position terms per electrical period: sin, cos of the harmonics _c.jw_h of the electrical angle (detent model error and torque ripple);
+	// sin, cos of the shaft angle (1 per turn): the same sums
+	float det[DYN_JW_NPOS][2];
+	float rev[2][2];
+	// encoder at the first valid reading of the window (counts, raw), loop of it in the window
+	int32_t ang;
+	uint16_t raw;
+	uint8_t k;
+	// DYN_JW_VALID: ang is set. DYN_JW_CYC: all loops in up and down segments. DYN_JW_NEG: the motion is back.
+	uint8_t flags;
+} dyn_jw_t;
+#define DYN_JW_VALID (1u)
+#define DYN_JW_CYC (2u)
+#define DYN_JW_NEG (4u)
 
 typedef struct {
 	uint32_t n;
@@ -199,7 +320,9 @@ typedef struct {
 	float ud, uq, id, iq, w;
 	// sums of w i_q and w i_d (the friction from the energy, the speed terms of the voltage equations), and of i_q without the detent feedforward
 	float wiq, wid, iqn;
-	// detent (2b): sums of w i_q sin, w i_q cos of the detent harmonics h and 2h, and of w^3 sin, w^3 cos (the J term without dw/dt, see _eval_speed)
+	// sum of w^2 (L_q ramps)
+	float w2;
+	// detent (speed levels): sums of w i_q sin, w i_q cos of the detent harmonics h and 2h, and of w^3 sin, w^3 cos (the J term without dw/dt, see _eval_speed)
 	float hs[2], hc[2], w3s[2], w3c[2];
 	// whole turns window (seg turns > 0): started, done, encoder angle at the start
 	bool acc_on, acc_done;
@@ -244,15 +367,28 @@ static struct {
 	bool coast;
 	// d-axis current reference of the run (A): _p.id_run in the speed levels, else 0
 	float id_ref;
+	// speed levels with L (id_speed_l): the d-axis step (A) of the level pairs, 0: normal speed levels
+	float l_id;
+	// L_q ramps (id_speed_lq)
+	bool lq;
 	// heat
 	float heat_i1, heat_i2;
 	uint32_t heat_loops;
-	// frame of the current: the rotor d axis (theta0 from 2a) plus heat_off (rev). R test (id_rfix): not 0 for the q axis.
+	// frame of the current: the rotor d axis (theta0 from the spin test) plus heat_off (rev). R test (id_rfix): not 0 for the q axis.
 	float heat_off;
-	// R test (id_rfix): the result sets no parameters (no heat result for 2d)
+	// R test (id_rfix): the result sets no parameters (no heat test result)
 	bool heat_test;
 	// speed levels: record the trace (_trc)
 	bool trace;
+	// torque map (id_tmap): bin i_q and w by the shaft angle (_tq_*), angle advance (loops)
+	bool tmap;
+	float tq_adv;
+	// J pulses: abort speed (rad/s)
+	bool pulse;
+	float jp_w_abort;
+	// J pulse fit: harmonics per electrical period of the position terms (ascending), their number
+	uint32_t jw_h[DYN_JW_NH];
+	uint32_t jw_nh;
 } _c;
 
 static dyn_seg_t _seg[DYN_SEG_MAX];
@@ -265,17 +401,37 @@ static float _bin_q2[2][DYN_BINS];
 
 static float _coast[DYN_COAST_N];
 
-// speed level trace (step 2b with id_trace 1, dyn_speed_dump): per constant-speed segment, DYN_TR_N box means over _tr_dec[s] loops from _tr_k0[s] (1 mech. rev)
+// speed level trace (speed levels and torque map with id_trace 1, dyn_speed_dump): per constant-speed segment, DYN_TR_N box means over _tr_dec[s] loops from _tr_k0[s] (1 mech. rev)
 // channels (int16): phase currents sample 0 and 1 after the baseline A0 A1 B0 B1 C0 C1 (0.1 mA), duties A B C (cc x10, the output of the loop),
 // i_d i_q (0.1 mA, i_q with the detent part), u_d u_q (mV), speed (rad/s x100), frame angle at the bin start (rev x 65536, uint16)
 #define DYN_TR_SEG (8u)
 #define DYN_TR_N (256u)
 #define DYN_TR_CH (15u)
-static int16_t _trc[DYN_TR_SEG][DYN_TR_N][DYN_TR_CH];
+// the J pulse fit windows use the memory of the trace: a J pulse run clears the trace
+static union {
+	int16_t trc[DYN_TR_SEG][DYN_TR_N][DYN_TR_CH];
+	dyn_jw_t jw[(DYN_TR_SEG * DYN_TR_N * DYN_TR_CH * sizeof(int16_t)) / sizeof(dyn_jw_t)];
+} _tj;
+#define _trc (_tj.trc)
+#define _jw (_tj.jw)
+#define DYN_JW_N (sizeof(_tj.jw) / sizeof(_tj.jw[0]))
 static uint32_t _tr_k0[DYN_TR_SEG], _tr_dec[DYN_TR_SEG];
 static volatile uint32_t _tr_cnt[DYN_TR_SEG];
 static float _tr_acc[DYN_TR_CH - 1u];
 static uint32_t _tr_m;
+
+// torque map (id_tmap, dyn_tmap_dump): per constant-speed segment, sums per shaft angle bin over whole turns. Currents: bin of the raw reading minus the INL,
+// plus w tq_adv (default _k.t_cur: the angle at the time of the current samples); loops, i_q (with the detent part), i_q without the detent feedforward.
+// Speeds: bin of the raw reading minus the INL (the angle of the reading); loops with a valid reading in the last loop, w (filter, rad/s), angle change (counts per loop, no filter lag)
+#define DYN_TQ_SHIFT (7u)
+#define DYN_TQ_N (DYN_CPT >> DYN_TQ_SHIFT)
+#define DYN_TQ_TURNS (20u)
+static uint32_t _tq_n[DYN_TR_SEG][DYN_TQ_N];
+static float _tq_iq[DYN_TR_SEG][DYN_TQ_N];
+static float _tq_iqn[DYN_TR_SEG][DYN_TQ_N];
+static float _tq_w[DYN_TR_SEG][DYN_TQ_N];
+static uint32_t _tq_nr[DYN_TR_SEG][DYN_TQ_N];
+static float _tq_dr[DYN_TR_SEG][DYN_TQ_N];
 static float _tr_ph0;
 static float _tr_amps[SMOL_SERVO_PHASES][2];
 
@@ -291,9 +447,26 @@ static struct {
 	bool aborted;
 	uint32_t abort_phase;
 	float abort_a;
-	float base_sum[SMOL_SERVO_PHASES];
-	float base[SMOL_SERVO_PHASES];
+	// current baseline of each sample (A), the sum of the squares (the sample variance for the current filter)
+	float base_sum[SMOL_SERVO_PHASES][2];
+	float base_sq[SMOL_SERVO_PHASES][2];
+	float base[SMOL_SERVO_PHASES][2];
 	uint32_t base_n;
+	// terminal currents of the last loop (smol_isense_currents keeps them for a terminal without a valid sample), the sample time of each value relative to the mean sample time (s)
+	float a[SMOL_SERVO_PHASES];
+	float a_dt[SMOL_SERVO_PHASES];
+	// skew correction of this loop: _k.ske plus the sample times of the selected samples
+	float ske[4];
+	// sample-wise current filter: state i_d, i_q, b (A, b: the offset common to all samples), covariance (p00 p01 p02 p11 p12 p22, A^2),
+	// noise variance of each sample (A^2, the baseline window). Statistics: residual of each sample after the last update of the loop (z - h x): sum (A), sum of squares (A^2), count
+	float kf_x[3];
+	float kf_p[6];
+	float kf_r[SMOL_SERVO_PHASES][2];
+	// 1 / kf_r (1/A^2)
+	float kf_ri[SMOL_SERVO_PHASES][2];
+	float kf_nu[SMOL_SERVO_PHASES][2];
+	float kf_nu2[SMOL_SERVO_PHASES][2];
+	uint32_t kf_nn[SMOL_SERVO_PHASES][2];
 	bool settled;
 	bool settle_timeout;
 	bool win_set;
@@ -309,10 +482,11 @@ static struct {
 	uint32_t raw14;
 	int32_t ang;
 	uint32_t good, bad;
-	// angle tracking filter (counts): estimate est_i + est_f, speed w (counts per loop)
+	// angle tracking filter (counts): estimate est_i + est_f, speed w (counts per loop), acceleration feedforward a_ff (counts per loop^2: the speed reference ramp of the last loop)
 	int32_t est_i;
 	float est_f;
 	float w;
+	float a_ff;
 	// spin
 	float th_cmd;
 	float spin_isq[2];
@@ -326,6 +500,9 @@ static struct {
 	uint32_t seg;
 	uint32_t seg_n;
 	uint32_t sat;
+	// torque map: angle of the last loop (counts, unwrapped), valid in the last loop
+	int32_t tq_ang;
+	bool tq_prev;
 	// coast
 	bool coasting;
 	bool coast_ref;
@@ -340,6 +517,23 @@ static struct {
 	int32_t heat_ang0;
 	uint32_t heat_dmax;
 	uint32_t win;
+	// J pulses: the speed was above _c.jp_w_abort, a segment timeout, the segment types at these events, the loop of the stage (fit windows),
+	// the sum of the loops and the number of the up and down segments
+	bool jp_over, jp_timeout;
+	uint32_t jp_over_type, jp_to_type;
+	// fit windows: loop count of the direction, its direction, the window store of the direction was full. Forward uses the first half, back the second half.
+	uint32_t jw_m;
+	int32_t jw_dir;
+	bool jw_full;
+	uint32_t jp_tu, jp_nu, jp_td, jp_nd;
+	// speed ramps: the end angle of the segment is reached (ph_on)
+	bool ph_ok;
+	// encoder noise at rest (hold segments, type 4): ring of the last 2 DYN_JW_LOOPS + 1 angles (counts), its fill, the sample count of the block,
+	// sums of the squared second differences (counts^2) and the counts per block
+	int32_t jn_ring[2u * DYN_JW_LOOPS + 1u];
+	uint32_t jn_fill, jn_blk, jn_bn;
+	int64_t jn_s2[DYN_JN_NBLK];
+	uint32_t jn_cnt[DYN_JN_NBLK];
 } _d;
 
 static float _sin_tab[DYN_SIN_N + 1u];
@@ -430,9 +624,12 @@ static void __not_in_flash_func(_enc_update)(uint32_t raw) {
 	_d.last = a;
 }
 
-// angle tracking filter (2nd order): prediction in each loop, correction with a valid reading (INL removed)
+// angle tracking filter (2nd order): prediction in each loop, correction with a valid reading (INL removed).
+// The prediction uses the acceleration of the speed reference (a_ff): without it, the filter lags in a ramp by alpha / wn^2 in angle and 2 zeta alpha / wn in speed
+// (notes/timing-review.md 11: approx. 6.6e-3 rad el. at 73 rev/s^2 on the 17HS16, a d-axis voltage error that follows the sign of the ramp).
 static void __not_in_flash_func(_pll)(void) {
-	float pred = _d.est_f + _d.w;
+	float pred = _d.est_f + _d.w + 0.5f * _d.a_ff;
+	_d.w += _d.a_ff;
 	if (_d.valid && _d.have_ref) {
 		const float meas = (float)(_d.ang - _d.est_i) - _inl(_d.raw14);
 		const float err = meas - pred;
@@ -526,13 +723,27 @@ typedef struct {
 
 /**
  * dq current loop: PI with the decoupling and the EMF as feedforward, limit |u| <= ulim (the integrators stop while the output is at the limit).
- * ph: frame angle (rev), we: electrical speed (rad/s). Returns the winding voltages and the dq values.
+ * ph_i: frame angle of the measured currents (rev, the rotor angle at the time of the current samples), ph_u: frame angle of the output voltage (rev, the rotor angle at the effective output time).
+ * kf_frame: ph_i is the frame of the current filter (_e_phase(_k.t_cur)). With the filter on (kf 1..4), the loop then uses i_d, i_q of the filter state, not i1m, i2m.
+ * we: electrical speed (rad/s). Returns the winding voltages and the dq values (i_d, i_q in the current frame, u_d, u_q in the output frame).
  */
-static void __not_in_flash_func(_current_loop)(float i1, float i2, float ph, float we, float id_ref, float iq_ref, float* u1, float* u2, dyn_dq_t* dq) {
+static void __not_in_flash_func(_current_loop)(float i1m, float i2m, float ph_i, float ph_u, float we, float id_ref, float iq_ref, bool kf_frame, float* u1, float* u2, dyn_dq_t* dq) {
+	float id, iq;
 	float s, c;
-	_sincos(ph, &s, &c);
-	const float id = i1 * c + i2 * s;
-	const float iq = -i1 * s + i2 * c;
+	const bool kf = _k.kf && kf_frame;
+	if (kf) {
+		// the current filter: i_d, i_q of its state (ph_i is the filter frame _e_phase(_k.t_cur)). No skew correction.
+		id = _d.kf_x[0];
+		iq = _d.kf_x[1];
+	}
+	else {
+		// the terminal currents at the frame time (first order in w_e times the sample skew, with the sample times of the selected samples of this loop)
+		const float i1 = i1m - we * (_d.ske[0] * i1m + _d.ske[1] * i2m);
+		const float i2 = i2m - we * (_d.ske[2] * i1m + _d.ske[3] * i2m);
+		_sincos(ph_i, &s, &c);
+		id = i1 * c + i2 * s;
+		iq = -i1 * s + i2 * c;
+	}
 	const float ed = id_ref - id;
 	const float eq = iq_ref - iq;
 	float ud = _k.kp_i * ed + _d.xd - we * _p.l * iq;
@@ -548,12 +759,161 @@ static void __not_in_flash_func(_current_loop)(float i1, float i2, float ph, flo
 		_d.xd += _k.ki_i * ed;
 		_d.xq += _k.ki_i * eq;
 	}
+	if (kf || (ph_u != ph_i))
+		_sincos(ph_u, &s, &c);
 	*u1 = ud * c - uq * s;
 	*u2 = ud * s + uq * c;
 	dq->ud = ud;
 	dq->uq = uq;
 	dq->id = id;
 	dq->iq = iq;
+}
+
+/**
+ * Sample-wise current filter (_p.kf, notes/timing-review.md 15). A Kalman filter with the state x = [i_d, i_q, b] (A): the dq current (the frame of _e_phase(0), theta0) and b, an offset common to all samples.
+ * Each valid sample (smol_isense_sel.h) is one measurement update, in the time order of the samples (A0, A1, B0, B1, C0, C1). Measurement of sample j of terminal p:
+ *   z = amps - base - r = c_p . R(theta_k) [i_d, i_q] + b + noise.
+ *   amps: the sample after the offset table (smol_servo_loop.c, in volts). base: the baseline of the sample. r: the PWM ripple of the sample (smol_isense_ripple, a real current, known from the duties).
+ *   c_p: the terminal vector (_k.kf_c). theta_k: the frame angle at the time of the sample (the angle filter at the current frame time plus w_e _k.kf_dt[p][j]). noise: variance _d.kf_r[p][j].
+ * The rotation is exact at each sample time: no first-order skew correction, and a sample without its pair needs no time offset. A terminal without a valid sample gives no update.
+ * Model in the loop: i_d, i_q and b are constant during the samples of one loop (approx. 42 us). Thus the order of the updates does not change the result, and with a ramp of the current
+ * the estimate is the current at the information-weighted mean sample time (the current frame time if all samples are valid with the same variance).
+ * Between the loops: i_d and i_q are a random walk with the variance _k.kf_q per loop: the largest change of the current in one loop (|u| <= ulim, thus |di| <= ulim T / L). The filter thus
+ * follows each change of the current without a lag, and the estimate of a loop comes from the samples of this loop. The estimate of the last loop is the prior: it is only significant
+ * in a direction that the samples of the loop do not measure. b: constant in the test (no random walk). Its prior is the baseline (0) with the variance of one sample.
+ * The form of the update and its float error: _kf_update.
+ */
+// at the end of the settle phase (core 1). The statistics are zero from _prepare_common (memset of _d on core 0).
+static void __not_in_flash_func(_kf_init)(void) {
+	float rm = 0.0f;
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		for (size_t j = 0; j < 2u; ++j) {
+			const float mu = _d.base[p][j];
+			float v = _d.base_sq[p][j] / (float)_d.base_n - mu * mu;
+			if (v < _k.kf_r_min)
+				v = _k.kf_r_min;
+			_d.kf_r[p][j] = v;
+			rm += v;
+		}
+	}
+	rm *= 1.0f / (2.0f * (float)SMOL_SERVO_PHASES);
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		for (size_t j = 0; j < 2u; ++j) {
+			if (_k.kf_r_eq)
+				_d.kf_r[p][j] = rm;
+			_d.kf_ri[p][j] = 1.0f / _d.kf_r[p][j];
+		}
+	}
+	_d.kf_x[0] = _d.kf_x[1] = _d.kf_x[2] = 0.0f;
+	_d.kf_p[0] = _d.kf_p[3] = _k.kf_q;
+	_d.kf_p[1] = _d.kf_p[2] = _d.kf_p[4] = 0.0f;
+	// without b: variance 0, thus b stays 0 (its gain is 0)
+	_d.kf_p[5] = _k.kf_no_b ? 0.0f : rm;
+}
+
+/**
+ * h0, h1 of sample j of terminal p (h = [c_p . R(theta) e_d, c_p . R(theta) e_q, 1], R(theta) e_d = (c, s), R(theta) e_q = (-s, c)).
+ * The frame angle at the sample: the current frame angle (s_ref, c_ref) plus de = w_e (t_k - t_cur). |t_k - t_cur| <= 21 us (A0, C1), thus |de| <= 0.1 rad up to w_e 4800 rad/s:
+ * cos de = 1 - de^2 / 2 + de^4 / 24, sin de = de (1 - de^2 / 6), error < 1e-7 for |de| <= 0.1 rad.
+ */
+static inline void __not_in_flash_func(_kf_h)(uint32_t p, uint32_t j, float s_ref, float c_ref, float we, float* h0, float* h1) {
+	const float de = we * _k.kf_dt[p][j];
+	const float d2 = de * de;
+	const float cd = 1.0f - 0.5f * d2 + d2 * d2 * (1.0f / 24.0f);
+	const float sd = de * (1.0f - d2 * (1.0f / 6.0f));
+	const float s = s_ref * cd + c_ref * sd;
+	const float c = c_ref * cd - s_ref * sd;
+	const float c1 = _k.kf_c[p][0], c2 = _k.kf_c[p][1];
+	*h0 = c1 * c + c2 * s;
+	*h1 = -c1 * s + c2 * c;
+}
+
+/**
+ * ar[p][j]: sample j of terminal p minus its PWM ripple. z = ar - base: the measurement.
+ * Form of the update: each valid sample adds its information, in the time order of the samples: J += h h^T / r, g += h (z - h . x-) / r (x-: the prior state).
+ * Then one step per loop: P+ = (I + P- J)^-1 P-, x+ = x- + P+ g. There is no process noise between the samples of one loop, thus this gives the same x+ and P+
+ * as the scalar covariance update of each sample in turn (K = P h / (h P h + r), x += K nu, P -= K h P), with no division and no chain of dependent steps for each sample:
+ * the loop time, notes/timing-review.md 15. The condition of I + P- J is approx. the prior variance over the variance of the estimate (approx. 3e3): float error approx. 2e-4 of the change.
+ */
+static void __not_in_flash_func(_kf_update)(const float ar[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, float* i1, float* i2) {
+	const float x0 = _d.kf_x[0], x1 = _d.kf_x[1], x2 = _d.kf_x[2];
+	// prediction to this loop: random walk of i_d, i_q
+	const float p00 = _d.kf_p[0] + _k.kf_q, p01 = _d.kf_p[1], p02 = _d.kf_p[2];
+	const float p11 = _d.kf_p[3] + _k.kf_q, p12 = _d.kf_p[4], p22 = _d.kf_p[5];
+	// the frame angle at the current frame time (the frame of _current_loop), and the electrical speed (rad/s) for the angle of each sample
+	float s_ref, c_ref;
+	_sincos(_e_phase(_k.t_cur), &s_ref, &c_ref);
+	const float we = (float)_p.np * _d.w * _k.k_w;
+	// information of the samples: J (symmetric, h2 = 1), g
+	float j00 = 0.0f, j01 = 0.0f, j02 = 0.0f, j11 = 0.0f, j12 = 0.0f, j22 = 0.0f;
+	float g0 = 0.0f, g1 = 0.0f, g2 = 0.0f;
+	for (uint32_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		const uint8_t ok = sel->ok[p];
+		for (uint32_t j = 0; j < 2u; ++j) {
+			if (!(ok & (1u << j)))
+				continue;
+			float h0, h1;
+			_kf_h(p, j, s_ref, c_ref, we, &h0, &h1);
+			const float w = _d.kf_ri[p][j];
+			const float wnu = w * (ar[p][j] - _d.base[p][j] - (h0 * x0 + h1 * x1 + x2));
+			const float wh0 = w * h0, wh1 = w * h1;
+			j00 += wh0 * h0;
+			j01 += wh0 * h1;
+			j02 += wh0;
+			j11 += wh1 * h1;
+			j12 += wh1;
+			j22 += w;
+			g0 += h0 * wnu;
+			g1 += h1 * wnu;
+			g2 += wnu;
+		}
+	}
+	// A = I + P J (P, J symmetric)
+	const float a00 = 1.0f + p00 * j00 + p01 * j01 + p02 * j02;
+	const float a01 = p00 * j01 + p01 * j11 + p02 * j12;
+	const float a02 = p00 * j02 + p01 * j12 + p02 * j22;
+	const float a10 = p01 * j00 + p11 * j01 + p12 * j02;
+	const float a11 = 1.0f + p01 * j01 + p11 * j11 + p12 * j12;
+	const float a12 = p01 * j02 + p11 * j12 + p12 * j22;
+	const float a20 = p02 * j00 + p12 * j01 + p22 * j02;
+	const float a21 = p02 * j01 + p12 * j11 + p22 * j12;
+	const float a22 = 1.0f + p02 * j02 + p12 * j12 + p22 * j22;
+	// A^-1 = adj(A) / det(A)
+	const float c00 = a11 * a22 - a12 * a21, c01 = a02 * a21 - a01 * a22, c02 = a01 * a12 - a02 * a11;
+	const float c10 = a12 * a20 - a10 * a22, c11 = a00 * a22 - a02 * a20, c12 = a02 * a10 - a00 * a12;
+	const float c20 = a10 * a21 - a11 * a20, c21 = a01 * a20 - a00 * a21, c22 = a00 * a11 - a01 * a10;
+	const float di = 1.0f / (a00 * c00 + a01 * c10 + a02 * c20);
+	// P+ = A^-1 P (symmetric: the mean of the 2 off-diagonal values)
+	const float q00 = di * (c00 * p00 + c01 * p01 + c02 * p02);
+	const float q01 = 0.5f * di * ((c00 * p01 + c01 * p11 + c02 * p12) + (c10 * p00 + c11 * p01 + c12 * p02));
+	const float q02 = 0.5f * di * ((c00 * p02 + c01 * p12 + c02 * p22) + (c20 * p00 + c21 * p01 + c22 * p02));
+	const float q11 = di * (c10 * p01 + c11 * p11 + c12 * p12);
+	const float q12 = 0.5f * di * ((c10 * p02 + c11 * p12 + c12 * p22) + (c20 * p01 + c21 * p11 + c22 * p12));
+	const float q22 = di * (c20 * p02 + c21 * p12 + c22 * p22);
+	// x+ = x- + P+ g
+	const float y0 = x0 + q00 * g0 + q01 * g1 + q02 * g2;
+	const float y1 = x1 + q01 * g0 + q11 * g1 + q12 * g2;
+	const float y2 = x2 + q02 * g0 + q12 * g1 + q22 * g2;
+	_d.kf_x[0] = y0; _d.kf_x[1] = y1; _d.kf_x[2] = y2;
+	_d.kf_p[0] = q00; _d.kf_p[1] = q01; _d.kf_p[2] = q02;
+	_d.kf_p[3] = q11; _d.kf_p[4] = q12; _d.kf_p[5] = q22;
+	// residual statistics in every 16th loop (the loop time: approx. 2 us in each loop, notes/timing-review.md 15)
+	for (uint32_t p = 0; p < (((_d.n & 15u) == 0u) ? SMOL_SERVO_PHASES : 0u); ++p) {
+		const uint8_t ok = sel->ok[p];
+		for (uint32_t j = 0; j < 2u; ++j) {
+			if (!(ok & (1u << j)))
+				continue;
+			float h0, h1;
+			_kf_h(p, j, s_ref, c_ref, we, &h0, &h1);
+			const float e = ar[p][j] - _d.base[p][j] - (h0 * y0 + h1 * y1 + y2);
+			_d.kf_nu[p][j] += e;
+			_d.kf_nu2[p][j] += e * e;
+			_d.kf_nn[p][j] += 1u;
+		}
+	}
+	// i12 at the current frame angle (the frame of _current_loop)
+	*i1 = y0 * c_ref - y1 * s_ref;
+	*i2 = y0 * s_ref + y1 * c_ref;
 }
 
 static smol_motor_id_step_t __not_in_flash_func(_spin_step)(uint32_t m, float i1, float i2, smol_bridge_out_t* out) {
@@ -622,10 +982,45 @@ static smol_motor_id_step_t __not_in_flash_func(_spin_step)(uint32_t m, float i1
 	return SMOL_MOTOR_ID_RUN;
 }
 
+// coast reference (id_coast_ref): during coasts, half bridge 0 (terminal A) on, the others off. No current can flow while the EMF keeps the floating
+// terminals inside the rails, and the shared terminal B is then V_A + the EMF of winding A-B (an EMF and encoder delay check on the scope, notes/timing-review.md 12).
+// 0 (default): all half bridges off, the floating terminals go to VBUS. 1: A at 50 % duty. 2: A low (static). 3: A high (static).
+static volatile uint32_t _coast_ref = 0u;
+
+static void __not_in_flash_func(_coast_out)(smol_bridge_out_t* out) {
+	smol_bridge_out_off(out);
+	if (_coast_ref != 0u) {
+		const float duty = (_coast_ref == 1u) ? 0.5f : ((_coast_ref == 2u) ? 0.0f : 1.0f);
+		for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
+			out->duty[k][0] = duty;
+			out->enable[k][0] = true;
+		}
+	}
+}
+
 static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, smol_bridge_out_t* out) {
+	{
+		// end angle: before the tail starts, extend the segment by one loop until the shaft angle passes ph_end
+		dyn_seg_t* se = &_seg[_d.seg];
+		if (se->ph_on && !_d.ph_ok && (_d.seg_n + DYN_TAIL_LOOPS + 2u >= se->loops)) {
+			bool reached = (se->loops >= se->loops_max);
+			if (!reached && _d.valid) {
+				const float ph = (float)((uint32_t)_d.ang & (DYN_CPT - 1u)) * (1.0f / (float)DYN_CPT);
+				float d = ((se->w >= 0.0f) ? (ph - se->ph_end) : (se->ph_end - ph));
+				d -= floorf(d);
+				reached = (d < DYN_RAMP_PH_WIN);
+			}
+			if (reached)
+				_d.ph_ok = true;
+			else
+				se->loops = _d.seg_n + DYN_TAIL_LOOPS + 3u;
+		}
+	}
 	if (_d.seg_n >= _seg[_d.seg].loops) {
 		_d.seg += 1u;
 		_d.seg_n = 0;
+		_d.ph_ok = false;
+		_d.tq_prev = false;
 		if (_d.seg >= _c.nseg) {
 			if (_d.coasting)
 				smol_bridge_out_off(out);
@@ -637,6 +1032,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	const dyn_seg_t* sg = &_seg[_d.seg];
 	dyn_seg_acc_t* ac = &_acc[_d.seg];
 	if (sg->coast) {
+		_d.a_ff = 0.0f;
 		// the current cannot flow while the EMF is below VBUS. The current sense values change when the bridge is off: no abort check (smol_motor_dyn_step).
 		_d.coasting = true;
 		float v = DYN_COAST_INVALID;
@@ -654,7 +1050,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 			_coast[_d.coast_n] = v;
 			_d.coast_n += 1u;
 		}
-		smol_bridge_out_off(out);
+		_coast_out(out);
 		_d.seg_n += 1u;
 		return SMOL_MOTOR_ID_RUN;
 	}
@@ -675,9 +1071,11 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	}
 	else
 		_d.w_ref = sg->w;
+	// acceleration feedforward of the angle filter (counts per loop^2), used from the next loop
+	_d.a_ff = acc_ref * ((float)DYN_CPT * DYN_DT * DYN_DT);
 	const float wm = _d.w * _k.k_w;
 	const float e = DYN_TWO_PI * _d.w_ref - wm;
-	const float y_ff = _det_y(_p.t_adv);
+	const float y_ff = _det_y(_k.t_out);
 	float iq_ref = _k.kp_w * e + _d.xw + _p.j * DYN_TWO_PI * acc_ref / _k.kt + y_ff;
 	if (iq_ref > _k.i_run)
 		iq_ref = _k.i_run;
@@ -689,16 +1087,16 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	float u1, u2;
 	dyn_dq_t dq;
 	const uint32_t sat0 = _d.sat;
-	_current_loop(i1, i2, _e_phase(_p.t_adv), we, _c.id_ref, iq_ref, &u1, &u2, &dq);
+	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), we, _c.id_ref + sg->id_ref, iq_ref, true, &u1, &u2, &dq);
 	_out_uv(out, u1, u2);
-	// the torque current without the detent part (the means then need no complete detent periods)
+	// the torque current without the detent part (the means then need no complete detent periods), the detent at the time of the current samples
 	float dsc[4];
-	_det_sc(0.0f, dsc);
+	_det_sc(_k.t_cur, dsc);
 	const float iq_net = dq.iq - _det_y_sc(dsc);
 	const uint32_t k = _d.seg_n;
 	if (_c.trace && (_d.seg < DYN_TR_SEG) && (_tr_dec[_d.seg] > 0u) && (k >= _tr_k0[_d.seg]) && (_tr_cnt[_d.seg] < DYN_TR_N)) {
 		if (_tr_m == 0u)
-			_tr_ph0 = _e_phase(_p.t_adv);
+			_tr_ph0 = _e_phase(_k.t_out);
 		float v[DYN_TR_CH - 1u];
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			v[2u * p] = _tr_amps[p][0] * 1e4f;
@@ -747,6 +1145,29 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 		}
 	}
 	if (acc) {
+		if (_c.tmap && _d.valid && (_d.seg < DYN_TR_SEG)) {
+			// the currents: at the angle of the current samples, raw minus INL plus the encoder delay times the speed (counts per loop).
+			// The speeds come from the encoder: at the angle of the reading (no advance), then the torque k_t i_q - J w dw/dtheta has the same angle for both parts.
+			const float a0 = (float)_d.raw14 - _inl(_d.raw14);
+			const float a = a0 + _d.w * _c.tq_adv;
+			int32_t ai = (int32_t)a, ar = (int32_t)a0;
+			if (a < (float)ai)
+				ai -= 1;
+			if (a0 < (float)ar)
+				ar -= 1;
+			const uint32_t b = ((uint32_t)ai & (DYN_CPT - 1u)) >> DYN_TQ_SHIFT;
+			const uint32_t br = ((uint32_t)ar & (DYN_CPT - 1u)) >> DYN_TQ_SHIFT;
+			_tq_n[_d.seg][b] += 1u;
+			_tq_iq[_d.seg][b] += dq.iq;
+			_tq_iqn[_d.seg][b] += iq_net;
+			if (_d.tq_prev) {
+				_tq_nr[_d.seg][br] += 1u;
+				_tq_w[_d.seg][br] += wm;
+				_tq_dr[_d.seg][br] += (float)(_d.ang - _d.tq_ang);
+			}
+		}
+		_d.tq_prev = _d.valid;
+		_d.tq_ang = _d.ang;
 		ac->sat += _d.sat - sat0;
 		ac->n += 1u;
 		ac->ud += dq.ud;
@@ -757,6 +1178,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 		const float wq = wm * dq.iq;
 		ac->wiq += wq;
 		ac->wid += wm * dq.id;
+		ac->w2 += wm * wm;
 		ac->iqn += iq_net;
 		const float w3 = wm * wm * wm;
 		for (size_t h = 0; h < 2u; ++h) {
@@ -800,6 +1222,154 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	return SMOL_MOTOR_ID_RUN;
 }
 
+// J pulses: constant torque current per segment, no speed loop (no J needed). A segment ends at a speed threshold (see dyn_seg_t).
+static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2, smol_bridge_out_t* out) {
+	const float wm = _d.w * _k.k_w;
+	if (_absf(wm) > _c.jp_w_abort) {
+		_d.jp_over = true;
+		_d.jp_over_type = _seg[_d.seg].jp_type;
+		_out_uv(out, 0.0f, 0.0f);
+		return SMOL_MOTOR_ID_DONE;
+	}
+	const dyn_seg_t* sg = &_seg[_d.seg];
+	uint32_t k = _d.seg_n;
+	bool end = false;
+	if (k >= sg->loops) {
+		if (sg->end_dir != 0) {
+			_d.jp_timeout = true;
+			_d.jp_to_type = sg->jp_type;
+			_out_uv(out, 0.0f, 0.0f);
+			return SMOL_MOTOR_ID_DONE;
+		}
+		end = true;
+	}
+	else if ((sg->end_dir != 0) && (k >= DYN_JP_MIN) && ((float)sg->end_dir * wm >= sg->w))
+		end = true;
+	if (end) {
+		if (sg->jp_type == 1u) {
+			_d.jp_tu += k;
+			_d.jp_nu += 1u;
+		}
+		else if (sg->jp_type == 2u) {
+			_d.jp_td += k;
+			_d.jp_nd += 1u;
+		}
+		_d.seg += 1u;
+		_d.seg_n = 0;
+		k = 0;
+		if (_d.seg >= _c.nseg) {
+			_out_uv(out, 0.0f, 0.0f);
+			return SMOL_MOTOR_ID_DONE;
+		}
+		sg = &_seg[_d.seg];
+	}
+	float iq_ref = sg->iq_cmd + _det_y(_k.t_out);
+	if (iq_ref > _k.i_run)
+		iq_ref = _k.i_run;
+	else if (iq_ref < -_k.i_run)
+		iq_ref = -_k.i_run;
+	float u1, u2;
+	dyn_dq_t dq;
+	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), (float)_p.np * wm, 0.0f, iq_ref, true, &u1, &u2, &dq);
+	_out_uv(out, u1, u2);
+	float dsc[4];
+	_det_sc(_k.t_cur, dsc);
+	const float iq_net = dq.iq - _det_y_sc(dsc);
+	// encoder noise at rest: second differences over the window length in the hold
+	if ((sg->jp_type == 4u) && (k >= DYN_JN_SKIP) && _d.valid) {
+		const uint32_t nr = 2u * DYN_JW_LOOPS + 1u;
+		_d.jn_ring[_d.jn_fill % nr] = _d.ang;
+		_d.jn_fill += 1u;
+		if ((_d.jn_fill >= nr) && (_d.jn_blk < DYN_JN_NBLK)) {
+			const uint32_t i0 = _d.jn_fill % nr, i1 = (_d.jn_fill + DYN_JW_LOOPS) % nr, i2 = (_d.jn_fill - 1u) % nr;
+			const int32_t d2 = _d.jn_ring[i0] - 2 * _d.jn_ring[i1] + _d.jn_ring[i2];
+			_d.jn_s2[_d.jn_blk] += (int64_t)d2 * (int64_t)d2;
+			_d.jn_cnt[_d.jn_blk] += 1u;
+			if (++_d.jn_bn >= DYN_JN_BLK) {
+				_d.jn_bn = 0;
+				_d.jn_blk += 1u;
+			}
+		}
+	}
+	else if (_d.jn_fill != 0u) {
+		// a new hold or a reading not valid: a new ring and a new block
+		_d.jn_fill = 0;
+		if ((_d.jn_bn != 0u) && (_d.jn_blk < DYN_JN_NBLK))
+			_d.jn_blk += 1u;
+		_d.jn_bn = 0;
+	}
+	// the hold is not in the fit windows (it would fill the store)
+	if (sg->jp_type == 4u) {
+		_d.seg_n = k + 1u;
+		return SMOL_MOTOR_ID_RUN;
+	}
+	// fit windows: each direction has one half of the store
+	if (sg->jp_dir != _d.jw_dir) {
+		_d.jw_dir = sg->jp_dir;
+		_d.jw_m = 0;
+	}
+	const uint32_t m = _d.jw_m;
+	const uint32_t wi = m / DYN_JW_LOOPS, kw = m - wi * DYN_JW_LOOPS;
+	if (wi >= DYN_JW_N / 2u)
+		_d.jw_full = true;
+	else {
+		dyn_jw_t* a = &_jw[wi + ((sg->jp_dir < 0) ? DYN_JW_N / 2u : 0u)];
+		if (kw == 0u) {
+			for (uint32_t j = 0; j < 2u; ++j) {
+				a->i[j] = 0.0f;
+				a->rev[0][j] = 0.0f;
+				a->rev[1][j] = 0.0f;
+				for (uint32_t h = 0; h < DYN_JW_NPOS; ++h)
+					a->det[h][j] = 0.0f;
+			}
+			a->flags = (uint8_t)(DYN_JW_CYC | ((sg->jp_dir < 0) ? DYN_JW_NEG : 0u));
+		}
+		if ((sg->jp_type != 1u) && (sg->jp_type != 2u))
+			a->flags &= (uint8_t)~DYN_JW_CYC;
+		if (!(a->flags & DYN_JW_VALID) && _d.valid) {
+			a->ang = _d.ang;
+			a->raw = (uint16_t)_d.raw14;
+			a->k = (uint8_t)kw;
+			a->flags |= DYN_JW_VALID;
+		}
+		const float u = ((float)kw + 0.5f) * (1.0f / (float)DYN_JW_LOOPS), v = 1.0f - u;
+		a->i[0] += u * iq_net;
+		a->i[1] += v * iq_net;
+		const uint32_t mi = (uint32_t)_d.est_i & 0x3fffu;
+		float es, ec;
+		_sincos((float)((_p.np * mi) & 0x3fffu) * (1.0f / (float)DYN_CPT), &es, &ec);
+		// harmonics n of the electrical angle by rotation (n = 1 .. the largest of _c.jw_h), sin and cos of the harmonics in _c.jw_h
+		float pt[DYN_JW_NPOS];
+		{
+			float sn = es, cn = ec;
+			uint32_t j = 0;
+			for (uint32_t n = 1u; j < _c.jw_nh; ++n) {
+				if (n == _c.jw_h[j]) {
+					pt[2u * j] = sn;
+					pt[2u * j + 1u] = cn;
+					j += 1u;
+				}
+				const float t = sn * ec + cn * es;
+				cn = cn * ec - sn * es;
+				sn = t;
+			}
+		}
+		for (uint32_t h = 0; h < 2u * _c.jw_nh; ++h) {
+			a->det[h][0] += u * pt[h];
+			a->det[h][1] += v * pt[h];
+		}
+		float rs, rc;
+		_sincos((float)mi * (1.0f / (float)DYN_CPT), &rs, &rc);
+		a->rev[0][0] += u * rs;
+		a->rev[0][1] += v * rs;
+		a->rev[1][0] += u * rc;
+		a->rev[1][1] += v * rc;
+	}
+	_d.jw_m = m + 1u;
+	_d.seg_n = k + 1u;
+	return SMOL_MOTOR_ID_RUN;
+}
+
 static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1, float i2, smol_bridge_out_t* out) {
 	if (m >= _c.heat_loops) {
 		_out_uv(out, 0.0f, 0.0f);
@@ -820,7 +1390,7 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 	const bool hi = q < DYN_HEAT_HALF;
 	float u1, u2;
 	dyn_dq_t dq;
-	_current_loop(i1, i2, _d.frame, 0.0f, hi ? _c.heat_i2 : _c.heat_i1, 0.0f, &u1, &u2, &dq);
+	_current_loop(i1, i2, _d.frame, _d.frame, 0.0f, hi ? _c.heat_i2 : _c.heat_i1, 0.0f, false, &u1, &u2, &dq);
 	_out_uv(out, u1, u2);
 	if ((q % DYN_HEAT_HALF) >= DYN_HEAT_SKIP) {
 		if (hi) {
@@ -870,14 +1440,28 @@ static smol_motor_id_step_t __not_in_flash_func(_heat_step)(uint32_t m, float i1
 	return SMOL_MOTOR_ID_RUN;
 }
 
-smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out, uint32_t mag_raw) {
+smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out, uint32_t mag_raw) {
 	const uint32_t n = _d.n;
 	_d.n = n + 1u;
 	_enc_update(mag_raw);
 	_pll();
-	float a[SMOL_SERVO_PHASES];
-	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-		a[p] = 0.5f * (amps[p][0] + amps[p][1]) - _d.base[p];
+	// PWM ripple of each sample (smol_isense_ripple, a real current), once for the sample mean method and the current filter: ar = amps - r
+	float ar[SMOL_SERVO_PHASES][2];
+	{
+		float r[SMOL_SERVO_PHASES][2];
+		smol_isense_ripple(sel, &_k.rip, r);
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			ar[p][0] = amps[p][0] - r[p][0];
+			ar[p][1] = amps[p][1] - r[p][1];
+		}
+	}
+	// sample mean method (kf 0): terminal currents from the valid samples (smol_isense_sel.h). A terminal without a valid sample: -(the other 2), or the value of the last loop.
+	// The current filter (kf 1..4) does not need them (the loop time: notes/timing-review.md 15).
+	if (!_k.kf) {
+		smol_isense_currents(ar, _d.base, sel, NULL, _d.a, _d.a_dt);
+		smol_isense_skew(_k.ske, _k.ske_p, _d.a_dt, _d.ske);
+	}
+	const float* const a = _d.a;
 	if (!_d.settled) {
 		// all 3 terminals at the zero duty (see DYN_SETTLE_LOOPS)
 		_out_uv(out, 0.0f, 0.0f);
@@ -892,19 +1476,29 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 				_d.win0 = n;
 				_d.win_ang = _d.still_f;
 				_d.base_n = 0;
-				for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-					_d.base_sum[p] = 0.0f;
+				for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+					_d.base_sum[p][0] = _d.base_sum[p][1] = 0.0f;
+					_d.base_sq[p][0] = _d.base_sq[p][1] = 0.0f;
+				}
 			}
 		}
 		const uint32_t k = n - _d.win0;
+		// baseline of each sample: all terminals at cc 625, both samples valid
 		if (k >= DYN_SETTLE_LOOPS - DYN_BASE_LOOPS) {
-			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-				_d.base_sum[p] += 0.5f * (amps[p][0] + amps[p][1]);
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				_d.base_sum[p][0] += amps[p][0];
+				_d.base_sum[p][1] += amps[p][1];
+				_d.base_sq[p][0] += amps[p][0] * amps[p][0];
+				_d.base_sq[p][1] += amps[p][1] * amps[p][1];
+			}
 			_d.base_n += 1u;
 		}
 		if (k + 1u >= DYN_SETTLE_LOOPS) {
-			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-				_d.base[p] = _d.base_sum[p] / (float)_d.base_n;
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				_d.base[p][0] = _d.base_sum[p][0] / (float)_d.base_n;
+				_d.base[p][1] = _d.base_sum[p][1] / (float)_d.base_n;
+			}
+			_kf_init();
 			_d.settled = true;
 			_d.settle_end = n + 1u;
 		}
@@ -916,17 +1510,23 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 		}
 		return SMOL_MOTOR_ID_RUN;
 	}
+	// abort check: the terminal current (kf 0), or the samples as in the overcurrent check of the loop (kf 1..4: smol_isense_check_a, the smaller magnitude of 2 valid samples)
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-		if (!_d.coasting && (_absf(a[p]) > _k.abort_a)) {
+		const float ap = _k.kf ? smol_isense_check_a(ar[p], _d.base[p], sel->ok[p]) : a[p];
+		if (!_d.coasting && (_absf(ap) > _k.abort_a)) {
 			_d.aborted = true;
 			_d.abort_phase = p;
-			_d.abort_a = a[p];
+			_d.abort_a = ap;
 			smol_bridge_out_off(out);
 			return SMOL_MOTOR_ID_ABORT;
 		}
 	}
 	float i1, i2;
-	if (_k.three) {
+	if (_k.kf) {
+		// the filter replaces the mean of the samples and the skew correction: i12 at the current frame angle. _current_loop uses i_d, i_q of the filter directly.
+		_kf_update(ar, sel, &i1, &i2);
+	}
+	else if (_k.three) {
 		i1 = (2.0f * a[_k.ta] - a[_k.tb] - a[_k.tc]) * (1.0f / 3.0f);
 		i2 = (a[_k.tb] - a[_k.tc]) * 0.57735027f;
 	}
@@ -940,11 +1540,11 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 	if (_c.mode == DYN_RUN) {
 		if (_c.trace) {
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-				_tr_amps[p][0] = amps[p][0] - _d.base[p];
-				_tr_amps[p][1] = amps[p][1] - _d.base[p];
+				_tr_amps[p][0] = amps[p][0] - _d.base[p][0];
+				_tr_amps[p][1] = amps[p][1] - _d.base[p][1];
 			}
 		}
-		return _run_step(i1, i2, out);
+		return _c.pulse ? _pulse_step(i1, i2, out) : _run_step(i1, i2, out);
 	}
 	return _heat_step(m, i1, i2, out);
 }
@@ -970,9 +1570,9 @@ static struct {
 	// thermal time constant (s) from the heat fit, 0: not determined
 	float heat_tau;
 	bool spin_valid;
-	// theta0 is from step 2a or from dyn_set (the FOC servo needs it)
+	// theta0 is from the spin test or from dyn_set (the FOC servo needs it)
 	bool theta0_valid;
-	// detent from 2a: needed torque current y(phi) = a sin(h phi) + b cos(h phi), h = 4, 8, phi = np theta_m - det_th0 (theta_m from the INL-corrected encoder angle)
+	// detent from the spin test: needed torque current y(phi) = a sin(h phi) + b cos(h phi), h = 4, 8, phi = np theta_m - det_th0 (theta_m from the INL-corrected encoder angle)
 	float det_a[2];
 	float det_b[2];
 	float det_th0;
@@ -981,6 +1581,10 @@ static struct {
 	// harmonics 1 and 2 per electrical period of the same torque current (the same phi). Only the FOC servo uses them (smol_motor_dyn_get_param), not the tests here.
 	float rip_a[2];
 	float rip_b[2];
+	// friction current of the spin test (A): the start current of the J pulses
+	float spin_fric;
+	// k_t (N m/A) of the J measurement (J pulses, speed ramps): a new psi_m scales J (J / k_t is the measured value). 0: J from dyn_set (kg m^2)
+	float j_kt;
 	// coast results since the start of the sequence
 	uint32_t coast_n;
 	double coast_tau[2];
@@ -1008,9 +1612,13 @@ typedef enum {
 	ST_COAST_F,
 	ST_COAST_B,
 	ST_RFIX,
+	ST_JPULSE,
+	ST_TMAP,
+	ST_SPEED_L,
+	ST_SPEED_LQ,
 } dyn_stage_t;
 
-static const char* const _stage_names[] = {"spin (2a)", "speed levels (2b)", "speed ramps (2c)", "heating (2d)", "speed levels hot (2d)", "coast forward (2c)", "coast back (2c)", "R test in a fixed frame"};
+static const char* const _stage_names[] = {"spin test", "speed levels", "speed ramps", "heat test", "speed levels hot", "coast forward", "coast back", "R test in a fixed frame", "J pulses", "torque map", "speed levels with L", "L_q ramps"};
 
 static struct {
 	bool active;
@@ -1032,9 +1640,35 @@ static struct {
 	// coast settings
 	float coast_w;
 	uint32_t coast_reps;
-	// speed levels: record the trace (_trc, dyn_speed_dump). id_trace sets it. Off by default: it adds approx. 4.7 us to each loop while it records.
+	// J pulses: try (0: the start currents), the currents of the next try (A), run the same stage again
+	uint32_t jp_try;
+	float jp_i_up, jp_i_dn;
+	uint32_t jp_cyc;
+	// speed bands of the J pulses and the ramps (rev/s, low, high), 0: the default (a part of the EMF speed). id_jpulse / id_ramps arguments, id_dyn sets 0.
+	float jp_band[2], rp_band[2];
+	// J pulses: start currents of try 1 (A, i_up > 0: use them, else from the spin friction). Ramps: ramp rate (rev/s^2, 0: the default).
+	float jp_i0[2];
+	float rp_rate;
+	// torque map: speeds (rev/s, signed), their number, turns per speed
+	float tq_w[DYN_TR_SEG];
+	uint32_t tq_nw, tq_turns;
+	// angle advance of the bins (us, < 0: the current frame advance _k.t_cur)
+	float tq_adv_us;
+	// speed levels with L (id_speed_l): d-axis current of the level pairs (A)
+	float speed_l_id;
+	// L_q ramps (id_speed_lq): ramp time (ms) and up/down pairs per direction
+	float lq_ms;
+	float lq_band[2];
+	uint32_t lq_reps;
+	// speed levels and torque map: record the trace (_trc, dyn_speed_dump). id_trace sets it. Off by default: it adds approx. 4.7 us to each loop while it records (notes/timing-review.md 16.6).
 	bool trace;
+	bool repeat;
 } _seq = {
+	.tq_turns = DYN_TQ_TURNS,
+	.tq_adv_us = -1.0f,
+	.speed_l_id = 0.5f,
+	.lq_ms = 20.0f,
+	.lq_reps = 12,
 	// 0: the EMF speed limit of the motor (_w_emf)
 	.coast_w = 0.0f,
 	.coast_reps = 3,
@@ -1051,6 +1685,44 @@ static struct {
 };
 
 static dyn_stage_t _cur_stage;
+
+// core 0: age of the encoder reading that core 1 uses (values[1], s) at t = 0
+static double _enc_age_s(void) {
+	smol_loop_timing_t lt;
+	smol_servo_loop_timing(&lt);
+	return 1e-9 * (double)lt.enc_age_ns;
+}
+
+// core 0: mean age of the 3 terminal currents at t = 0 (ns)
+static double _i_age_ns(void) {
+	smol_loop_timing_t lt;
+	smol_servo_loop_timing(&lt);
+	return ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
+}
+
+// core 0: advance of the current frame from the reading (s): the encoder age minus the mean age of the current samples
+static double _t_cur_timing(void) {
+	return _enc_age_s() - 1e-9 * _i_age_ns();
+}
+
+// core 0: advance of the output frame from the reading (s): the encoder age plus the effective output time and the gate driver delay
+static double _t_out_timing(void) {
+	smol_loop_timing_t lt;
+	smol_servo_loop_timing(&lt);
+	return 1e-9 * (double)(lt.enc_age_ns + lt.u_time_ns);
+}
+
+// core 0: sd of _t_out_timing (s): the TMC6200 edge delay model (clock tolerance, analog part). The encoder age and the PWM part are exact.
+static double _t_out_timing_sd(void) {
+	smol_loop_timing_t lt;
+	smol_servo_loop_timing(&lt);
+	return 1e-9 * (double)lt.u_time_sd_ns;
+}
+
+// core 0: the output advance in use: dyn_set t_adv_us, else the timing value
+static float _t_adv(void) {
+	return (_p.t_adv > 0.0f) ? _p.t_adv : (float)_t_out_timing();
+}
 
 static void _sin_init(void) {
 	if (_sin_ready)
@@ -1099,9 +1771,27 @@ static bool _pd_ok(float p_w, const char* what) {
 
 // speed (rev/s, mech.) with the EMF at 75 % of the |u| limit (the speed loop needs the rest), at most 30 rev/s. Call after _prepare_common().
 // It scales the test speeds to the motor: a BLDC with few pole pairs needs a higher mechanical speed than a stepper for the same EMF.
-static float _w_emf(void) {
-	const float w = 0.75f * _k.ulim / ((float)_p.np * _p.psi * DYN_TWO_PI);
+// |u| limit (V) at the VBUS vb: all 3 terminals in cc 25..1225 (DYN_CC_MIN..MAX), with a margin.
+// 3-phase: max - min of the phase voltages is sqrt(3) |u| <= (1225 - 25) / 1250 VBUS (0.53 VBUS). 2-phase: |u| <= sqrt(2) (625 - 25) / 1250 VBUS (0.64 VBUS).
+static float _ulim_at(float vb) {
+	if (_p.phases == 3u)
+		return 0.95f * 0.57735027f * (DYN_CC_MAX - DYN_CC_MIN) / DYN_CC_FULL * vb;
+	return 0.95f * 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
+}
+
+static float _w_emf_u(float ulim) {
+	const float w = 0.75f * ulim / ((float)_p.np * _p.psi * DYN_TWO_PI);
 	return (w > 30.0f) ? 30.0f : w;
+}
+
+// EMF speed limit of the prepared test (_k.ulim from _prepare_common)
+static float _w_emf(void) {
+	return _w_emf_u(_k.ulim);
+}
+
+// EMF speed limit at the present VBUS, for the command checks (_k.ulim is 0 before the first test, or from an older VBUS)
+static float _w_emf_now(void) {
+	return _w_emf_u(_ulim_at(smol_adc_vbus()));
 }
 
 static int _prepare_common(dyn_mode_t mode) {
@@ -1123,6 +1813,9 @@ static int _prepare_common(dyn_mode_t mode) {
 	}
 	_sin_init();
 	_c.trace = false;
+	_c.tmap = false;
+	_c.l_id = 0.0f;
+	_c.lq = false;
 	float vb = smol_adc_vbus();
 	if (!(vb > 5.0f)) {
 		err_println("motor dyn: VBUS %.2f V too low", vb);
@@ -1138,8 +1831,6 @@ static int _prepare_common(dyn_mode_t mode) {
 		_k.tc = _p.seq ? 1u : 2u;
 		_k.ts = _k.tb;
 		_k.kp = 1.5f;
-		// all 3 terminals in cc 409..857: max - min of the phase voltages is sqrt(3) |u| <= (857 - 409) / 1250 VBUS, with a margin
-		_k.ulim = 0.95f * 0.57735027f * (DYN_CC_MAX - DYN_CC_MIN) / DYN_CC_FULL * vb;
 	}
 	else {
 		_k.ts = _p.shared;
@@ -1152,9 +1843,8 @@ static int _prepare_common(dyn_mode_t mode) {
 		}
 		_k.tb = _k.ts;
 		_k.kp = 1.0f;
-		// all 3 terminals in cc 409..857: |u| <= sqrt(2) (625 - 409) / 1250 VBUS, with a margin
-		_k.ulim = 0.95f * 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
 	}
+	_k.ulim = _ulim_at(vb);
 	_k.abort_a = DYN_ABORT_RATED * 1.41421356f * smol_config_motor_i_rated(0.0f);
 	if (_k.abort_a < DYN_ABORT_A)
 		_k.abort_a = DYN_ABORT_A;
@@ -1164,6 +1854,55 @@ static int _prepare_common(dyn_mode_t mode) {
 	_k.kp_i = _p.l * wc;
 	_k.ki_i = _p.r * wc * DYN_DT;
 	_k.kt = (float)_kt_d((double)_p.psi);
+	_k.t_cur = (float)_t_cur_timing();
+	_k.t_out = _t_adv();
+	if (_p.skew) {
+		smol_servo_loop_skew_matrix(_k.three, _k.ta, _k.tb, _k.tc, _i_age_ns(), _k.ske);
+		smol_servo_loop_skew_terms(_k.three, _k.ta, _k.tb, _k.tc, _k.ske_p);
+	}
+	else {
+		_k.ske[0] = _k.ske[1] = _k.ske[2] = _k.ske[3] = 0.0f;
+		memset(_k.ske_p, 0, sizeof(_k.ske_p));
+	}
+	// PWM ripple of the current samples: model L (2-phase: winding, 3-phase: per phase), VBUS
+	{
+		smol_edge_delay_t ed;
+		smol_servo_edge_delay(&ed);
+		smol_isense_rip_init(&_k.rip, _p.pwm_rip != 0u, _k.three, _k.ta, _k.tb, _k.tc, vb, _p.l, ed.mean_ns);
+	}
+	// sample-wise current filter (_kf_update)
+	{
+		_k.kf = (_p.kf != 0u);
+		_k.kf_r_eq = (_p.kf == 2u) || (_p.kf == 4u);
+		_k.kf_no_b = (_p.kf == 3u) || (_p.kf == 4u);
+		smol_loop_timing_t lt;
+		smol_servo_loop_timing(&lt);
+		const double enc = _enc_age_s();
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			// sample 0 is PWM / 4 before the mean time of the 2 samples of the terminal, sample 1 PWM / 4 after it
+			_k.kf_adv[p][0] = (float)(enc - 1e-9 * (double)lt.i_age_ns[p] - (double)SMOL_ISENSE_SAMPLE_DT_S);
+			_k.kf_adv[p][1] = (float)(enc - 1e-9 * (double)lt.i_age_ns[p] + (double)SMOL_ISENSE_SAMPLE_DT_S);
+			_k.kf_dt[p][0] = _k.kf_adv[p][0] - _k.t_cur;
+			_k.kf_dt[p][1] = _k.kf_adv[p][1] - _k.t_cur;
+		}
+		// terminal vectors: 3-phase, the inverse amplitude-invariant Clarke (A: (1, 0), B: (-1/2, sqrt 3 / 2), C: (-1/2, -sqrt 3 / 2)). 2-phase: ta i1, tc i2, ts -(i1 + i2).
+		if (_k.three) {
+			_k.kf_c[_k.ta][0] = 1.0f; _k.kf_c[_k.ta][1] = 0.0f;
+			_k.kf_c[_k.tb][0] = -0.5f; _k.kf_c[_k.tb][1] = 0.86602540f;
+			_k.kf_c[_k.tc][0] = -0.5f; _k.kf_c[_k.tc][1] = -0.86602540f;
+		}
+		else {
+			_k.kf_c[_k.ta][0] = 1.0f; _k.kf_c[_k.ta][1] = 0.0f;
+			_k.kf_c[_k.tc][0] = 0.0f; _k.kf_c[_k.tc][1] = 1.0f;
+			_k.kf_c[_k.ts][0] = -1.0f; _k.kf_c[_k.ts][1] = -1.0f;
+		}
+		// random walk of i_d, i_q per loop: the largest change in one loop, |u| <= ulim
+		const float di = _k.ulim * DYN_DT / _p.l;
+		_k.kf_q = di * di;
+		// lower limit of the sample variance: the ADC quantization noise, LSB^2 / 12 (LSB in A: ADC_REF_VOLTAGE / 4095 at the sense gain)
+		const float lsb = ADC_REF_VOLTAGE / 4095.0f / (smol_drv_isense_gain() * ISENSE_R);
+		_k.kf_r_min = lsb * lsb * (1.0f / 12.0f);
+	}
 	// speed loop current limit: the largest motor power is kp |u|limit i (u and i in phase)
 	_k.i_run = _p.i_max;
 	{
@@ -1197,6 +1936,27 @@ static int _prepare_common(dyn_mode_t mode) {
 	memset(&_c, 0, sizeof(_c));
 	_c.mode = mode;
 	return 0;
+}
+
+// the speed loop of the speed levels, the ramps and the coast need J (the gain J w_w / k_t, the acceleration feedforward)
+static bool _need_j(const char* what) {
+	if (_p.j > 0.0f)
+		return true;
+	err_println("motor dyn: %s: J is not known: run id_jpulse (J pulses, in id_dyn) or dyn_set j_gcm2", what);
+	return false;
+}
+
+// set psi_m; a measured J scales with k_t (J / k_t is the measured value: the model then predicts the same acceleration)
+static void _set_psi(float psi) {
+	_p.psi = psi;
+	if (_res.j_kt > 0.0f) {
+		const float kt = (float)_kt_d((double)psi);
+		const float j0 = _p.j;
+		_p.j *= kt / _res.j_kt;
+		_res.j_kt = kt;
+		if (_absf(_p.j - j0) > 1e-4f * j0)
+			info_println("motor dyn: J %.4g -> %.4g kg m^2 (k_t %.4f N m/A from psi_m %.4f mWb)", (double)j0, (double)_p.j, (double)kt, 1e3 * (double)psi);
+	}
 }
 
 static int _start(void) {
@@ -1261,18 +2021,80 @@ static void _add_level(float w0, float w, float ramp, float settle_s, float acc_
 	_add_seg(w, ramp, s1, s0, s1, false);
 }
 
-static int _prepare_speed(bool hot) {
-	if (_prepare_common(DYN_RUN) != 0)
+// torque map: the speed loop holds each speed of _seq.tq_w for _seq.tq_turns whole turns. Core 1 sums i_q and w per shaft angle bin (_tq_*),
+// and the trace (_trc) records the first turn of each speed (box means in time). The result sets no parameters.
+static int _prepare_tmap(void) {
+	if (!_need_j("torque map") || (_prepare_common(DYN_RUN) != 0))
+		return -1;
+	memset(_seg, 0, sizeof(_seg));
+	memset(_acc, 0, sizeof(_acc));
+	memset(_tq_n, 0, sizeof(_tq_n));
+	memset(_tq_iq, 0, sizeof(_tq_iq));
+	memset(_tq_iqn, 0, sizeof(_tq_iqn));
+	memset(_tq_w, 0, sizeof(_tq_w));
+	memset(_tq_nr, 0, sizeof(_tq_nr));
+	memset(_tq_dr, 0, sizeof(_tq_dr));
+	_d.tq_prev = false;
+	// the angle advance of the current bins (loops): the rotor angle at the time of the current samples. id_tmap_adv sets it, < 0: the current frame advance _k.t_cur (the encoder age minus the current age).
+	// Not t_adv: t_adv is the advance of the output frame (encoder age plus output time).
+	_c.tq_adv = ((_seq.tq_adv_us >= 0.0f) ? 1e-6f * _seq.tq_adv_us : _k.t_cur) * DYN_FLOOP;
+	_c.hot = false;
+	_c.ramps = false;
+	_c.id_ref = 0.0f;
+	float w0 = 0.0f;
+	for (uint32_t i = 0; i < _seq.tq_nw; ++i) {
+		const float w = _seq.tq_w[i];
+		float ramp = fabsf(w - w0);
+		ramp = (ramp < 5.0f) ? 5.0f : ramp;
+		const float acc = (float)_seq.tq_turns / fabsf(w);
+		_add_level(w0, w, ramp, 0.5f, 1.2f * acc + 0.2f);
+		_seg[_c.nseg - 1u].turns = _seq.tq_turns;
+		w0 = w;
+	}
+	_add_level(w0, 0.0f, (fabsf(w0) > 5.0f) ? fabsf(w0) : 5.0f, 0.2f, 0.0f);
+	for (uint32_t s = 0; s < DYN_TR_SEG; ++s) {
+		_tr_cnt[s] = 0u;
+		_tr_dec[s] = 0u;
+		_tr_k0[s] = 0u;
+		if ((s < _seq.tq_nw) && (_seg[s].acc1 > _seg[s].acc0)) {
+			const uint32_t len = (uint32_t)(DYN_FLOOP / fabsf(_seg[s].w) + 0.5f);
+			_tr_dec[s] = (len + DYN_TR_N - 1u) / DYN_TR_N;
+			_tr_k0[s] = _seg[s].acc0;
+		}
+	}
+	_tr_m = 0u;
+	for (size_t c = 0; c < DYN_TR_CH - 1u; ++c)
+		_tr_acc[c] = 0.0f;
+	_c.trace = _seq.trace;
+	_c.tmap = true;
+	float total = 0.0f;
+	for (uint32_t s = 0; s < _c.nseg; ++s)
+		total += (float)_seg[s].loops / DYN_FLOOP;
+	info_println("motor dyn: torque map: %" PRIu32 " speeds, %" PRIu32 " turns each, approx. %.1f s, %u angle bins (INL removed, angle advance %.1f us), speed loop %.0f Hz, J %.4g kg m^2",
+		_seq.tq_nw, _seq.tq_turns, total, (unsigned)DYN_TQ_N, 1e6 * (double)_c.tq_adv / DYN_FLOOP, _p.f_w, _p.j);
+	return 0;
+}
+
+/**
+ * Speed levels. l_id > 0 (id_speed_l): each level is a pair of segments with i_d = +l_id and -l_id (no ramp between them).
+ * The q-axis voltage difference gives the synchronous L at speed: u_q = R i_q + w_e (L i_d + psi), thus L = (du_q - R di_q) / (w_e di_d), first order free of the delay.
+ * The delay fit then uses this L (notes/timing-review.md 5.3). The result sets no parameters.
+ */
+static int _prepare_speed(bool hot, float l_id) {
+	if (!_need_j("speed levels") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
 	_c.hot = hot;
 	_c.ramps = false;
 	_c.id_ref = _p.id_run;
+	_c.l_id = hot ? 0.0f : l_id;
+	if (_c.l_id > 0.0f)
+		info_println("motor dyn: speed levels with L: level pairs at i_d %+.3f A and %+.3f A", _c.l_id, -_c.l_id);
 	if (_c.id_ref != 0.0f)
 		warn_println("motor dyn: speed levels with a constant i_d of %.3f A (test setting dyn_set id_run_ma): the results set no parameters", _c.id_ref);
 	// levels: 0.5, 1, 1.5, 2.5 rev/s up to the EMF speed w_top (_w_emf), then 0.4, 0.6, 0.8, 1.0 w_top above 3 rev/s.
-	// 17HS16 (np 50): w_top approx. 2.4 rev/s, levels 0.5, 1, 1.5, w_top. 42BLF01 (np 4): w_top approx. 16 rev/s, 8 levels: the low levels for the detent and the friction (detent frequency <= DYN_DET_FMAX), the high levels for psi_m and R.
+	// With the output range cc 25..1225 (smol_isense_sel.h), 20 V: 17HS16 (np 50) w_top approx. 7 rev/s (before, with cc 409..857: 2.4 rev/s), 42BLF01 (np 4) w_top 30 rev/s (the limit of _w_emf, before 16 rev/s). 8 levels: the low levels for the detent and the friction (friction: detent frequency <= DYN_DET_FMAX, detent fit: <= DYN_DET_FIT_FMAX), the high levels for psi_m and R.
 	// hot: 2 levels of the cold test (segment pairs for alpha_psi): the 3rd and the 2nd highest
 	static float lv_cold[8];
 	static size_t nl_cold = 0;
@@ -1325,6 +2147,12 @@ static int _prepare_speed(bool hot) {
 				turns = 1u;
 			_add_level(w0, w, ramp, 0.3f, 1.2f * acc);
 			_seg[_c.nseg - 1u].turns = turns;
+			if (_c.l_id > 0.0f) {
+				_seg[_c.nseg - 1u].id_ref = _c.l_id;
+				_add_level(w, w, ramp, 0.3f, 1.2f * acc);
+				_seg[_c.nseg - 1u].turns = turns;
+				_seg[_c.nseg - 1u].id_ref = -_c.l_id;
+			}
 			w0 = w;
 		}
 	}
@@ -1352,8 +2180,20 @@ static int _prepare_speed(bool hot) {
 	return 0;
 }
 
+// speed band (rad/s) from the command (rev/s, both > 0) or the default: w_hi = def_hi of the EMF speed, w_lo = def_lo w_hi
+static void _band(const float b[2], float def_hi, float def_lo, float* w_lo, float* w_hi) {
+	if ((b[0] > 0.0f) && (b[1] > b[0])) {
+		*w_lo = DYN_TWO_PI * b[0];
+		*w_hi = DYN_TWO_PI * b[1];
+	}
+	else {
+		*w_hi = DYN_TWO_PI * def_hi * _w_emf();
+		*w_lo = def_lo * *w_hi;
+	}
+}
+
 static int _prepare_ramps(void) {
-	if (_prepare_common(DYN_RUN) != 0)
+	if (!_need_j("ramps") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	memset(_seg, 0, sizeof(_seg));
 	memset(_acc, 0, sizeof(_acc));
@@ -1362,15 +2202,30 @@ static int _prepare_ramps(void) {
 	// w_lo <-> w_hi, hold 40 ms. J from each ramp (the integral of the torque over the segment).
 	// w_hi 0.8 of the EMF speed (_w_emf), w_lo = w_hi / 4. 17HS16: approx. 0.5 <-> 2.0 rev/s (at 2.5 rev/s the acceleration current plus the detent feedforward reach the voltage limit).
 	// ramp: 500 rev/s^2 at w_hi 2 rev/s, in proportion to w_hi (the same ramp time, 3 ms), but the acceleration current at most 0.35 i_run (J start value)
-	const float w_hi = 0.8f * _w_emf(), w_lo = 0.25f * w_hi;
+	float w_lo, w_hi;
+	_band(_seq.rp_band, 0.8f, 0.25f, &w_lo, &w_hi);
+	// rev/s from here
+	w_lo /= DYN_TWO_PI;
+	w_hi /= DYN_TWO_PI;
 	float ramp = 500.0f * w_hi / 2.0f;
 	const float ramp_i = 0.35f * _k.i_run * _k.kt / (DYN_TWO_PI * _p.j);
 	ramp = (ramp > ramp_i) ? ramp_i : ramp;
+	if (_seq.rp_rate > 0.0f)
+		ramp = (_seq.rp_rate > ramp_i) ? ramp_i : _seq.rp_rate;
 	const uint32_t seg_loops = (uint32_t)(((w_hi - w_lo) / ramp + 0.04f) * f + 0.5f);
 	for (int sgn = 1; sgn >= -1; sgn -= 2) {
 		_add_level((sgn > 0) ? 0.0f : w_lo, (float)sgn * w_lo, 5.0f, 0.2f, 0.0f);
-		for (uint32_t i = 0; i < 10u; ++i) {
+		for (uint32_t i = 0; i < DYN_RAMP_NPH; ++i) {
+			// after the up ramp: a hold at w_hi (not used for J) that ends at the angle (i + 0.5) / DYN_RAMP_NPH turn (at most 1.2 turns): each cycle starts at an other angle.
+			// The sum of a position torque harmonic m per turn over the cycles is then 0 (m not a multiple of DYN_RAMP_NPH). The J integrals of the ramps
+			// keep their length (a long hold in the integral adds the friction model error times the hold time).
 			_add_seg((float)sgn * w_hi, ramp, seg_loops, 0u, 0u, true);
+			const uint32_t h0 = DYN_TAIL_LOOPS + 20u;
+			_add_seg((float)sgn * w_hi, ramp, h0, 0u, 0u, false);
+			dyn_seg_t* su = &_seg[_c.nseg - 1u];
+			su->ph_on = true;
+			su->ph_end = ((float)i + 0.5f) / (float)DYN_RAMP_NPH;
+			su->loops_max = h0 + (uint32_t)(1.2f / w_hi * f);
 			_add_seg((float)sgn * w_lo, ramp, seg_loops, 0u, 0u, true);
 		}
 	}
@@ -1382,11 +2237,142 @@ static int _prepare_ramps(void) {
 	return 0;
 }
 
+/**
+ * L_q ramps (id_speed_lq): up and down ramps over the same band (the band of the speed ramps), lq_reps pairs in each direction. The ramp current J alpha / k_t
+ * changes the sign between the up and the down ramp, thus i_q changes at the same speeds. The d-axis equation u_d - R i_d = psi (eps0 w_e + c1 w_e^2) - w_e L_q i_q
+ * then gives L_q and the delay term c1 separately (on the speed levels, i_q is the friction current, and w_e L_q i_q is even in w like the delay term: notes/timing-review.md 5.3).
+ * Means over the middle half of each ramp (the same speeds up and down, no corner transient). Sets no parameters.
+ */
+static int _prepare_lq(void) {
+	if (!_need_j("L_q ramps") || (_prepare_common(DYN_RUN) != 0))
+		return -1;
+	memset(_seg, 0, sizeof(_seg));
+	memset(_acc, 0, sizeof(_acc));
+	_c.lq = true;
+	const float f = DYN_FLOOP;
+	float w_lo, w_hi;
+	_band(_seq.lq_band, 0.8f, 0.25f, &w_lo, &w_hi);
+	w_lo /= DYN_TWO_PI;
+	w_hi /= DYN_TWO_PI;
+	float ramp = (w_hi - w_lo) / (1e-3f * _seq.lq_ms);
+	const float ramp_i = 0.3f * _k.i_run * _k.kt / (DYN_TWO_PI * _p.j);
+	ramp = (ramp > ramp_i) ? ramp_i : ramp;
+	const uint32_t r = (uint32_t)((w_hi - w_lo) / ramp * f + 0.5f);
+	// the middle half of each ramp: the up and the down ramps have the same speeds (and the corner transient is out)
+	const uint32_t a0 = (uint32_t)(0.25f * (float)r + 0.5f);
+	const uint32_t a1 = (uint32_t)(0.75f * (float)r + 0.5f);
+	uint32_t reps = _seq.lq_reps;
+	if (4u * reps + 4u > DYN_SEG_MAX)
+		reps = (DYN_SEG_MAX - 4u) / 4u;
+	for (int sgn = 1; sgn >= -1; sgn -= 2) {
+		_add_level((sgn > 0) ? 0.0f : w_lo, (float)sgn * w_lo, 5.0f, 0.3f, 0.0f);
+		for (uint32_t i = 0; i < reps; ++i) {
+			_add_seg((float)sgn * w_hi, ramp, r, a0, a1, false);
+			_seg[_c.nseg - 1u].lq = 1u;
+			_add_seg((float)sgn * w_lo, ramp, r, a0, a1, false);
+			_seg[_c.nseg - 1u].lq = 2u;
+		}
+	}
+	_add_level(-w_lo, 0.0f, 5.0f, 0.2f, 0.0f);
+	float total = 0.0f;
+	for (uint32_t s = 0; s < _c.nseg; ++s)
+		total += (float)_seg[s].loops / f;
+	info_println("motor dyn: L_q ramps %.2f <-> %.2f rev/s at %.0f rev/s^2 (%.1f ms, ramp current %.1f mA), %" PRIu32 " pairs per direction, %" PRIu32 " segments, approx. %.1f s",
+		w_lo, w_hi, ramp, 1e3f * (float)r / f, 1e3f * _p.j * DYN_TWO_PI * ramp / _k.kt, reps, _c.nseg, total);
+	return 0;
+}
+
+static void _add_jp(float iq, int32_t end_dir, float thr, uint32_t loops, uint32_t type, int32_t dir) {
+	if (_c.nseg >= DYN_SEG_MAX)
+		return;
+	_seg[_c.nseg] = (dyn_seg_t){.w = thr, .loops = loops, .iq_cmd = iq, .end_dir = end_dir, .jp_type = type, .jp_dir = dir};
+	_c.nseg += 1u;
+}
+
+// J pulse fit: the harmonics per electrical period of the position terms: 1, det_h, 2 det_h (detent model error) and the torque ripple of the phase count
+// (3-phase: 2, 3 and 9; 2-phase: 2, 4 and 8). Ascending, each once, at most DYN_JW_NH.
+static void _jw_harm(void) {
+	const uint32_t h = _p.det_h;
+	const uint32_t r3[] = {2u, 3u, 9u}, r2[] = {2u, 4u, 8u};
+	uint32_t c[8], n = 0;
+	c[n++] = 1u;
+	c[n++] = h;
+	c[n++] = 2u * h;
+	const uint32_t* r = (_p.phases == 3u) ? r3 : r2;
+	const uint32_t nr = 3u;
+	for (uint32_t i = 0; i < nr; ++i)
+		c[n++] = r[i];
+	_c.jw_nh = 0;
+	for (uint32_t pass = 0; pass < n; ++pass) {
+		// the smallest value above the last one
+		uint32_t best = UINT32_MAX;
+		const uint32_t last = (_c.jw_nh > 0u) ? _c.jw_h[_c.jw_nh - 1u] : 0u;
+		for (uint32_t i = 0; i < n; ++i)
+			if ((c[i] > last) && (c[i] < best))
+				best = c[i];
+		if ((best == UINT32_MAX) || (_c.jw_nh >= DYN_JW_NH))
+			break;
+		_c.jw_h[_c.jw_nh++] = best;
+	}
+}
+
+// J pulses: J from current pulses, without a speed loop (no J needed). Per direction: up to w_lo, then cycles up (i_up) to w_hi and down (i_dn) to w_lo, then stop and hold.
+// The fit (_eval_jpulse) uses the friction model tau_c sgn(w) + B w: at each speed there are windows with acceleration and deceleration, thus J is separate from the friction.
+// Try 0: i_up = 1.5 x the friction current of the spin test (only a start value), i_dn = 0 (the friction decelerates the rotor). The next tries use the measured friction.
+static int _prepare_jpulse(void) {
+	if (!_res.theta0_valid) {
+		err_println("motor dyn: J pulses: theta0 is not known: run id_spin (spin test) first");
+		return -1;
+	}
+	if (_prepare_common(DYN_RUN) != 0)
+		return -1;
+	memset(_seg, 0, sizeof(_seg));
+	memset(&_tj, 0, sizeof(_tj));
+	for (uint32_t s = 0; s < DYN_TR_SEG; ++s)
+		_tr_cnt[s] = 0;
+	_c.pulse = true;
+	const float f = DYN_FLOOP;
+	float w_lo, w_hi;
+	_band(_seq.jp_band, DYN_JP_W_HI, DYN_JP_W_LO, &w_lo, &w_hi);
+	float i_up = _seq.jp_i_up, i_dn = _seq.jp_i_dn;
+	if (_seq.jp_try == 0u) {
+		const float fr = (_res.spin_valid && (_res.spin_fric > 0.0f)) ? _res.spin_fric : 0.0f;
+		i_up = (fr > 0.0f) ? 1.5f * fr : 0.2f * _k.i_run;
+		i_dn = 0.0f;
+		if (_seq.jp_i0[0] > 0.0f) {
+			i_up = _seq.jp_i0[0];
+			i_dn = _seq.jp_i0[1];
+		}
+		_seq.jp_cyc = DYN_JP_CYC;
+	}
+	const float i_max = DYN_JP_I_MAX * _k.i_run;
+	i_up = (i_up > i_max) ? i_max : ((i_up < 0.02f) ? 0.02f : i_up);
+	i_dn = (i_dn > 0.9f * i_up) ? 0.9f * i_up : ((i_dn < -i_up) ? -i_up : i_dn);
+	_seq.jp_i_up = i_up;
+	_seq.jp_i_dn = i_dn;
+	_c.jp_w_abort = DYN_JP_W_ABORT * DYN_TWO_PI * _w_emf();
+	_jw_harm();
+	const uint32_t tmax = (uint32_t)(DYN_JP_MAX_S * f);
+	for (int32_t d = 1; d >= -1; d -= 2) {
+		const float df = (float)d;
+		_add_jp(df * i_up, d, w_lo, tmax, 0u, d);
+		for (uint32_t c = 0; c < _seq.jp_cyc; ++c) {
+			_add_jp(df * i_up, d, w_hi, tmax, 1u, d);
+			_add_jp(df * i_dn, -d, -w_lo, tmax, 2u, d);
+		}
+		_add_jp(-df * i_up, -d, 0.0f, tmax, 3u, d);
+		_add_jp(0.0f, 0, 0.0f, (uint32_t)(DYN_JP_HOLD_S * f), 4u, d);
+	}
+	info_println("motor dyn: J pulses (try %" PRIu32 "): %.2f <-> %.2f rev/s, up %.1f mA, down %.1f mA, %" PRIu32 " cycles each direction, no speed loop, k_t %.4f N m/A", _seq.jp_try + 1u,
+		w_lo / DYN_TWO_PI, w_hi / DYN_TWO_PI, 1e3f * i_up, 1e3f * i_dn, _seq.jp_cyc, _k.kt);
+	return 0;
+}
+
 // coast-down: speed loop to w (rev/s, sign = direction), hold, then the bridge off. The angle of the coast gives tau_c and B without the current sense.
 static int _prepare_coast(float w) {
 	if (!_res.spin_valid)
-		warn_println("motor dyn: coast: no detent from the spin test (2a): the fit uses no detent torque");
-	if (_prepare_common(DYN_RUN) != 0)
+		warn_println("motor dyn: coast: no detent from the spin test: the fit uses no detent torque");
+	if (!_need_j("coast") || (_prepare_common(DYN_RUN) != 0))
 		return -1;
 	// highest speed: _w_emf(). The EMF is then below VBUS: no current flows when the bridge is off. w = 0 (+0 or -0): this speed.
 	const float w_max = _w_emf();
@@ -1406,7 +2392,7 @@ static int _prepare_coast(float w) {
 	return 0;
 }
 
-// heat (2d): off_deg 0, test false. R test (id_rfix): current along the rotor angle off_deg (el.), i1 from 0.02 A, the result sets no parameters.
+// heat test: off_deg 0, test false. R test (id_rfix): current along the rotor angle off_deg (el.), i1 from 0.02 A, the result sets no parameters.
 static int _prepare_heat(uint32_t secs, float i1, float i2, float off_deg, bool test) {
 	const float i_min = test ? 0.02f : 0.1f;
 	if ((secs < 5u) || (secs > 3600u) || (i1 < i_min) || (i2 > 2.0f) || !(i2 > i1)) {
@@ -1497,6 +2483,141 @@ static bool _lsq2(const double* x0, const double* x1, const double* y, size_t n,
 		ss += e * e;
 	}
 	*rms = (n > 0) ? sqrt(ss / (double)n) : 0.0;
+	return true;
+}
+
+// least squares y = sum c_j x_j (m <= 4 regressors, x[j][i]), with the sd of each c from the residual. Returns false if singular.
+static bool _lsqn(const double* const* x, size_t m, const double* y, size_t n, double* c, double* sd, double* rms) {
+	double a[4][5] = {{0}};
+	for (size_t i = 0; i < n; ++i)
+		for (size_t j = 0; j < m; ++j) {
+			for (size_t k = 0; k < m; ++k)
+				a[j][k] += x[j][i] * x[k][i];
+			a[j][m] += x[j][i] * y[i];
+		}
+	// inverse of the normal matrix (Gauss-Jordan on [A | I]), then c = A^-1 b
+	double inv[4][8] = {{0}};
+	for (size_t j = 0; j < m; ++j) {
+		for (size_t k = 0; k < m; ++k)
+			inv[j][k] = a[j][k];
+		inv[j][m + j] = 1.0;
+	}
+	for (size_t p = 0; p < m; ++p) {
+		size_t best = p;
+		for (size_t r = p + 1; r < m; ++r)
+			if (fabs(inv[r][p]) > fabs(inv[best][p]))
+				best = r;
+		if (!(fabs(inv[best][p]) > 1e-300))
+			return false;
+		for (size_t k = 0; k < 2 * m; ++k) {
+			const double t = inv[p][k];
+			inv[p][k] = inv[best][k];
+			inv[best][k] = t;
+		}
+		const double d = inv[p][p];
+		for (size_t k = 0; k < 2 * m; ++k)
+			inv[p][k] /= d;
+		for (size_t r = 0; r < m; ++r) {
+			if (r == p)
+				continue;
+			const double f = inv[r][p];
+			for (size_t k = 0; k < 2 * m; ++k)
+				inv[r][k] -= f * inv[p][k];
+		}
+	}
+	for (size_t j = 0; j < m; ++j) {
+		c[j] = 0.0;
+		for (size_t k = 0; k < m; ++k)
+			c[j] += inv[j][m + k] * a[k][m];
+	}
+	double ss = 0;
+	for (size_t i = 0; i < n; ++i) {
+		double e = y[i];
+		for (size_t j = 0; j < m; ++j)
+			e -= c[j] * x[j][i];
+		ss += e * e;
+	}
+	*rms = (n > 0) ? sqrt(ss / (double)n) : 0.0;
+	const double s2 = (n > m) ? ss / (double)(n - m) : 0.0;
+	for (size_t j = 0; j < m; ++j)
+		sd[j] = sqrt(fmax(inv[j][m + j], 0.0) * s2);
+	return true;
+}
+
+/**
+ * L_q ramps (id_speed_lq, _prepare_lq): segment means, then (u_d - R i_d) / psi = eps0 w_e + c1 w_e^2 - (L_q / psi) w_e i_q.
+ * The up and the down ramps have the same speeds, but i_q differs by 2 J alpha / k_t: thus L_q and c1 (the delay, t_d = t_out - c1) separate. Sets no parameters.
+ */
+static bool _eval_lq(void) {
+	const double np = (double)_p.np;
+	const double r_fit = (double)_p.r;
+	const double psi = (double)_p.psi;
+	static double x1[DYN_SEG_MAX], x2[DYN_SEG_MAX], x3[DYN_SEG_MAX], x0[DYN_SEG_MAX], y[DYN_SEG_MAX], yl[DYN_SEG_MAX];
+	size_t n = 0;
+	double diq_sum = 0, wiq_up = 0, wiq_dn = 0;
+	uint32_t n_up = 0, n_dn = 0;
+	for (uint32_t s = 0; s < _c.nseg; ++s) {
+		const dyn_seg_acc_t* a = &_acc[s];
+		if ((_seg[s].lq == 0u) || (a->n < 50u))
+			continue;
+		if (a->sat * 100u > a->n) {
+			warn_println("motor dyn: L_q ramps: segment %" PRIu32 ": %" PRIu32 " of %" PRIu32 " loops at the voltage limit, not used", s, a->sat, a->n);
+			continue;
+		}
+		const double k = 1.0 / (double)a->n;
+		const double we = np * (double)a->w * k;
+		const double we2 = np * np * (double)a->w2 * k;
+		const double weiq = np * (double)a->wiq * k;
+		const double ud = (double)a->ud * k, id = (double)a->id * k, iq = (double)a->iq * k;
+		x0[n] = 1.0;
+		x1[n] = we;
+		x2[n] = we2;
+		x3[n] = -weiq / psi;
+		y[n] = (ud - r_fit * id) / psi;
+		yl[n] = y[n] + (double)_p.l * weiq / psi;
+		if (_seg[s].lq == 1u) {
+			diq_sum += (we >= 0.0) ? iq : -iq;
+			wiq_up += fabs(weiq);
+			n_up += 1u;
+		}
+		else {
+			diq_sum -= (we >= 0.0) ? iq : -iq;
+			wiq_dn += fabs(weiq);
+			n_dn += 1u;
+		}
+		info_println("motor dyn: L_q ramps: seg %2" PRIu32 " %s w %+7.3f rev/s, i_q %+8.2f mA, u_d %+8.4f V, i_d %+7.2f mA", s, (_seg[s].lq == 1u) ? "up  " : "down", we / np / (2.0 * M_PI), 1e3 * iq, ud, 1e3 * id);
+		n += 1;
+	}
+	if ((n < 8u) || (n_up == 0u) || (n_dn == 0u)) {
+		err_println("motor dyn: L_q ramps: only %u ramps", (unsigned)n);
+		return false;
+	}
+	info_println("motor dyn: L_q ramps: %u ramps, mean |i_q| up - down %+.1f mA (the ramp current times 2), mean |w_e i_q| up %.3f, down %.3f A rad/s", (unsigned)n, 1e3 * diq_sum / (0.5 * (double)(n_up + n_dn)), wiq_up / n_up, wiq_dn / n_dn);
+	const double t_out = (double)_k.t_out;
+	const double t_exp = _t_out_timing();
+	const double t_exp_sd = _t_out_timing_sd();
+	double c[4], sd[4], rms;
+	// L_q free
+	const double* xa[3] = {x1, x2, x3};
+	if (_lsqn(xa, 3, y, n, c, sd, &rms))
+		info_println("motor dyn: L_q ramps: L_q free: L_q %.4f mH (sd %.4f), delay t_d %.1f us (sd %.1f, t_d - timing %+.1f us, timing sd %.3f us), eps0 %.3f deg el., rms %.2f mV",
+			1e3 * c[2], 1e3 * sd[2], 1e6 * (t_out - c[1]), 1e6 * sd[1], 1e6 * (t_out - c[1] - t_exp), 1e6 * t_exp_sd, c[0] * 180.0 / M_PI, 1e3 * rms * psi);
+	// L_q free, with a constant (a d-axis voltage offset)
+	const double* xb[4] = {x0, x1, x2, x3};
+	if (_lsqn(xb, 4, y, n, c, sd, &rms))
+		info_println("motor dyn: L_q ramps: L_q free and a constant: L_q %.4f mH (sd %.4f), t_d %.1f us (sd %.1f, t_d - timing %+.1f us, timing sd %.3f us), constant %.2f mV, rms %.2f mV",
+			1e3 * c[3], 1e3 * sd[3], 1e6 * (t_out - c[2]), 1e6 * sd[2], 1e6 * (t_out - c[2] - t_exp), 1e6 * t_exp_sd, 1e3 * c[0] * psi, 1e3 * rms * psi);
+	// L fixed (the model L, as in the speed-level fit)
+	const double* xc[2] = {x1, x2};
+	if (_lsqn(xc, 2, yl, n, c, sd, &rms))
+		info_println("motor dyn: L_q ramps: model L %.4f mH fixed: t_d %.1f us (sd %.1f, t_d - timing %+.1f us, timing sd %.3f us), rms %.2f mV", 1e3 * (double)_p.l, 1e6 * (t_out - c[1]), 1e6 * sd[1], 1e6 * (t_out - c[1] - t_exp), 1e6 * t_exp_sd, 1e3 * rms * psi);
+	// delay fixed at the timing value: L_q only (with eps0)
+	static double yt[DYN_SEG_MAX];
+	for (size_t i = 0; i < n; ++i)
+		yt[i] = y[i] - (t_out - t_exp) * x2[i];
+	const double* xd[2] = {x1, x3};
+	if (_lsqn(xd, 2, yt, n, c, sd, &rms))
+		info_println("motor dyn: L_q ramps: delay at the timing value: L_q %.4f mH (sd %.4f), rms %.2f mV. No parameters set", 1e3 * c[1], 1e3 * sd[1], 1e3 * rms * psi);
 	return true;
 }
 
@@ -1646,6 +2767,7 @@ static bool _eval_spin(void) {
 	iqm[1] /= nn[1];
 	const double kt = _kt_d((double)_p.psi);
 	const double i_fric = 0.5 * (iqm[0] - iqm[1]);
+	_res.spin_fric = (float)fabs(i_fric);
 	info_println("motor dyn: spin: theta0 %.2f deg el. (before %.2f), mean i_q forward %.2f mA, back %.2f mA: friction %.2f mA = %.3f mN m (k_t %.4f N m/A from psi %.2f mWb), offset %.2f mA",
 		th0 * 180.0 / M_PI, 360.0 * (double)_p.theta0, 1e3 * iqm[0], 1e3 * iqm[1], 1e3 * i_fric, 1e3 * kt * i_fric, kt, 1e3 * (double)_p.psi, 0.5e3 * (iqm[0] + iqm[1]));
 	for (int h = 0; h < 4; ++h) {
@@ -1700,7 +2822,7 @@ static bool _eval_spin(void) {
 }
 
 /**
- * Detent from the speed levels (2b, core 0). For each level, over whole turns (angle weight dtheta = w dt):
+ * Detent from the speed levels (core 0). For each level, over whole turns (angle weight dtheta = w dt):
  * a_h = 2 <c(phi) sin(h phi) w> / <w>, b_h = 2 <c(phi) cos(h phi) w> / <w>, c = i_q - J dw/dt / k_t: the torque current of the detent.
  * The friction and the mean of the J term are 0 over whole turns. The J term without dw/dt: the integral of dw/dt w sin(h phi) dt = -(h np / 2) integral of w^3 cos(h phi) dt.
  * Sets _res.det_a, _res.det_b (J from _p.j) if not hot, no test i_d, and a spin result (det_th0) exists. Also prints the fit with J free (harmonic h only).
@@ -1715,11 +2837,11 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 	for (size_t i = 0; i < n_all; ++i) {
 		const dyn_seg_acc_t* a = &_acc[sidx_all[i]];
 		const double f = fabs((double)a->w / (double)a->n) / (2.0 * M_PI) * np * dh;
-		if (f <= DYN_DET_FMAX)
+		if (f <= DYN_DET_FIT_FMAX)
 			sidx[n++] = sidx_all[i];
 	}
 	if (n < 2u) {
-		info_println("motor dyn: speed: detent: %u levels with a detent frequency <= %.0f Hz: the detent from the spin (2a) stays", (unsigned)n, (double)DYN_DET_FMAX);
+		info_println("motor dyn: speed: detent: %u levels with a detent frequency <= %.0f Hz: the detent from the spin test stays", (unsigned)n, (double)DYN_DET_FIT_FMAX);
 		return false;
 	}
 	static double ar[DYN_SEG_MAX][2], br[DYN_SEG_MAX][2], xa[DYN_SEG_MAX][2], xb[DYN_SEG_MAX][2];
@@ -1774,19 +2896,61 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 		info_println("motor dyn: speed: detent with J free: h %u %.2f mA, phase %+.1f deg, J %.3g kg m^2 (J used: %.3g)", (unsigned)_p.det_h, 1e3 * hypot(af, bf), atan2(bf, af) * 180.0 / M_PI, jf, j);
 	}
 	const double a0 = (double)_res.det_a[0], b0 = (double)_res.det_b[0];
-	info_println("motor dyn: speed: detent mean: h %u %.2f mA, phase %+.1f deg, sd of the levels %.2f mA; h %u %.2f mA, phase %+.1f deg. Spin (2a): h %u %.2f mA, phase %+.1f deg",
+	info_println("motor dyn: speed: detent mean: h %u %.2f mA, phase %+.1f deg, sd of the levels %.2f mA; h %u %.2f mA, phase %+.1f deg. Spin test: h %u %.2f mA, phase %+.1f deg",
 		(unsigned)_p.det_h, 1e3 * hypot(am[0], bm[0]), atan2(bm[0], am[0]) * 180.0 / M_PI, 1e3 * sd, 2u * (unsigned)_p.det_h, 1e3 * hypot(am[1], bm[1]), atan2(bm[1], am[1]) * 180.0 / M_PI,
 		(unsigned)_p.det_h, 1e3 * hypot(a0, b0), atan2(b0, a0) * 180.0 / M_PI);
-	if (_c.hot || (_c.id_ref != 0.0f))
+	// only the plain speed levels set the detent: not hot, not at a test i_d, not the level pairs at +-i_d (speed levels with L)
+	if (_c.hot || (_c.id_ref != 0.0f) || (_c.l_id > 0.0f))
 		return false;
 	if (sd > DYN_DET_SD_MAX * hypot(am[0], bm[0])) {
-		warn_println("motor dyn: speed: detent: the levels do not agree (sd more than %.0f %% of the amplitude): the detent from the spin (2a) stays", 100.0 * DYN_DET_SD_MAX);
+		warn_println("motor dyn: speed: detent: the levels do not agree (sd more than %.0f %% of the amplitude): the detent from the spin test stays", 100.0 * DYN_DET_SD_MAX);
 		return false;
 	}
 	for (int h = 0; h < 2; ++h) {
 		_res.det_a[h] = (float)am[h];
 		_res.det_b[h] = (float)bm[h];
 	}
+	return true;
+}
+
+// torque map: per speed the mean i_q, and the angle profile of i_q without the mean: rms, peak to peak (mA). The data: dyn_tmap_dump.
+static bool _eval_tmap(void) {
+	const double kt = _kt_d((double)_p.psi);
+	for (uint32_t s = 0; (s < _seq.tq_nw) && (s < DYN_TR_SEG); ++s) {
+		double n = 0, siq = 0, sw = 0, nw = 0;
+		uint32_t nb = 0;
+		for (uint32_t b = 0; b < DYN_TQ_N; ++b) {
+			if (_tq_n[s][b] == 0u)
+				continue;
+			nb += 1u;
+			n += (double)_tq_n[s][b];
+			siq += (double)_tq_iq[s][b];
+			sw += (double)_tq_w[s][b];
+			nw += (double)_tq_nr[s][b];
+		}
+		if (nb == 0u) {
+			warn_println("motor dyn: torque map: speed %.2f rev/s: no samples", (double)_seq.tq_w[s]);
+			continue;
+		}
+		// mean of the bin means (each bin has the same weight), rms and peak to peak of the bin means
+		double mb = 0;
+		for (uint32_t b = 0; b < DYN_TQ_N; ++b)
+			if (_tq_n[s][b] > 0u)
+				mb += (double)_tq_iq[s][b] / (double)_tq_n[s][b];
+		mb /= (double)nb;
+		double ss = 0, lo = 1e9, hi = -1e9;
+		for (uint32_t b = 0; b < DYN_TQ_N; ++b) {
+			if (_tq_n[s][b] == 0u)
+				continue;
+			const double d = (double)_tq_iq[s][b] / (double)_tq_n[s][b] - mb;
+			ss += d * d;
+			lo = fmin(lo, d);
+			hi = fmax(hi, d);
+		}
+		info_println("motor dyn: torque map: speed %+.2f rev/s (mean %+.3f): mean i_q %+.2f mA (%+.3f mN m), angle profile rms %.2f mA, peak to peak %.2f mA, %" PRIu32 " of %u bins, %.0f samples",
+			(double)_seq.tq_w[s], (nw > 0.0) ? sw / nw / DYN_TWO_PI : 0.0, 1e3 * siq / n, 1e3 * kt * siq / n, 1e3 * sqrt(ss / (double)nb), 1e3 * (hi - lo), nb, (unsigned)DYN_TQ_N, n);
+	}
+	info_println("motor dyn: torque map: dyn_tmap_dump prints the angle bins%s", _c.trace ? ", dyn_speed_dump the first turn of each speed" : " (no trace: id_trace 1 records it)");
 	return true;
 }
 
@@ -1798,8 +2962,9 @@ static bool _eval_speed(void) {
 	static double we[DYN_SEG_MAX], wm[DYN_SEG_MAX], ud[DYN_SEG_MAX], uq[DYN_SEG_MAX], id[DYN_SEG_MAX], iq[DYN_SEG_MAX];
 	// means of w_e i_q, w_e i_d (rad/s A), and the friction current <w i_q> / <w> (A)
 	static double weiq[DYN_SEG_MAX], weid[DYN_SEG_MAX], iqf[DYN_SEG_MAX];
-	// segment index of each used level
+	// segment index of each used level, and its d-axis current reference (A)
 	static uint32_t sidx[DYN_SEG_MAX];
+	static double idr[DYN_SEG_MAX];
 	// time of the middle of the mean window of each segment, from the start of the test (s)
 	static double tmid[DYN_SEG_MAX];
 	size_t n = 0;
@@ -1825,6 +2990,7 @@ static bool _eval_speed(void) {
 		const double f_det = fabs((double)a->w * k) / (2.0 * M_PI) * np * (double)_p.det_h;
 		iqf[n] = (f_det <= DYN_DET_FMAX) ? (double)a->wiq / (double)a->w : (double)a->iqn * k;
 		sidx[n] = s;
+		idr[n] = (double)_seg[s].id_ref;
 		we[n] = np * wm[n];
 		ud[n] = a->ud * k;
 		uq[n] = a->uq * k;
@@ -1838,10 +3004,35 @@ static bool _eval_speed(void) {
 		err_println("motor dyn: speed: only %u levels", (unsigned)n);
 		return false;
 	}
+	// speed levels with L: L from the level pairs (+i_d, -i_d at the same speed): u_q = R i_q + w_e (L i_d + psi), thus L = (du_q - R di_q) / (w_e di_d). Least squares over the pairs.
+	double l_fit = (double)_p.l;
+	bool l_meas = false;
+	if (_c.l_id > 0.0f) {
+		double sxy = 0, sxx = 0;
+		uint32_t np_l = 0;
+		for (size_t i = 0; i + 1 < n; ++i) {
+			if ((sidx[i + 1] != sidx[i] + 1u) || !(idr[i] > 0.0) || !(idr[i + 1] < 0.0) || (fabs(wm[i + 1] - wm[i]) > 0.02 * fabs(wm[i]) + 0.05))
+				continue;
+			const double x = 0.5 * (we[i] + we[i + 1]) * (id[i] - id[i + 1]);
+			const double y = (uq[i] - uq[i + 1]) - r_fit * (iq[i] - iq[i + 1]);
+			info_println("motor dyn: speed: L pair seg %" PRIu32 "/%" PRIu32 ": w %+.3f rev/s, di_d %.1f mA, du_q %.2f mV, R di_q %.2f mV: L %.4f mH",
+				sidx[i], sidx[i + 1], 0.5 * (wm[i] + wm[i + 1]) / (2.0 * M_PI), 1e3 * (id[i] - id[i + 1]), 1e3 * (uq[i] - uq[i + 1]), 1e3 * r_fit * (iq[i] - iq[i + 1]), 1e3 * y / x);
+			sxy += x * y;
+			sxx += x * x;
+			np_l += 1u;
+		}
+		if ((np_l >= 2u) && (sxx > 0.0)) {
+			l_fit = sxy / sxx;
+			l_meas = true;
+			info_println("motor dyn: speed: L at speed %.4f mH from %" PRIu32 " level pairs (model L %.4f mH, not changed: dyn_set l_mh to use it). The fits below use this L", 1e3 * l_fit, np_l, 1e3 * (double)_p.l);
+		}
+		else
+			warn_println("motor dyn: speed: only %" PRIu32 " level pairs: no L at speed, the fits use the model L", np_l);
+	}
 	static double yq[DYN_SEG_MAX], yd[DYN_SEG_MAX], x2[DYN_SEG_MAX], sg[DYN_SEG_MAX];
 	for (size_t i = 0; i < n; ++i) {
 		// the time means of the products (the speed ripple is large on a motor with a large detent)
-		yq[i] = uq[i] - (double)_p.l * weid[i];
+		yq[i] = uq[i] - l_fit * weid[i];
 		x2[i] = we[i] * we[i];
 		sg[i] = (wm[i] >= 0.0) ? 1.0 : -1.0;
 	}
@@ -1861,14 +3052,50 @@ static bool _eval_speed(void) {
 	}
 	info_println("motor dyn: speed: psi_m %.4f mWb (R %.3f Ohm fixed, rms %.2f mV), with R free: psi_m %.4f mWb, R %.3f Ohm (rms %.2f mV)%s",
 		1e3 * psi, r_fit, 1e3 * sqrt(ss / n), 1e3 * psi2, r2, 1e3 * rms2, ok2 ? "" : " (singular)");
-	// d axis: u_d - R i_d + w_e L i_q = psi w_e eps, eps = eps0 + w_e (t_adv - t_d)
-	for (size_t i = 0; i < n; ++i)
-		yd[i] = (ud[i] - r_fit * id[i] + (double)_p.l * weiq[i]) / psi;
+	// d axis (output frame): u_d - R i_d + w_e L i_q = psi w_e eps, eps = eps0 + w_e (t_out - t_d). t_out: the output advance of the test (_k.t_out).
+	// The L error adds w_e (L_model - L) i_q. i_q has the sign of w (friction), thus this term is even in w like the delay term, and the fit cannot separate them (notes/timing-review.md 5.3).
+	// Thus t_d sets no parameter: the output advance comes from the loop timing (_t_out_timing). The print gives the L sensitivity of t_d and the L that gives the timing value.
+	const double t_out = (double)_k.t_out;
+	const double t_exp = _t_out_timing();
+	static double yl[DYN_SEG_MAX];
+	for (size_t i = 0; i < n; ++i) {
+		yd[i] = (ud[i] - r_fit * id[i] + l_fit * weiq[i]) / psi;
+		yl[i] = weiq[i] / psi;
+	}
 	double eps0 = 0, c1 = 0, rmsd = 0;
 	const bool okd = _lsq2(we, x2, yd, n, &eps0, &c1, &rmsd);
-	const double t_d = (double)_p.t_adv - c1;
-	info_println("motor dyn: speed: frame error eps0 %.3f deg el., speed term %.2f us: delay t_d %.1f us (advance was %.1f us), rms %.2f mV%s",
-		eps0 * 180.0 / M_PI, 1e6 * c1, 1e6 * t_d, 1e6 * (double)_p.t_adv, 1e3 * rmsd * psi, okd ? "" : " (singular)");
+	const double t_d = t_out - c1;
+	// dt_d / dL = -g: g is the w_e^2 coefficient of the fit of w_e i_q / psi
+	double g0 = 0, g = 0, rmsg = 0;
+	const bool okg = _lsq2(we, x2, yl, n, &g0, &g, &rmsg);
+	info_println("motor dyn: speed: frame error eps0 %.3f deg el., speed term %.2f us: delay t_d %.1f us (output advance %.1f us, timing %.1f us, current advance %.1f us), rms %.2f mV%s",
+		eps0 * 180.0 / M_PI, 1e6 * c1, 1e6 * t_d, 1e6 * t_out, 1e6 * t_exp, 1e6 * (double)_k.t_cur, 1e3 * rmsd * psi, okd ? "" : " (singular)");
+	if (okd && okg && (fabs(g) > 1e-9))
+		info_println("motor dyn: speed: t_d - timing %+.1f us (timing sd %.3f us). L sensitivity of t_d %.1f us/mH (%s L %.3f mH): t_d = timing at L %.3f mH. t_d sets no parameter",
+			1e6 * (t_d - t_exp), 1e6 * _t_out_timing_sd(), -1e3 * g, l_meas ? "measured" : "model", 1e3 * l_fit, 1e3 * (l_fit + (t_d - t_exp) / g));
+	// Iron-loss term (notes/timing-review.md 11.3, 11.4): with the iron-loss resistance in parallel with the magnetizing branch, the loss current i_fe (in phase with the EMF) does not flow through L,
+	// thus u_d - R i_d + w_e L i_q = psi w_e eps + w_e L i_fe. The hysteresis part of i_fe has the sign of w and a constant size: the term a |w_e|, a = L i_fe / psi = sin delta,
+	// delta the lag of the PM flux in the stator iron. The eddy part of i_fe is proportional to w_e: L / R_fe adds to c1 like a delay, and this fit cannot separate it.
+	// The a and c1 terms separate only if the levels cover a speed ratio of approx. 5 or more. Sets no parameter.
+	{
+		static double wa[DYN_SEG_MAX];
+		double w_lo = INFINITY, w_hi = 0.0;
+		for (size_t i = 0; i < n; ++i) {
+			wa[i] = fabs(we[i]);
+			w_lo = fmin(w_lo, wa[i]);
+			w_hi = fmax(w_hi, wa[i]);
+		}
+		const double* xf[3] = {we, wa, x2};
+		double c[4], sd[4], rmsf = 0;
+		if ((n < 4u) || !(w_lo > 0.0) || (w_hi < 5.0 * w_lo))
+			info_println("motor dyn: speed: no iron-loss fit: %u levels, speed ratio %.1f (5 or more needed)", (unsigned)n, (w_lo > 0.0) ? w_hi / w_lo : 0.0);
+		else if (!_lsqn(xf, 3, yd, n, c, sd, &rmsf))
+			info_println("motor dyn: speed: iron-loss fit singular");
+		else
+			info_println("motor dyn: speed: with the iron-loss term a |w_e|: t_d %.1f us (sd %.1f, t_d - timing %+.1f us), iron-loss current a psi / L %.1f mA (sd %.1f, %s L %.3f mH), flux lag %.2f deg el., eps0 %.3f deg el., rms %.2f mV (without the term %.2f mV). Sets no parameter",
+				1e6 * (t_out - c[2]), 1e6 * sd[2], 1e6 * (t_out - c[2] - t_exp), 1e3 * c[1] * psi / l_fit, 1e3 * sd[1] * psi / l_fit, l_meas ? "measured" : "model", 1e3 * l_fit,
+				asin(fmax(-1.0, fmin(1.0, c[1]))) * 180.0 / M_PI, c[0] * 180.0 / M_PI, 1e3 * rmsf * psi, 1e3 * rmsd * psi);
+	}
 	// friction: k_t <w i_q> / <w> = tau_c sign(w) + B w. Over whole turns, the detent energy and the kinetic energy at the end are the values at the start: only the friction does work.
 	const double kt = _kt_d(psi);
 	static double tq[DYN_SEG_MAX];
@@ -1882,14 +3109,15 @@ static bool _eval_speed(void) {
 	if (_c.id_ref != 0.0f) {
 		info_println("motor dyn: speed: i_d %.3f A (test setting): no parameters set", _c.id_ref);
 	}
+	else if (_c.l_id > 0.0f) {
+		info_println("motor dyn: speed: speed levels with L: no parameters set");
+	}
 	else if (!_c.hot) {
-		_p.psi = (float)psi;
+		_set_psi((float)psi);
 		if (okd) {
 			double th = (double)_p.theta0 + eps0 / (2.0 * M_PI);
 			th -= floor(th);
 			_p.theta0 = (float)th;
-			if ((t_d > 0.0) && (t_d < 1e-3))
-				_p.t_adv = (float)t_d;
 		}
 		if (okf) {
 			_p.tau_ci = (float)tau_c;
@@ -1905,8 +3133,8 @@ static bool _eval_speed(void) {
 			_res.cold_psi[i] = (float)((yq[i] - r_fit * iq[i]) / we[i]);
 			_res.cold_n += 1u;
 		}
-		info_println("motor dyn: speed: parameters set: psi_m %.4f mWb, theta0 %.2f deg el., t_adv %.1f us, current friction tau_ci %.3f mN m, B_i %.4f mN m s",
-			1e3 * _p.psi, 360.0 * _p.theta0, 1e6 * _p.t_adv, 1e3 * _p.tau_ci, 1e3 * _p.b_i);
+		info_println("motor dyn: speed: parameters set: psi_m %.4f mWb, theta0 %.2f deg el., current friction tau_ci %.3f mN m, B_i %.4f mN m s (output advance %.1f us, not changed)",
+			1e3 * _p.psi, 360.0 * _p.theta0, 1e3 * _p.tau_ci, 1e3 * _p.b_i, 1e6 * (double)_t_adv());
 	}
 	else if (_res.psi_cold_valid && _res.heat_valid && (_res.dt_end > 0.5f)) {
 		// the winding cools in this test: temperature rise of each segment dT = dT_end exp(-t / tau) (tau from the heat fit, the small power of this test not included)
@@ -1957,6 +3185,394 @@ static double _tail_speed(const dyn_seg_acc_t* a) {
 	return d * 2.0 * M_PI / (double)DYN_CPT / ((double)(a->ta_k1 - a->ta_k0) * (double)DYN_DT);
 }
 
+// J pulse fit: the mean speed (rad/s) of window a, from the encoder readings at the starts of a and a + 1. false: a reading is not valid.
+static bool _jw_speed(uint32_t a, double* w) {
+	// the two halves of the store (forward, back) are not consecutive in time
+	if ((a + 1u >= DYN_JW_N) || (a + 1u == DYN_JW_N / 2u))
+		return false;
+	const dyn_jw_t* x = &_jw[a];
+	const dyn_jw_t* y = &_jw[a + 1u];
+	if (!(x->flags & DYN_JW_VALID) || !(y->flags & DYN_JW_VALID) || ((x->flags ^ y->flags) & DYN_JW_NEG))
+		return false;
+	const double d = (double)(y->ang - x->ang) - (_inl_d(y->raw) - _inl_d(x->raw));
+	const double n = (double)DYN_JW_LOOPS + (double)y->k - (double)x->k;
+	*w = d * 2.0 * M_PI / (double)DYN_CPT / (n * (double)DYN_DT);
+	return true;
+}
+
+// J pulse fit: one row for the windows (a, a + 1). Terms: J (split: J forward at 0, J back at DYN_JW_P - 1), friction tau_c sgn(w) + B w, DYN_JW_NPOS per electrical period, 2 per turn.
+// y = k_t integral of i_q. false: the row is not usable (not in the cycles, other directions, a reading not valid, the speed out of the band).
+static bool _jw_row(uint32_t a, double kt, double w_lo, double w_hi, bool split, double* x, double* y) {
+	const dyn_jw_t* p = &_jw[a];
+	const dyn_jw_t* q = &_jw[a + 1u];
+	if (!(p->flags & DYN_JW_CYC) || !(q->flags & DYN_JW_CYC) || ((p->flags ^ q->flags) & DYN_JW_NEG))
+		return false;
+	double wa, wb;
+	if (!_jw_speed(a, &wa) || !_jw_speed(a + 1u, &wb))
+		return false;
+	const bool neg = (p->flags & DYN_JW_NEG) != 0u;
+	const double sg = neg ? -1.0 : 1.0;
+	if ((sg * wa < 0.5 * w_lo) || (sg * wb < 0.5 * w_lo))
+		return false;
+	const double dt = (double)DYN_DT, tw = (double)DYN_JW_LOOPS * dt;
+	for (uint32_t r = 0; r < DYN_JW_P; ++r)
+		x[r] = 0.0;
+	const uint32_t jc = (split && neg) ? (DYN_JW_P - 1u) : 0u;
+	x[jc] = wb - wa;
+	(void)w_hi;
+	// friction: tau_c sgn(w) + B w, w the mean of the two window speeds
+	x[1] = sg * tw;
+	x[2] = 0.5 * tw * (wa + wb);
+	const uint32_t d0 = 1u + DYN_JW_NF;
+	for (uint32_t h = 0; h < DYN_JW_NPOS; ++h)
+		x[d0 + h] = ((double)p->det[h][0] + (double)q->det[h][1]) * dt;
+	for (uint32_t h = 0; h < 2u; ++h)
+		x[d0 + DYN_JW_NPOS + h] = ((double)p->rev[h][0] + (double)q->rev[h][1]) * dt;
+	*y = kt * ((double)p->i[0] + (double)q->i[1]) * dt;
+	return true;
+}
+
+/**
+ * J pulse fit result: J (split: forward, back), friction tau_c (N m) and B (N m s), rms of the residual (A), number of rows.
+ * sd_ols: sd from the residuals as independent rows (for comparison). sd: HAC sd (correlated residuals, see DYN_JW_HAC_L) of the J terms, with sd_v (the part from the sd of the encoder noise variance).
+ * corr: the encoder noise part of sum (dw^2) of the J terms (the bias correction). used[r]: the term had data (a term without data is not in the fit).
+ */
+typedef struct {
+	double c[DYN_JW_P];
+	double sd_ols[DYN_JW_P];
+	double sd[DYN_JW_P];
+	double sd_v[DYN_JW_P];
+	double corr[DYN_JW_P];
+	bool used[DYN_JW_P];
+	double rms_a;
+	size_t n;
+} dyn_jw_fit_t;
+
+/**
+ * J pulse noise model: the encoder noise at rest (_d.jn_*). v: variance of the second difference over DYN_JW_LOOPS loops (counts^2, at least DYN_JN_QMIN),
+ * sd: sd of v from the scatter of the blocks, nb: number of blocks with at least half the block length, n: number of samples. false: fewer than 2 blocks.
+ */
+static bool _jn_noise(double* v, double* sd, uint32_t* nb, uint32_t* n) {
+	double s = 0.0, q = 0.0;
+	uint64_t st = 0;
+	uint32_t ct = 0, k = 0;
+	for (uint32_t b = 0; b < DYN_JN_NBLK; ++b) {
+		if (_d.jn_cnt[b] < DYN_JN_BLK / 2u)
+			continue;
+		const double m = (double)_d.jn_s2[b] / (double)_d.jn_cnt[b];
+		s += m;
+		q += m * m;
+		st += (uint64_t)_d.jn_s2[b];
+		ct += _d.jn_cnt[b];
+		k += 1u;
+	}
+	*nb = k;
+	*n = ct;
+	if (k < 2u) {
+		*v = DYN_JN_QMIN;
+		*sd = DYN_JN_QMIN;
+		return false;
+	}
+	const double mb = s / (double)k;
+	const double vb = fmax(0.0, (q - (double)k * mb * mb) / (double)(k - 1u));
+	*v = fmax((double)st / (double)ct, DYN_JN_QMIN);
+	*sd = sqrt(vb / (double)k);
+	return true;
+}
+
+/**
+ * Least squares over all rows (core 0), with the encoder noise in the speed change (errors in the variables). Gauss-Jordan on the normal equations, the terms without data are removed.
+ * v_dw: variance of the noise of dw of one row ((rad/s)^2), sd_vdw its sd. The noise of dw makes sum (dw^2) too large and J too small by the part n v_dw / sum (dw^2).
+ * The fit removes this part from the normal matrix (bias-compensated least squares). The noise of dw is not correlated with the noise of the mean speed (the friction terms) of the row.
+ * sd of J: sandwich M^-1 S M^-1 with the score g = x e + v_dw c_J (J column of the row), S with Bartlett weights over DYN_JW_HAC_L rows (the rows share windows and readings,
+ * and a position torque that is not in the fit makes the residuals correlated), plus the part of sd_vdw. false: too few rows, a singular fit, or no positive dw^2 after the correction.
+ */
+static bool _jw_fit(uint32_t nw, double kt, double w_lo, double w_hi, bool split, double v_dw, double sd_vdw, dyn_jw_fit_t* r) {
+	static double m[DYN_JW_P][2u * DYN_JW_P];
+	double v[DYN_JW_P] = {0}, x[DYN_JW_P], y;
+	const uint32_t np = split ? DYN_JW_P : (DYN_JW_P - 1u);
+	const uint32_t jb = split ? (DYN_JW_P - 1u) : 0u;
+	memset(m, 0, sizeof(m));
+	memset(r, 0, sizeof(*r));
+	size_t n = 0, nj[2] = {0, 0};
+	for (uint32_t a = 0; a + 2u < nw; ++a) {
+		if (!_jw_row(a, kt, w_lo, w_hi, split, x, &y))
+			continue;
+		for (uint32_t i = 0; i < np; ++i) {
+			v[i] += x[i] * y;
+			for (uint32_t k = 0; k < np; ++k)
+				m[i][k] += x[i] * x[k];
+		}
+		nj[(_jw[a].flags & DYN_JW_NEG) ? 1 : 0] += 1u;
+		n += 1u;
+	}
+	if (n < 4u * np)
+		return false;
+	// rows per J column: unsplit all rows in column 0, split forward in 0, back in DYN_JW_P - 1
+	const double nc0 = split ? (double)nj[0] : (double)n, nc1 = split ? (double)nj[1] : 0.0;
+	if (m[0][0] > 0.0)
+		r->corr[0] = nc0 * v_dw / m[0][0];
+	if (split && (m[jb][jb] > 0.0))
+		r->corr[jb] = nc1 * v_dw / m[jb][jb];
+	m[0][0] -= nc0 * v_dw;
+	if (split)
+		m[jb][jb] -= nc1 * v_dw;
+	if ((m[0][0] <= 0.0) || (m[jb][jb] <= 0.0))
+		return false;
+	// a term without data: its row and column zero, the coefficient 0
+	double dmax = 0.0;
+	for (uint32_t i = 0; i < np; ++i)
+		dmax = fmax(dmax, m[i][i]);
+	uint32_t nu = 0;
+	for (uint32_t i = 0; i < np; ++i) {
+		r->used[i] = (m[i][i] > 1e-12 * dmax);
+		if (!r->used[i]) {
+			for (uint32_t k = 0; k < np; ++k) {
+				m[i][k] = 0.0;
+				m[k][i] = 0.0;
+			}
+			m[i][i] = 1.0;
+			v[i] = 0.0;
+		}
+		else
+			nu += 1u;
+	}
+	if (!r->used[0] || (split && !r->used[jb]))
+		return false;
+	// scale (equilibration), then the inverse
+	double sc[DYN_JW_P];
+	for (uint32_t i = 0; i < np; ++i)
+		sc[i] = 1.0 / sqrt(m[i][i]);
+	for (uint32_t i = 0; i < np; ++i) {
+		for (uint32_t k = 0; k < np; ++k) {
+			m[i][k] *= sc[i] * sc[k];
+			m[i][np + k] = (i == k) ? 1.0 : 0.0;
+		}
+	}
+	for (uint32_t c = 0; c < np; ++c) {
+		uint32_t pr = c;
+		for (uint32_t i = c + 1u; i < np; ++i)
+			if (fabs(m[i][c]) > fabs(m[pr][c]))
+				pr = i;
+		if (fabs(m[pr][c]) < 1e-12)
+			return false;
+		if (pr != c)
+			for (uint32_t k = 0; k < 2u * np; ++k) {
+				const double t = m[c][k];
+				m[c][k] = m[pr][k];
+				m[pr][k] = t;
+			}
+		const double pv = m[c][c];
+		for (uint32_t k = 0; k < 2u * np; ++k)
+			m[c][k] /= pv;
+		for (uint32_t i = 0; i < np; ++i) {
+			if ((i == c) || (m[i][c] == 0.0))
+				continue;
+			const double f = m[i][c];
+			for (uint32_t k = 0; k < 2u * np; ++k)
+				m[i][k] -= f * m[c][k];
+		}
+	}
+	// inverse M^-1 = S M'^-1 S (in place of M'^-1), coefficients c = M^-1 v
+	for (uint32_t i = 0; i < np; ++i)
+		for (uint32_t k = 0; k < np; ++k)
+			m[i][np + k] *= sc[i] * sc[k];
+	for (uint32_t i = 0; i < np; ++i) {
+		double t = 0.0;
+		for (uint32_t k = 0; k < np; ++k)
+			t += m[i][np + k] * v[k];
+		r->c[i] = r->used[i] ? t : 0.0;
+	}
+	// residuals; HAC for the J terms (t = 0, jb): z_t = (M^-1 g)_t, ring of the last DYN_JW_HAC_L rows
+	const uint32_t tj[2] = {0u, jb};
+	const uint32_t nt = split ? 2u : 1u;
+	double zr[DYN_JW_HAC_L][2];
+	uint32_t ar[DYN_JW_HAC_L], nr = 0, hd = 0;
+	double hac[2] = {0.0, 0.0}, rss = 0.0;
+	for (uint32_t a = 0; a + 2u < nw; ++a) {
+		if (!_jw_row(a, kt, w_lo, w_hi, split, x, &y))
+			continue;
+		double e = y;
+		for (uint32_t i = 0; i < np; ++i)
+			e -= r->c[i] * x[i];
+		rss += e * e;
+		const uint32_t jc = (split && (_jw[a].flags & DYN_JW_NEG)) ? jb : 0u;
+		double z[2];
+		for (uint32_t t = 0; t < nt; ++t) {
+			double zt = 0.0;
+			for (uint32_t k = 0; k < np; ++k)
+				zt += m[tj[t]][np + k] * x[k] * e;
+			zt += m[tj[t]][np + jc] * v_dw * r->c[jc];
+			z[t] = zt;
+			hac[t] += zt * zt;
+			for (uint32_t q = 0; q < nr; ++q) {
+				const uint32_t d = a - ar[q];
+				if (d <= DYN_JW_HAC_L)
+					hac[t] += 2.0 * (1.0 - (double)d / (double)(DYN_JW_HAC_L + 1u)) * zt * zr[q][t];
+			}
+		}
+		// ring: the oldest entry is replaced
+		uint32_t q = nr;
+		if (nr < DYN_JW_HAC_L)
+			nr += 1u;
+		else {
+			q = hd;
+			hd = (hd + 1u) % DYN_JW_HAC_L;
+		}
+		ar[q] = a;
+		zr[q][0] = z[0];
+		zr[q][1] = z[1];
+	}
+	const double s2 = rss / (double)(n - nu);
+	for (uint32_t i = 0; i < np; ++i)
+		r->sd_ols[i] = r->used[i] ? sqrt(fabs(m[i][np + i]) * s2) : 0.0;
+	// the J terms: d c_t / d v_dw = sum over the J columns j of (M^-1)_tj n_j c_j
+	for (uint32_t t = 0; t < nt; ++t) {
+		const uint32_t i = tj[t];
+		const double dv = m[i][np] * nc0 * r->c[0] + (split ? m[i][np + jb] * nc1 * r->c[jb] : 0.0);
+		r->sd_v[i] = fabs(dv) * sd_vdw;
+		r->sd[i] = sqrt(fmax(hac[t], 0.0) + r->sd_v[i] * r->sd_v[i]);
+	}
+	r->rms_a = sqrt(rss / (double)n) / (kt * (double)DYN_JW_LOOPS * (double)DYN_DT);
+	r->n = n;
+	return true;
+}
+
+/**
+ * J pulses: least squares over the window pairs: k_t integral of i_q = J dw + (tau_c sgn(w) + B w) dt + detent terms + per turn terms (see _jw_row).
+ * At each speed there are windows with acceleration and with deceleration. Thus J is separate from the friction.
+ * The fit removes the bias from the encoder noise in dw (noise measured at rest in the holds, _jn_noise). The sd of J is the HAC sd plus the part of the sd of the noise variance.
+ * Checks: the noise part of sum dw^2 at most DYN_JN_CORR_MAX, J > 0, sd of J at most DYN_J_SD_MAX J, J forward and back within DYN_JP_FB_MAX J. Warnings: forward and back differ, a large residual.
+ * Else the next try (_seq.repeat) with currents from the measured friction, or with more cycles. The rules use only measured values.
+ */
+static bool _eval_jpulse(void) {
+	const double kt = _kt_d((double)_p.psi);
+	const float i_up = _seq.jp_i_up, i_dn = _seq.jp_i_dn;
+	const bool last = (_seq.jp_try + 1u >= DYN_JP_TRY);
+	_seq.repeat = false;
+	float bw_lo, bw_hi;
+	_band(_seq.jp_band, DYN_JP_W_HI, DYN_JP_W_LO, &bw_lo, &bw_hi);
+	const double w_hi = (double)bw_hi, w_lo = (double)bw_lo;
+	float n_up = i_up, n_dn = i_dn;
+	uint32_t n_cyc = _seq.jp_cyc;
+	const char* why = NULL;
+	const double tu = (_d.jp_nu > 0u) ? 1e3 * (double)_d.jp_tu * (double)DYN_DT / (double)_d.jp_nu : 0.0;
+	const double td = (_d.jp_nd > 0u) ? 1e3 * (double)_d.jp_td * (double)DYN_DT / (double)_d.jp_nd : 0.0;
+	if (_d.jp_over) {
+		// up (or start): too much current. Down: i_dn did not decelerate the rotor.
+		why = "the speed was above the limit";
+		if (_d.jp_over_type == 2u)
+			n_dn = i_dn - 0.5f * (i_up - i_dn);
+		else
+			n_up = 0.7f * i_up;
+	}
+	else if (_d.jp_timeout) {
+		if (_d.jp_to_type == 2u) {
+			why = "the down current did not decelerate the rotor in time";
+			n_dn = i_dn - 0.5f * (i_up - i_dn);
+		}
+		else {
+			why = "the up current did not accelerate the rotor to the speed in time (more friction than current)";
+			n_up = 1.5f * i_up;
+		}
+	}
+	const uint32_t nw = DYN_JW_N;
+	static dyn_jw_fit_t f, fs, f0;
+	bool ok = false;
+	// encoder noise at rest -> noise of dw of one row: (2 pi / CPT)^2 v / (L dt)^2
+	double nv, nsd;
+	uint32_t nb, nn;
+	const bool n_ok = _jn_noise(&nv, &nsd, &nb, &nn);
+	const double cw = 2.0 * M_PI / (double)DYN_CPT / ((double)DYN_JW_LOOPS * (double)DYN_DT);
+	const double v_dw = cw * cw * nv, sd_vdw = cw * cw * nsd;
+	info_println("motor dyn: J pulses: encoder noise at rest: second difference over %u loops %.2f counts^2 (sd %.2f, %u blocks, %u samples%s), %.2f counts rms for white noise; noise of dw %.3f rad/s per window pair",
+		(unsigned)DYN_JW_LOOPS, nv, nsd, (unsigned)nb, (unsigned)nn, n_ok ? "" : ", too few: the value is the quantization limit with a sd of 100 %", sqrt(nv / 6.0), sqrt(v_dw));
+	if (why == NULL) {
+		ok = _jw_fit(nw, kt, w_lo, w_hi, false, v_dw, sd_vdw, &f) && _jw_fit(nw, kt, w_lo, w_hi, true, v_dw, sd_vdw, &fs);
+		if (ok && !_jw_fit(nw, kt, w_lo, w_hi, false, 0.0, 0.0, &f0))
+			f0.c[0] = 0.0;
+		if (!ok) {
+			why = "too few usable windows or a singular fit";
+			// a full store has enough windows: the pulses are long, thus the next try has fewer cycles
+			n_cyc = _d.jw_full ? ((n_cyc + 1u) / 2u) : (2u * n_cyc);
+		}
+	}
+	if (ok) {
+		const double j = f.c[0], sdj = f.sd[0], jf = fs.c[0], jb = fs.c[DYN_JW_P - 1u];
+		const double sdf = fs.sd[0], sdb = fs.sd[DYN_JW_P - 1u];
+		// friction current at the band limits (A)
+		const double tc = f.c[1], bv = f.c[2];
+		const double fa_lo = (tc + bv * w_lo) / kt, fa_hi = (tc + bv * w_hi) / kt;
+		const double fhi = fmax(fa_lo, fa_hi), flo = fmin(fa_lo, fa_hi);
+		const uint32_t d0 = 1u + DYN_JW_NF;
+		char pos[96];
+		{
+			size_t o = 0;
+			pos[0] = 0;
+			for (uint32_t i = 0; (i < _c.jw_nh) && (o < sizeof(pos)); ++i)
+				o += (size_t)snprintf(pos + o, sizeof(pos) - o, "%s%" PRIu32 ": %.1f", (i > 0u) ? ", " : "", _c.jw_h[i], 1e3 * hypot(f.c[d0 + 2u * i], f.c[d0 + 2u * i + 1u]) / kt);
+		}
+		const double rev = hypot(f.c[d0 + DYN_JW_NPOS], f.c[d0 + DYN_JW_NPOS + 1u]) / kt;
+		info_println("motor dyn: J pulses: J %.4g kg m^2 (%.2f g cm^2), sd %.2f g cm^2; forward %.2f (sd %.2f), back %.2f (sd %.2f) g cm^2; %u window pairs%s, rms of the residual %.2f mA, mean time up %.1f ms, down %.1f ms",
+			j, 1e7 * j, 1e7 * sdj, 1e7 * jf, 1e7 * sdf, 1e7 * jb, 1e7 * sdb, (unsigned)f.n, _d.jw_full ? " (window store full)" : "", 1e3 * f.rms_a, tu, td);
+		info_println("motor dyn: J pulses: noise model: without the encoder noise correction J %.2f g cm^2; the noise is %.1f %% of sum dw^2 (forward %.1f %%, back %.1f %%); sd of J: %.2f from the noise variance, %.2f with correlated residuals (HAC, %u pairs), %.2f for independent residuals (g cm^2)",
+			1e7 * f0.c[0], 100.0 * f.corr[0], 100.0 * fs.corr[0], 100.0 * fs.corr[DYN_JW_P - 1u], 1e7 * f.sd_v[0], 1e7 * sqrt(fmax(0.0, sdj * sdj - f.sd_v[0] * f.sd_v[0])), (unsigned)DYN_JW_HAC_L, 1e7 * f.sd_ols[0]);
+		info_println("motor dyn: J pulses: friction tau_c %.3f mN m, B %.4f mN m s: friction current %.1f mA at %.2f rev/s, %.1f mA at %.2f rev/s. Position torque (detent model error and ripple), per electrical period: %s mA (det_h %" PRIu32 "); 1 per turn %.2f mA",
+			1e3 * tc, 1e3 * bv, 1e3 * fa_lo, w_lo / (2.0 * M_PI), 1e3 * fa_hi, w_hi / (2.0 * M_PI), pos, _p.det_h, 1e3 * rev);
+		const double dfb = fabs(jf - jb), sfb = sqrt(sdf * sdf + sdb * sdb);
+		const bool c_n = (f.corr[0] <= DYN_JN_CORR_MAX);
+		const bool c_j = c_n && (j > 0.0) && (sdj <= DYN_J_SD_MAX * j);
+		const bool c_fb = (dfb <= DYN_JP_FB_MAX * fabs(j));
+		if (c_j && (dfb > DYN_JP_FB_SD * sfb) && (dfb > DYN_JP_FB_REL * fabs(j)))
+			warn_println("motor dyn: J pulses: J forward and back differ by %.1f %% (%.1f sd): an error that changes with the direction (for example the current sense). The mean is used",
+				100.0 * dfb / j, dfb / sfb);
+		if (c_j && (f.rms_a > DYN_JP_RES_WARN * (double)(i_up - i_dn)))
+			warn_println("motor dyn: J pulses: the rms of the residual (%.1f mA) is more than %.0f %% of i_up - i_dn: a torque that is not in the fit (it adds noise to J, the sd includes it)",
+				1e3 * f.rms_a, 100.0 * DYN_JP_RES_WARN);
+		if (c_j && c_fb) {
+			_p.j = (float)j;
+			_res.j_kt = (float)kt;
+			info_println("motor dyn: J pulses: parameter set: J %.4g kg m^2 (k_t %.4f N m/A: J scales with a new psi_m)", (double)_p.j, kt);
+			return true;
+		}
+		why = !c_n ? "the encoder noise is too large against the speed change per window pair"
+			: (!c_j ? ((j > 0.0) ? "the sd of J is more than the limit" : "J not more than 0") : "J forward and back differ by more than the limit");
+		if (!c_n) {
+			// a larger speed change per window: a larger difference of the currents
+			const float g = i_up - i_dn;
+			n_up = i_up + 0.5f * g;
+			n_dn = (i_dn > 0.0f) ? fmaxf(0.0f, i_dn - 0.5f * g) : i_dn;
+		}
+		else if ((j > 0.0) && (flo > 0.0)) {
+			// currents from the measured friction for the target time DYN_JP_T: up the largest friction plus i_a, down the smallest friction minus i_a (at least 0)
+			const double i_a = j / kt * (w_hi - w_lo) / DYN_JP_T;
+			n_up = (float)(fhi + i_a);
+			n_dn = (float)fmax(0.0, fmin(flo - i_a, 0.8 * flo));
+			// the encoder noise in dw: a smaller current difference gives a smaller dw per window and a larger sd. Thus the difference does not decrease,
+			// and after a sd above the limit it increases.
+			const float g = (i_up - i_dn) * ((c_n && (j > 0.0) && !c_j) ? 1.5f : 1.0f);
+			if (n_up - n_dn < g)
+				n_up = n_dn + g;
+		}
+		// no large change of the currents: more data
+		if ((fabsf(n_up - i_up) <= 0.1f * i_up) && (fabsf(n_dn - i_dn) <= 0.1f * i_up) && !_d.jw_full)
+			n_cyc = 2u * n_cyc;
+	}
+	if (n_cyc > DYN_JP_CYC_MAX)
+		n_cyc = DYN_JP_CYC_MAX;
+	if (last) {
+		err_println("motor dyn: J pulses: %s, after %u tries: J is not set (dyn_set j_gcm2)", why, (unsigned)DYN_JP_TRY);
+		return false;
+	}
+	info_println("motor dyn: J pulses: %s: next try with up %.1f mA, down %.1f mA, %" PRIu32 " cycles", why, 1e3f * n_up, 1e3f * n_dn, n_cyc);
+	_seq.jp_i_up = n_up;
+	_seq.jp_i_dn = n_dn;
+	_seq.jp_cyc = n_cyc;
+	_seq.jp_try += 1u;
+	_seq.repeat = true;
+	return true;
+}
+
 static bool _eval_ramps(void) {
 	const double dt = 1.0 / (double)SMOL_SERVO_LOOP_FREQ_HZ;
 	const double kt = _kt_d((double)_p.psi);
@@ -1971,7 +3587,7 @@ static bool _eval_ramps(void) {
 		const double dw = _tail_speed(a) - _tail_speed(b);
 		// weighted integral: the up part of the last segment and this segment (see dyn_seg_acc_t)
 		const double torque_int = kt * ((double)b->iq_up + (double)a->iq_all) * dt;
-		// the friction from the measured current (2b): the current sense error at speed then cancels
+		// the friction from the measured current (speed levels): the current sense error at speed then cancels
 		const double fric_int = ((double)_p.tau_ci * ((double)b->sgn_up + (double)a->sgn_all) + (double)_p.b_i * ((double)b->w_up + (double)a->w_all)) * dt;
 		const double net = torque_int - fric_int;
 		if (fabs(dw) < 1.0)
@@ -2010,15 +3626,23 @@ static bool _eval_ramps(void) {
 	info_println("motor dyn: ramps: J %.4g kg m^2 (%.2f g cm^2), up %.2f, down %.2f g cm^2, %u ramps, sd of one ramp %.2f g cm^2 (sd of the mean %.2f), k_t %.4f N m/A",
 		j, 1e7 * j, 1e7 * j_up, 1e7 * j_dn, (unsigned)nj, 1e7 * sd, 1e7 * sd / sqrt((double)nj), kt);
 	info_println("motor dyn: ramps: (up - down) / 2 %.2f g cm^2: friction error or a speed-dependent torque", 0.5e7 * (j_up - j_dn));
+	const double sd_m = sd / sqrt((double)nj);
+	if (!(j > 0.0) || (sd_m > DYN_J_SD_MAX * j)) {
+		// keep the start value: a J <= 0 makes the speed loop gain negative (board 1, 17HS16: J -16.9 g cm^2, the coast ran in the wrong direction)
+		warn_println("motor dyn: ramps: J %.2f g cm^2 (sd of the mean %.2f) not usable (J <= 0 or sd of the mean more than %.0f %% of J): the start value %.2f g cm^2 stays",
+			1e7 * j, 1e7 * sd_m, 100.0 * DYN_J_SD_MAX, 1e7 * (double)_p.j);
+		return true;
+	}
 	_p.j = (float)j;
+	_res.j_kt = (float)kt;
 	info_println("motor dyn: ramps: parameter set: J %.4g kg m^2", (double)_p.j);
 	return true;
 }
 
 /**
- * Coast model: J theta'' = -s_det k_t y_det(theta) - tau_c sgn - B omega. The detent y_det is from 2a, s_det is a scale factor. RK4 with the loop period from the sample i0 on.
+ * Coast model: J theta'' = -s_det k_t y_det(theta) - tau_c sgn - B omega. The detent y_det is from the spin test, s_det is a scale factor. RK4 with the loop period from the sample i0 on.
  * p: theta offset (rad), omega at i0 (rad/s), tau_c (N m), B (N m s), s_det, J (kg m^2).
- * s_det: the open-loop spin (2a) gives the detent with a small error (42BLF01 sim: +2.5 % at 0.2 rev/s, probably the inertial torque of the rotor oscillation).
+ * s_det: the open-loop spin test gives the detent with a small error (42BLF01 sim: +2.5 % at 0.2 rev/s, probably the inertial torque of the rotor oscillation).
  * When the detent torque is larger than the friction and the coast is short, this error gives a large error of tau_c and B (sim: tau_c 0.45 instead of 1.0 mN m). Thus the fit has s_det free.
  */
 typedef struct {
@@ -2250,7 +3874,7 @@ static bool _eval_coast(void) {
 	};
 	double p[6] = {0.0, w0, (double)_p.tau_ci, (double)_p.b_i, 1.0, (double)_p.j};
 	double sd[6] = {0};
-	// s_det free if there is a detent from 2a (else its column is zero)
+	// s_det free if there is a detent from the spin test (else its column is zero)
 	const int nfc = _res.spin_valid ? 5 : 4;
 	const double rms = _coast_fit(&m, i0, i1, p, nfc, sd);
 	if (rms < 0.0) {
@@ -2262,13 +3886,13 @@ static bool _eval_coast(void) {
 		p[1] / (2.0 * M_PI), 1e3 * t_fit, i1 - i0, nbad, ((double)_coast_rad(i1) - (double)_coast_rad(i0)) / (2.0 * M_PI), 1e3 * p[2], 1e3 * sd[2], 1e3 * p[3], 1e3 * sd[3],
 		p[4], sd[4], (nfc == 5) ? "" : " (no detent)", rms / k_rad, p[5]);
 	if (nfc == 5) {
-		// the coast gives the torques divided by J only. The detent relative to the friction does not need J or k_t: with the Coulomb friction current of 2b (tau_ci from the measured current),
-		// the detent in current units = s_det |y_det| tau_ci / tau_c. Not B: B_i of 2b is from 2.5 rev/s and less (sim 42BLF01: -5 % at 15 rev/s with B).
+		// the coast gives the torques divided by J only. The detent relative to the friction does not need J or k_t: with the Coulomb friction current of the speed levels (tau_ci from the measured current),
+		// the detent in current units = s_det |y_det| tau_ci / tau_c. Not B: B_i of the speed levels is from 2.5 rev/s and less (sim 42BLF01: -5 % at 15 rev/s with B).
 		const double wm = ((double)_coast_rad(i1) - (double)_coast_rad(i0)) / t_fit;
 		const double ya = hypot((double)_res.det_a[0], (double)_res.det_b[0]);
 		const double fr_c = (double)_p.tau_ci, fr_p = p[2];
 		if (fr_p > 0.0)
-			info_println("motor dyn: coast: detent h %u from the coast and the 2b friction current: %.2f mA (model %.2f mA x s_det %.4f x tau_ci / tau_c %.4f, mean speed %.2f rev/s); J that agrees with the 2b friction: %.4g kg m^2",
+			info_println("motor dyn: coast: detent h %u from the coast and the speed-level friction current: %.2f mA (model %.2f mA x s_det %.4f x tau_ci / tau_c %.4f, mean speed %.2f rev/s); J that agrees with the speed-level friction: %.4g kg m^2",
 				(unsigned)_res.det_h, 1e3 * p[4] * ya * fr_c / fr_p, 1e3 * ya, p[4], fr_c / fr_p, fabs(wm) / (2.0 * M_PI), p[5] * fr_c / fr_p);
 		// detent phase: fits with the detent shifted by -5 and +5 deg (h phi frame), parabola through the 3 rms values
 		double rr[3] = {rms, 0.0, 0.0};
@@ -2417,6 +4041,24 @@ static bool _eval_heat(void) {
 	return true;
 }
 
+// core 0: statistics of the sample-wise current filter of the last test
+static void _kf_print(void) {
+	char line[200];
+	size_t o = 0;
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		for (size_t j = 0; j < 2u; ++j) {
+			const uint32_t k = _d.kf_nn[p][j];
+			const float mu = (k > 0u) ? _d.kf_nu[p][j] / (float)k : 0.0f;
+			const float v = (k > 1u) ? (_d.kf_nu2[p][j] / (float)k - mu * mu) : 0.0f;
+			o += (size_t)snprintf(line + o, sizeof(line) - o, " %c%u %.2f/%.2f/%.2f (%" PRIu32 ")", _tn[p], (unsigned)j, 1e3f * mu, 1e3f * _sqrt(v > 0.0f ? v : 0.0f), 1e3f * _sqrt(_d.kf_r[p][j]), k);
+			if (o >= sizeof(line))
+				o = sizeof(line) - 1u;
+		}
+	}
+	info_println("motor dyn: current filter: b %.2f mA (sd %.2f), i_d %.1f mA (sd %.2f), i_q %.1f mA (sd %.2f) at the end. Residual of each sample after the loop update (every 16th loop), mean/sd/noise sd (baseline) mA (samples):%s",
+		1e3f * _d.kf_x[2], 1e3f * _sqrt(_d.kf_p[5]), 1e3f * _d.kf_x[0], 1e3f * _sqrt(_d.kf_p[0]), 1e3f * _d.kf_x[1], 1e3f * _sqrt(_d.kf_p[3]), line);
+}
+
 void smol_motor_dyn_evaluate(void) {
 	__dmb();
 	bool ok = false;
@@ -2424,7 +4066,10 @@ void smol_motor_dyn_evaluate(void) {
 		err_println("motor dyn: the rotor did not stop in %.1f s (settle phase, encoder angle not within %.0f counts for %u loops): test stopped", (float)_d.settle_end / DYN_FLOOP, (double)DYN_STILL_COUNTS, DYN_SETTLE_LOOPS);
 	else if (_d.settle_end > DYN_SETTLE_LOOPS + 200u)
 		info_println("motor dyn: settle phase %.0f ms (the rotor moved at the start)", 1e3f * (float)_d.settle_end / DYN_FLOOP);
-	dbg_println("motor dyn: settle %" PRIu32 " loops, current baseline A %.2f B %.2f C %.2f mA", _d.settle_end, 1e3f * _d.base[0], 1e3f * _d.base[1], 1e3f * _d.base[2]);
+	dbg_println("motor dyn: settle %" PRIu32 " loops, current baseline (sample 0 / sample 1) A %.2f / %.2f B %.2f / %.2f C %.2f / %.2f mA", _d.settle_end,
+		1e3f * _d.base[0][0], 1e3f * _d.base[0][1], 1e3f * _d.base[1][0], 1e3f * _d.base[1][1], 1e3f * _d.base[2][0], 1e3f * _d.base[2][1]);
+	if (_k.kf && _d.settled)
+		_kf_print();
 	if (_d.settle_timeout) {
 	}
 	else if (_d.aborted) {
@@ -2433,7 +4078,7 @@ void smol_motor_dyn_evaluate(void) {
 	else if (_c.mode == DYN_SPIN)
 		ok = _eval_spin();
 	else if (_c.mode == DYN_RUN)
-		ok = _c.coast ? _eval_coast() : (_c.ramps ? _eval_ramps() : _eval_speed());
+		ok = _c.lq ? _eval_lq() : _c.tmap ? _eval_tmap() : (_c.pulse ? _eval_jpulse() : (_c.coast ? _eval_coast() : (_c.ramps ? _eval_ramps() : _eval_speed())));
 	else
 		ok = _eval_heat();
 	if (_seq.active)
@@ -2447,11 +4092,15 @@ static int _start_stage(dyn_stage_t st) {
 	int r = -1;
 	switch (st) {
 		case ST_SPIN: r = _prepare_spin(_seq.spin_i, _seq.spin_w, _seq.spin_turns); break;
-		case ST_SPEED: r = _prepare_speed(false); break;
+		case ST_SPEED: r = _prepare_speed(false, 0.0f); break;
+		case ST_SPEED_L: r = _prepare_speed(false, _seq.speed_l_id); break;
+		case ST_SPEED_LQ: r = _prepare_lq(); break;
 		case ST_RAMPS: r = _prepare_ramps(); break;
 		case ST_HEAT: r = _prepare_heat(_seq.heat_s, _seq.heat_i1, _seq.heat_i2, 0.0f, false); break;
 		case ST_RFIX: r = _prepare_heat(_seq.rfix_s, _seq.rfix_i1, _seq.rfix_i2, _seq.rfix_deg, true); break;
-		case ST_SPEED_HOT: r = _prepare_speed(true); break;
+		case ST_JPULSE: r = _prepare_jpulse(); break;
+		case ST_TMAP: r = _prepare_tmap(); break;
+		case ST_SPEED_HOT: r = _prepare_speed(true, 0.0f); break;
 		case ST_COAST_F: r = _prepare_coast(_seq.coast_w); break;
 		case ST_COAST_B: r = _prepare_coast(-_seq.coast_w); break;  // -0.0f: backward at the EMF speed limit
 	}
@@ -2473,6 +4122,8 @@ static int _seq_start(const dyn_stage_t* list, uint32_t n) {
 		_seq.list[i] = list[i];
 	_seq.n = n;
 	_seq.idx = 0;
+	_seq.jp_try = 0;
+	_seq.repeat = false;
 	_res.coast_n = 0;
 	for (int d = 0; d < 2; ++d) {
 		_res.coast_tau[d] = 0.0;
@@ -2518,7 +4169,15 @@ void smol_motor_dyn_core0_run(void) {
 		smol_motor_dyn_cancel();
 		return;
 	}
+	if (_seq.repeat) {
+		// J pulses: the next try of the same stage
+		_seq.repeat = false;
+		if (_start_stage(_seq.list[_seq.idx]) != 0)
+			smol_motor_dyn_cancel();
+		return;
+	}
 	_seq.idx += 1u;
+	_seq.jp_try = 0;
 	if (_seq.idx >= _seq.n) {
 		_seq.active = false;
 		info_println("motor dyn: sequence done");
@@ -2541,7 +4200,7 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 	m->theta0 = _p.theta0;
 	for (int i = 0; i < SMOL_INL_N; ++i)
 		m->inl[i] = _p.inl[i];
-	m->t_adv = _p.t_adv;
+	m->t_adv = _t_adv();
 	m->tau_ci = _p.tau_ci;
 	m->b_i = _p.b_i;
 	m->j = _p.j;
@@ -2559,10 +4218,10 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 }
 
 static void _print_param(void) {
-	info_println("motor dyn: parameters: %s (phases %" PRIu32 ", seq %" PRIu32 ", shared %c), np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb (k_t %.4f N m/A), theta0 %.2f deg el., t_adv %.1f us, det_h %" PRIu32,
-		_motor_str(), _p.phases, _p.seq, _tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, (float)_kt_d((double)_p.psi), 360.0f * _p.theta0, 1e6f * _p.t_adv, _p.det_h);
-	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz, id_run %.3f A",
-		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w, _p.id_run);
+	info_println("motor dyn: parameters: %s (phases %" PRIu32 ", seq %" PRIu32 ", shared %c), np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb (k_t %.4f N m/A), theta0 %.2f deg el., t_adv %.1f us (%s), current advance %.1f us, det_h %" PRIu32,
+		_motor_str(), _p.phases, _p.seq, _tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, (float)_kt_d((double)_p.psi), 360.0f * _p.theta0, 1e6f * _t_adv(), (_p.t_adv > 0.0f) ? "dyn_set" : "timing", 1e6 * _t_cur_timing(), _p.det_h);
+	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz, id_run %.3f A, skew %s, PWM ripple correction %s, current estimate %s (kf %" PRIu32 ")",
+		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w, _p.id_run, _p.skew ? "on" : "off", _p.pwm_rip ? "on" : "off", _p.kf ? "sample-wise Kalman" : "sample mean", _p.kf);
 }
 
 // up to n numbers into v (the missing ones keep their value). Returns -1 on a syntax error.
@@ -2608,7 +4267,7 @@ static int _set_param(const char* args) {
 	else if (!strcmp(name, "r")) _p.r = (float)v;
 	else if (!strcmp(name, "r_dt")) _p.r_dt = (float)v;
 	else if (!strcmp(name, "l_mh")) _p.l = (float)(1e-3 * v);
-	else if (!strcmp(name, "psi_mwb")) _p.psi = (float)(1e-3 * v);
+	else if (!strcmp(name, "psi_mwb")) _set_psi((float)(1e-3 * v));
 	else if (!strcmp(name, "theta0_deg")) {
 		_p.theta0 = (float)(v / 360.0 - floor(v / 360.0));
 		_res.theta0_valid = true;
@@ -2618,11 +4277,17 @@ static int _set_param(const char* args) {
 	else if (!strcmp(name, "b_mnms")) _p.b = (float)(1e-3 * v);
 	else if (!strcmp(name, "tau_ci_mnm")) _p.tau_ci = (float)(1e-3 * v);
 	else if (!strcmp(name, "b_i_mnms")) _p.b_i = (float)(1e-3 * v);
-	else if (!strcmp(name, "j_gcm2")) _p.j = (float)(1e-7 * v);
+	else if (!strcmp(name, "j_gcm2")) {
+		_p.j = (float)(1e-7 * v);
+		_res.j_kt = 0.0f;
+	}
 	else if (!strcmp(name, "i_max")) _p.i_max = (float)v;
 	else if (!strcmp(name, "f_i")) _p.f_i = (float)v;
 	else if (!strcmp(name, "f_w")) _p.f_w = (float)v;
 	else if (!strcmp(name, "id_run_ma")) _p.id_run = (float)(1e-3 * v);
+	else if (!strcmp(name, "skew")) _p.skew = (v != 0.0) ? 1u : 0u;
+	else if (!strcmp(name, "pwm_rip")) _p.pwm_rip = (v != 0.0) ? 1u : 0u;
+	else if (!strcmp(name, "kf")) _p.kf = ((v >= 0.0) && (v <= 4.0)) ? (uint32_t)v : 0u;
 	else if (!strcmp(name, "inl")) {
 		for (int i = 0; i < SMOL_INL_N; ++i)
 			_p.inl[i] = 0.0f;
@@ -2633,9 +4298,31 @@ static int _set_param(const char* args) {
 	return 0;
 }
 
+// speed band arguments "w_lo w_hi" (rev/s): none: the default (0, 0). 0 < w_lo < w_hi <= 0.8 of the EMF speed. false: not valid (a warning).
+// speed band arguments "w_lo w_hi" (rev/s), then up to nx more values (x, 0 if not given): none: the default band (0, 0). 0 < w_lo < w_hi <= 0.8 of the EMF speed.
+// false: not valid (a warning with the usage text).
+static bool _band_args(const char* args, float b[2], double* x, int nx, const char* usage) {
+	double v[4] = {0.0, 0.0, 0.0, 0.0};
+	const int n = _args_f(args, v, 2 + nx);
+	for (int i = 0; i < nx; ++i)
+		x[i] = v[2 + i];
+	if (n == 0) {
+		b[0] = b[1] = 0.0f;
+		return true;
+	}
+	const double w_max = 0.8 * (double)_w_emf_now();
+	if ((n < 2) || !(v[0] > 0.0) || !(v[1] > v[0]) || (v[1] > w_max)) {
+		warn_println("usage: %s (rev/s, 0 < w_lo < w_hi <= %.2f, 0.8 of the EMF speed with psi_m %.4f mWb)", usage, w_max, 1e3 * (double)_p.psi);
+		return false;
+	}
+	b[0] = (float)v[0];
+	b[1] = (float)v[1];
+	return true;
+}
+
 bool smol_motor_dyn_command(const char* cmd, const char* args) {
 	if (!strcmp(cmd, "id_spin")) {
-		// id_spin [current mA] [speed mrev/s] [turns], default 500 200 1: step 2a. Limit of the commanded current: config motor_i_rated_ma, else DYN_SPIN_I_MAX_DEF
+		// id_spin [current mA] [speed mrev/s] [turns], default 500 200 1: spin test. Limit of the commanded current: config motor_i_rated_ma, else DYN_SPIN_I_MAX_DEF
 		double v[3] = {1e3 * _seq.spin_i, 1e3 * _seq.spin_w, (double)_seq.spin_turns};
 		if (_args_f(args, v, 3) < 0) {
 			warn_println("usage: id_spin [current mA] [speed mrev/s] [turns]");
@@ -2647,16 +4334,134 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		static const dyn_stage_t l[] = {ST_SPIN};
 		_seq_start(l, 1);
 	}
+	else if (!strcmp(cmd, "id_jpulse")) {
+		// id_jpulse [w_lo w_hi [i_up i_dn]]: J pulses, J from current pulses (needs theta0 from the spin test, no J). Speed band in rev/s (default: a part of the EMF speed),
+		// start currents of try 1 in mA (default: from the spin friction, i_dn 0). The next tries change the currents by the rules of _eval_jpulse.
+		double x[2];
+		if (!_band_args(args, _seq.jp_band, x, 2, "id_jpulse [w_lo w_hi [i_up_ma i_dn_ma]]"))
+			return true;
+		_seq.jp_i0[0] = (float)(1e-3 * x[0]);
+		_seq.jp_i0[1] = (float)(1e-3 * x[1]);
+		static const dyn_stage_t l[] = {ST_JPULSE};
+		_seq_start(l, 1);
+	}
 	else if (!strcmp(cmd, "id_speed")) {
 		static const dyn_stage_t l[] = {ST_SPEED};
 		_seq_start(l, 1);
 	}
+	else if (!strcmp(cmd, "id_coast_ref")) {
+		// id_coast_ref [0..3]: during coasts, 0 all off (default), terminal A on and the others off: 1 A at 50 % duty, 2 A low, 3 A high. RAM only.
+		static const char* const names[4] = {"off: all half bridges off", "terminal A at 50 % duty, B and C off", "terminal A low, B and C off", "terminal A high, B and C off"};
+		double v[1] = {(double)_coast_ref};
+		if ((_args_f(args, v, 1) < 0) || !(v[0] >= 0.0) || !(v[0] <= 3.0) || (v[0] != (double)(uint32_t)v[0])) {
+			warn_println("usage: id_coast_ref [0..3] (now %" PRIu32 ")", _coast_ref);
+			return true;
+		}
+		_coast_ref = (uint32_t)v[0];
+		info_println("motor dyn: coast reference %" PRIu32 ": %s", _coast_ref, names[_coast_ref]);
+	}
+	else if (!strcmp(cmd, "id_speed_lq")) {
+		// id_speed_lq [ramp ms] [pairs] [w_lo w_hi]: up and down ramps between w_lo and w_hi (rev/s, default 0.2 .. 0.8 of the EMF speed): L_q and the delay separately (notes/timing-review.md 11). Sets no parameters.
+		double v[4] = {(double)_seq.lq_ms, (double)_seq.lq_reps, 0.0, 0.0};
+		const int n = _args_f(args, v, 4);
+		const double w_max = 0.8 * (double)_w_emf_now();
+		if ((n < 0) || (n == 3) || !(v[0] >= 5.0) || !(v[0] <= 500.0) || !(v[1] >= 2.0) || !(v[1] <= 17.0) || ((n == 4) && (!(v[2] > 0.0) || !(v[3] > v[2]) || (v[3] > w_max)))) {
+			warn_println("usage: id_speed_lq [ramp ms 5..500] [pairs per direction 2..17] [w_lo w_hi rev/s, w_hi <= %.2f] (now %.0f ms, %" PRIu32 ")", w_max, (double)_seq.lq_ms, _seq.lq_reps);
+			return true;
+		}
+		_seq.lq_ms = (float)v[0];
+		_seq.lq_reps = (uint32_t)v[1];
+		_seq.lq_band[0] = (n == 4) ? (float)v[2] : 0.0f;
+		_seq.lq_band[1] = (n == 4) ? (float)v[3] : 0.0f;
+		static const dyn_stage_t l[] = {ST_SPEED_LQ};
+		_seq_start(l, 1);
+	}
+	else if (!strcmp(cmd, "id_speed_l")) {
+		// id_speed_l [mA]: speed levels with level pairs at +i_d and -i_d: L at speed, then the delay fit with this L (notes/timing-review.md 5.3). Sets no parameters.
+		double v[1] = {1e3 * (double)_seq.speed_l_id};
+		if ((_args_f(args, v, 1) < 0) || !(v[0] >= 50.0) || !(v[0] <= 1e3 * (double)_p.i_max)) {
+			warn_println("usage: id_speed_l [mA] (50 .. i_max %.0f mA, now %.0f mA)", 1e3 * (double)_p.i_max, 1e3 * (double)_seq.speed_l_id);
+			return true;
+		}
+		_seq.speed_l_id = (float)(1e-3 * v[0]);
+		static const dyn_stage_t l[] = {ST_SPEED_L};
+		_seq_start(l, 1);
+	}
+	else if (!strcmp(cmd, "id_tmap")) {
+		// id_tmap <w1> [w2 ... w8]: torque map at these speeds (rev/s, signed, 0.2 <= |w| <= 0.8 of the EMF speed). Turns per speed: id_tmap_turns (default DYN_TQ_TURNS).
+		double v[DYN_TR_SEG];
+		const int n = _args_f(args, v, DYN_TR_SEG);
+		const double w_max = 0.8 * (double)_w_emf_now();
+		bool ok = (n >= 1);
+		for (int i = 0; ok && (i < n); ++i)
+			ok = (fabs(v[i]) >= 0.2) && (fabs(v[i]) <= w_max);
+		if (!ok) {
+			warn_println("usage: id_tmap <w1> [w2 ... w%u] (rev/s, signed, 0.2 <= |w| <= %.2f), turns per speed: id_tmap_turns <n> (now %" PRIu32 ")", (unsigned)DYN_TR_SEG, w_max, _seq.tq_turns);
+			return true;
+		}
+		for (int i = 0; i < n; ++i)
+			_seq.tq_w[i] = (float)v[i];
+		_seq.tq_nw = (uint32_t)n;
+		static const dyn_stage_t l[] = {ST_TMAP};
+		_seq_start(l, 1);
+	}
+	else if (!strcmp(cmd, "id_tmap_turns")) {
+		double v[1] = {(double)_seq.tq_turns};
+		if ((_args_f(args, v, 1) != 1) || !(v[0] >= 1.0) || !(v[0] <= 200.0)) {
+			warn_println("usage: id_tmap_turns <1..200> (now %" PRIu32 ")", _seq.tq_turns);
+			return true;
+		}
+		_seq.tq_turns = (uint32_t)v[0];
+		info_println("motor dyn: torque map: %" PRIu32 " turns per speed", _seq.tq_turns);
+	}
+	else if (!strcmp(cmd, "id_tmap_adv")) {
+		// id_tmap_adv <us>: angle advance of the current bins of the torque map (the encoder age minus the current age, not t_adv: t_adv is the output frame), < 0: the timing value
+		double v[1] = {(double)_seq.tq_adv_us};
+		if (_args_f(args, v, 1) != 1) {
+			warn_println("usage: id_tmap_adv <us> (< 0: the current frame advance %.1f us from the timing; t_adv %.1f us is the output frame; now %.1f)", 1e6 * _t_cur_timing(), 1e6 * (double)_t_adv(), (double)_seq.tq_adv_us);
+			return true;
+		}
+		_seq.tq_adv_us = (float)v[0];
+		info_println("motor dyn: torque map: angle advance of the current bins %.1f us (%s)", (v[0] < 0.0) ? 1e6 * _t_cur_timing() : v[0], (v[0] < 0.0) ? "timing" : "set");
+	}
+	else if (!strcmp(cmd, "id_trace")) {
+		// id_trace <0|1>: the speed levels and the torque map record the trace (dyn_speed_dump). Off by default (loop time).
+		double v[1] = {_seq.trace ? 1.0 : 0.0};
+		if ((_args_f(args, v, 1) != 1) || !((v[0] == 0.0) || (v[0] == 1.0))) {
+			warn_println("usage: id_trace <0|1> (the trace of the speed levels and the torque map for dyn_speed_dump, approx. 4.7 us more loop time while it records; now %u)", _seq.trace ? 1u : 0u);
+			return true;
+		}
+		_seq.trace = (v[0] != 0.0);
+		info_println("motor dyn: trace of the speed levels and the torque map %s", _seq.trace ? "on" : "off");
+	}
+	else if (!strcmp(cmd, "dyn_tmap_dump")) {
+		// dyn_tmap_dump: the angle bins of the last torque map. Per speed and bin: loops, mean i_q, mean i_q without the detent feedforward (0.01 mA), mean w of the filter,
+		// mean w from the angle change per loop (rad/s x 1000)
+		info_println("motor dyn: tmap dump: %" PRIu32 " speeds, %u bins of %u counts, np %u, theta0 %.5f rev, k_t %.5f N m/A, J %.4g kg m^2, det_h %u, advance %.1f us, loop %.0f Hz",
+			_seq.tq_nw, (unsigned)DYN_TQ_N, 1u << DYN_TQ_SHIFT, (unsigned)_p.np, (double)_p.theta0, _kt_d((double)_p.psi), (double)_p.j, (unsigned)_p.det_h, 1e6 * (double)_c.tq_adv / DYN_FLOOP, DYN_FLOOP);
+		for (uint32_t s = 0; (s < _seq.tq_nw) && (s < DYN_TR_SEG); ++s) {
+			info_println("motor dyn: tmap speed %" PRIu32 " %.3f", s, (double)_seq.tq_w[s]);
+			for (uint32_t b = 0; b < DYN_TQ_N; ++b) {
+				const double m = (double)_tq_n[s][b];
+				const double r = (m > 0.0) ? 1.0 / m : 0.0;
+				const double rr = (_tq_nr[s][b] > 0u) ? 1.0 / (double)_tq_nr[s][b] : 0.0;
+				info_println("motor dyn: tq %" PRIu32 " %" PRIu32 " %" PRIu32 " %.0f %.0f %.0f %.0f", s, b, _tq_n[s][b],
+					1e5 * (double)_tq_iq[s][b] * r, 1e5 * (double)_tq_iqn[s][b] * r, 1e3 * (double)_tq_w[s][b] * rr,
+					1e3 * (double)_tq_dr[s][b] * rr * 2.0 * M_PI / (double)DYN_CPT * (double)DYN_FLOOP);
+			}
+		}
+	}
 	else if (!strcmp(cmd, "id_ramps")) {
+		// id_ramps [w_lo w_hi [rate]]: speed ramps between these speeds (rev/s, default: a part of the EMF speed), ramp rate rev/s^2 (default: see _prepare_ramps)
+		double x[1];
+		if (!_band_args(args, _seq.rp_band, x, 1, "id_ramps [w_lo w_hi [rate]]"))
+			return true;
+		_seq.rp_rate = (float)x[0];
 		static const dyn_stage_t l[] = {ST_RAMPS};
 		_seq_start(l, 1);
 	}
 	else if (!strcmp(cmd, "id_heat")) {
-		// id_heat [s] [current 1 mA] [current 2 mA], default 60 1000 1500: step 2d, then the speed levels hot
+		// id_heat [s] [current 1 mA] [current 2 mA], default 60 1000 1500: heat test, then the speed levels hot
 		double v[3] = {(double)_seq.heat_s, 1e3 * _seq.heat_i1, 1e3 * _seq.heat_i2};
 		if (_args_f(args, v, 3) < 0) {
 			warn_println("usage: id_heat [s] [current 1 mA] [current 2 mA]");
@@ -2683,7 +4488,7 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		_seq_start(l, 1);
 	}
 	else if (!strcmp(cmd, "id_coast")) {
-		// id_coast [coasts per direction] [speed mrev/s], default 3 0: the coast part of step 2c. Speed 0: the EMF speed limit of the motor
+		// id_coast [coasts per direction] [speed mrev/s], default 3 0: the coasts. Speed 0: the EMF speed limit of the motor
 		double v[2] = {(double)_seq.coast_reps, 1e3 * _seq.coast_w};
 		if ((_args_f(args, v, 2) < 0) || (v[0] < 1.0) || (v[0] > 7.0)) {
 			warn_println("usage: id_coast [coasts per direction 1..7] [speed mrev/s]");
@@ -2698,10 +4503,25 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		}
 		_seq_start(l, 2u * _seq.coast_reps);
 	}
+	else if (!strcmp(cmd, "id_coast1")) {
+		// id_coast1 [speed mrev/s, signed]: one coast, from this speed (0: the EMF speed limit, forward). For dyn_dump of each coast.
+		double v[1] = {0.0};
+		if (_args_f(args, v, 1) < 0) {
+			warn_println("usage: id_coast1 [speed mrev/s, signed]");
+			return true;
+		}
+		_seq.coast_w = (float)(1e-3 * v[0]);
+		static const dyn_stage_t l[] = {ST_COAST_F};
+		_seq_start(l, 1);
+	}
 	else if (!strcmp(cmd, "id_dyn")) {
-		// id_dyn: steps 2a, 2b, 2c (ramps and coasts)
-		dyn_stage_t l[16] = {ST_SPIN, ST_SPEED, ST_RAMPS};
-		uint32_t n = 3;
+		// id_dyn: spin test, J pulses, speed levels, speed ramps, coasts
+		dyn_stage_t l[16] = {ST_SPIN, ST_JPULSE, ST_SPEED, ST_RAMPS};
+		_seq.jp_band[0] = _seq.jp_band[1] = 0.0f;
+		_seq.rp_band[0] = _seq.rp_band[1] = 0.0f;
+		_seq.jp_i0[0] = _seq.jp_i0[1] = 0.0f;
+		_seq.rp_rate = 0.0f;
+		uint32_t n = 4;
 		for (uint32_t i = 0; i < _seq.coast_reps; ++i) {
 			l[n++] = ST_COAST_F;
 			l[n++] = ST_COAST_B;
@@ -2709,33 +4529,24 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		_seq_start(l, n);
 	}
 	else if (!strcmp(cmd, "dyn_dump")) {
-		// dyn_dump [step]: the angle samples of the last coast (counts, INL removed), each step-th sample
-		double v[1] = {10};
-		_args_f(args, v, 1);
+		// dyn_dump [step] [count]: the angle samples of the last coast (counts, INL removed), each step-th sample, the first count samples (default all)
+		double v[2] = {10, 0};
+		_args_f(args, v, 2);
 		const uint32_t st = (v[0] >= 1.0) ? (uint32_t)v[0] : 1u;
-		info_println("motor dyn: coast dump: %" PRIu32 " samples, raw0 %" PRIu32 ", INL0 %.2f counts", _d.coast_n, _d.coast_raw0, _d.coast_inl0);
-		for (uint32_t i = 0; i < _d.coast_n; i += st)
+		const uint32_t nd = ((v[1] >= 1.0) && ((uint32_t)v[1] < _d.coast_n)) ? (uint32_t)v[1] : _d.coast_n;
+		info_println("motor dyn: coast dump: %" PRIu32 " samples, raw0 %" PRIu32 ", INL0 %.2f counts, np %u, theta0 %.5f rev", _d.coast_n, _d.coast_raw0, _d.coast_inl0, (unsigned)_p.np, (double)_p.theta0);
+		for (uint32_t i = 0; i < nd; i += st)
 			info_println("motor dyn: coast %4" PRIu32 " %.2f", i, _coast[i]);
 	}
-	else if (!strcmp(cmd, "id_trace")) {
-		// id_trace <0|1>: the speed levels record the trace (dyn_speed_dump). Off by default (loop time).
-		double v[1] = {_seq.trace ? 1.0 : 0.0};
-		if ((_args_f(args, v, 1) != 1) || !((v[0] == 0.0) || (v[0] == 1.0))) {
-			warn_println("usage: id_trace <0|1> (the trace of the speed levels for dyn_speed_dump, approx. 4.7 us more loop time while it records; now %u)", _seq.trace ? 1u : 0u);
-			return true;
-		}
-		_seq.trace = (v[0] != 0.0);
-		info_println("motor dyn: trace of the speed levels %s", _seq.trace ? "on" : "off");
-	}
 	else if (!strcmp(cmd, "dyn_speed_dump")) {
-		// dyn_speed_dump: the trace of the last speed levels (step 2b, id_trace 1). Channels: see _trc.
+		// dyn_speed_dump: the trace of the last speed levels or torque map (id_trace 1). Channels: see _trc.
 		uint32_t n_tr = 0u;
 		for (uint32_t s = 0; s < DYN_TR_SEG; ++s)
 			n_tr += _tr_cnt[s];
 		if (n_tr == 0u)
-			warn_println("motor dyn: speed dump: no trace recorded (id_trace 1 before the speed levels)");
+			warn_println("motor dyn: speed dump: no trace recorded (id_trace 1 before the speed levels or the torque map)");
 		info_println("motor dyn: speed dump: %u segments, %u bins, loop %.0f Hz, VBUS %.3f V, cc/V %.3f, np %u, theta0 %.5f rev, t_adv %.3g s, base A %.5f B %.5f C %.5f A, terminals a %u b %u c %u",
-			DYN_TR_SEG, DYN_TR_N, DYN_FLOOP, _p.vbus, _k.cc_per_v, (unsigned)_p.np, _p.theta0, _p.t_adv, _d.base[0], _d.base[1], _d.base[2], (unsigned)_k.ta, (unsigned)_k.tb, (unsigned)_k.tc);
+			DYN_TR_SEG, DYN_TR_N, DYN_FLOOP, _p.vbus, _k.cc_per_v, (unsigned)_p.np, _p.theta0, _k.t_out, 0.5f * (_d.base[0][0] + _d.base[0][1]), 0.5f * (_d.base[1][0] + _d.base[1][1]), 0.5f * (_d.base[2][0] + _d.base[2][1]), (unsigned)_k.ta, (unsigned)_k.tb, (unsigned)_k.tc);
 		for (uint32_t s = 0; s < DYN_TR_SEG; ++s)
 			info_println("motor dyn: tseg %" PRIu32 " w %.3f rev/s dec %" PRIu32 " k0 %" PRIu32 " n %" PRIu32, s, (s < _c.nseg) ? _seg[s].w : 0.0f, _tr_dec[s], _tr_k0[s], _tr_cnt[s]);
 		for (uint32_t s = 0; s < DYN_TR_SEG; ++s) {
@@ -2747,7 +4558,7 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		}
 	}
 	else if (!strcmp(cmd, "dyn_spin_dump")) {
-		// dyn_spin_dump: the bins of the last spin (step 2a), at constant speed only. Per bin: the bin number, then for forward and back: samples, mean q1, mean q2 (A).
+		// dyn_spin_dump: the bins of the last spin test, at constant speed only. Per bin: the bin number, then for forward and back: samples, mean q1, mean q2 (A).
 		// q1 (q part) and q2 (d part) are in the frame of the raw electrical angle np raw14: no theta0, no INL correction.
 		info_println("motor dyn: spin dump: %u bins of %u counts, np %u", DYN_BINS, 1u << DYN_BIN_SHIFT, (unsigned)_p.np);
 		for (uint32_t k = 0; k < DYN_BINS; ++k) {
@@ -2762,7 +4573,7 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 	}
 	else if (!strcmp(cmd, "dyn_set")) {
 		if (_set_param(args) != 0)
-			warn_println("usage: dyn_set <phases|seq|det_h|shared|np|r|r_dt|l_mh|psi_mwb|theta0_deg|t_adv_us|tau_c_mnm|b_mnms|tau_ci_mnm|b_i_mnms|j_gcm2|i_max|f_i|f_w|id_run_ma|inl> <value> (not while a test runs; inl clears the INL)");
+			warn_println("usage: dyn_set <phases|seq|det_h|shared|np|r|r_dt|l_mh|psi_mwb|theta0_deg|t_adv_us|tau_c_mnm|b_mnms|tau_ci_mnm|b_i_mnms|j_gcm2|i_max|f_i|f_w|id_run_ma|skew|pwm_rip|kf|inl> <value> (not while a test runs; inl clears the INL)");
 		else
 			_print_param();
 	}

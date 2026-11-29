@@ -72,6 +72,15 @@ typedef struct {
 	double inertia;
 	double b_visc;
 	double tau_coulomb;
+	double tau_stribeck;	// Stribeck friction: extra friction at zero speed, N m (friction tau_c + tau_s exp(-(w / w_s)^2))
+	double w_stribeck;		// Stribeck speed w_s, rad/s
+	double cog2_nm;			// second cogging term (not in the detent model of the firmware), N m
+	double cog2_harmonic;	// its periods per electrical revolution
+	double tau_pos_nm;		// load torque that depends on the shaft angle (for example an eccentric coupling), N m
+	double tau_pos_per_rev;	// its periods per mechanical revolution
+	double tau_pos_deg;		// its phase, deg
+	double sense_q_w;		// current sense error along the rotor q axis: an offset per mechanical speed, A per rad/s
+	double sense_q_g;		// current sense error along the rotor q axis: a gain change per mechanical speed, 1 per rad/s
 	double tau_load;
 	double locked;			// 1: rotor does not turn
 	double theta0_deg;		// initial mechanical angle
@@ -83,7 +92,10 @@ typedef struct {
 	double mag_inl2_deg;
 	double mag_inl4_counts;	// encoder INL: 4 periods per turn
 	double mag_inl4_deg;
-	double mag_delay_us;	// the reading is the angle of this much earlier, us
+	double mag_delay_us;	// AS5047D core delay, us (default 100). The SPI transport age is in sim_periph.c
+	double mag_sample_us;		// ANGLEUNC sample period, us (default 90.013, 0: a new sample at each read). Not 90.0: that is 3.6 reads of 25 us, the pattern
+							// repeats every 9 loops, and the mean sample age is 40..50 us, from mag_sample_phase_us. A real sensor is not synchronized to the loop
+	double mag_sample_phase_us;	// time of the first ANGLEUNC sample in the sim time, us
 	double omega0;			// initial speed, rad/s
 	// winding temperature (off if th_c is 0): C dT/dt = sum R i^2 - T / R_th, T is the rise above the start
 	double th_c;			// heat capacity, J/K

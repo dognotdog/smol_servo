@@ -104,6 +104,7 @@ if (TARGET tinyusb_device)
         src/smol_fs.c
         src/smol_config.c
         src/smol_isense_cal.c
+        src/smol_isense_sel.c
         src/smol_trig.c
         src/smol_bus_probe.c
         src/smol_usb_time.c

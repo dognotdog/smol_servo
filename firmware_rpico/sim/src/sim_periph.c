@@ -8,6 +8,7 @@
 #include "sim_sdk.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
+#include "smol_servo_loop.h"
 #include "smol_config.h"
 #include "smol_fs.h"
 #include "pico_debug.h"
@@ -114,25 +115,39 @@ uint32_t smol_adc_irq_tail_delay(void) {
 }
 
 /**
- * Encoder (smol_servo_mag.c): AS5047D angle without delay, 14 bits with the even parity bit 15
+ * Encoder (smol_servo_mag.c): AS5047D ANGLEUNC, 14 bits with the even parity bit 15, with the hardware timing (notes/timing-review.md 1.2):
+ * - values[1] is latched at the CSn rise of MAG frame 1 of the last loop, 25.49 us before the loop wrap. values[0] at 50.49 us before the wrap.
+ * - ANGLEUNC sample period (notes/timing-review.md 12.3): the register gets a new sample every mag_sample_us (0: a new sample at each read), at the times
+ *   mag_sample_phase_us + j mag_sample_us of the sim time (not synchronized to the loop). The latch reads the last sample before the latch, the noise is the same until the next sample.
+ * - The sample at u is the angle of mag_delay_us (AS5047D core delay) before u.
+ * - The sim calls this at the loop entry. It takes the angle back from the plant state with the speed of now (constant speed over approx. 245 us).
+ * smol_mag_get_reading_ages_ns returns the firmware values of smol_servo_mag.c (core delay 100 us plus the mean sample age 45 us), not the sim values:
+ * a different mag_delay_us or mag_sample_us tests a wrong delay assumption.
  */
+#define SIM_MAG_LATCH1_NS (25490.0)
+#define SIM_MAG_LATCH0_NS (50490.0)
+#define SIM_MAG_FW_AGE_NS (SMOL_MAG_CORE_DELAY_NS + SMOL_MAG_SAMPLE_AGE_NS)
+
 void smol_mag_init(void) {}
 
 void smol_mag_start(void) {}
 
-void smol_mag_get_reading_values(uint32_t values[2]) {
-	sim_plant_state_t s;
-	sim_plant_state(&s);
-	// delay: the angle of mag_delay_us earlier (constant speed in that time). Offset in deg, INL amplitudes in counts, INL phases in deg.
-	double th = s.theta_m - s.omega_m * sim_cfg.mag_delay_us * 1e-6;
+static uint32_t _mag_angle(const sim_plant_state_t* s, double age_s) {
+	// Offset in deg, INL amplitudes in counts, INL phases in deg.
+	double th = s->theta_m - s->omega_m * age_s;
 	double turns = th / (2.0 * M_PI) + sim_cfg.mag_offset_deg / 360.0;
 	turns += (sim_cfg.mag_inl1_counts * sin(th + sim_cfg.mag_inl1_deg * M_PI / 180.0) + sim_cfg.mag_inl2_counts * sin(2.0 * th + sim_cfg.mag_inl2_deg * M_PI / 180.0)
 		+ sim_cfg.mag_inl4_counts * sin(4.0 * th + sim_cfg.mag_inl4_deg * M_PI / 180.0)) / 16384.0;
 	turns -= floor(turns);
 	double c = turns * 16384.0;
 	if (sim_cfg.mag_noise_counts > 0.0) {
-		// Gaussian noise (Box-Muller) from a fixed-seed xorshift generator, so that runs repeat
-		static uint64_t x = 0x9e3779b97f4a7c15ull;
+		// Gaussian noise (Box-Muller) from a xorshift generator with the seed of the config, so that runs repeat
+		static uint64_t x = 0;
+		if (x == 0) {
+			x = 0x9e3779b97f4a7c15ull ^ ((uint64_t)sim_cfg.seed * 0xbf58476d1ce4e5b9ull);
+			if (x == 0)
+				x = 1;
+		}
 		double r[2];
 		for (int k = 0; k < 2; ++k) {
 			x ^= x << 13;
@@ -145,11 +160,43 @@ void smol_mag_get_reading_values(uint32_t values[2]) {
 	}
 	uint32_t a = (uint32_t)c & 0x3fff;
 	uint32_t par = (uint32_t)__builtin_popcount(a) & 1u;
-	values[0] = values[1] = a | (par << 15);
+	return a | (par << 15);
+}
+
+// the reading of the latch at latch_ns before now (now_ns: the sim time). With the sample period: the last sample before the latch.
+static uint32_t _mag_reading(const sim_plant_state_t* s, double now_ns, double latch_ns) {
+	// the last sample (j), from the sim time last_ns: a new sim run (sim time back, or a gap) clears it
+	static int64_t last_j = INT64_MIN;
+	static uint32_t last_v = 0;
+	static double last_ns = 0.0;
+	const double core_ns = sim_cfg.mag_delay_us * 1e3;
+	const double ts_ns = sim_cfg.mag_sample_us * 1e3;
+	if (!(ts_ns > 0.0))
+		return _mag_angle(s, 1e-9 * (latch_ns + core_ns));
+	const double tl = now_ns - latch_ns - sim_cfg.mag_sample_phase_us * 1e3;
+	const int64_t j = (int64_t)floor(tl / ts_ns);
+	if ((j != last_j) || (now_ns < last_ns) || (now_ns - last_ns > 1e6)) {
+		last_j = j;
+		last_v = _mag_angle(s, 1e-9 * (now_ns - sim_cfg.mag_sample_phase_us * 1e3 - (double)j * ts_ns + core_ns));
+	}
+	last_ns = now_ns;
+	return last_v;
+}
+
+void smol_mag_get_reading_values(uint32_t values[2]) {
+	sim_plant_state_t s;
+	sim_plant_state(&s);
+	// time since the loop wrap (the wrap time stamp of smol_servo_loop.c, sysclk)
+	const double since_wrap_ns = (double)(uint32_t)((uint32_t)sim_now - smol_servo_loop_wrap_clocks()) * (1e9 / SIM_CLK_HZ);
+	const double now_ns = (double)sim_now * (1e9 / SIM_CLK_HZ);
+	// the older latch first: both latches can read the same sample
+	values[0] = _mag_reading(&s, now_ns, since_wrap_ns + SIM_MAG_LATCH0_NS);
+	values[1] = _mag_reading(&s, now_ns, since_wrap_ns + SIM_MAG_LATCH1_NS);
 }
 
 void smol_mag_get_reading_ages_ns(int32_t ages[2]) {
-	ages[0] = ages[1] = 0;
+	ages[0] = (int32_t)SIM_MAG_LATCH0_NS + SIM_MAG_FW_AGE_NS;
+	ages[1] = (int32_t)SIM_MAG_LATCH1_NS + SIM_MAG_FW_AGE_NS;
 }
 
 /**

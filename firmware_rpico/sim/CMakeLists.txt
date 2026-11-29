@@ -39,6 +39,7 @@ set(SIM_SOURCES
     ${FW_SRC}/smol_foc.c
     ${FW_SRC}/smol_lqg.c
     ${FW_SRC}/smol_isense_cal.c
+    ${FW_SRC}/smol_isense_sel.c
     ${SIM_LITTLEFS_DIR}/lfs.c
     ${SIM_LITTLEFS_DIR}/lfs_util.c
 )

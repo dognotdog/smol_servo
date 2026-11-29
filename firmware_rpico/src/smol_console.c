@@ -105,6 +105,10 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		}
 		smol_servo_loop_print_end_delay();
 	}
+	else if (0 == strcmp("loop_timing", cmd)) {
+		// loop_timing: the encoder age, the current ages and the output time, constants of the hardware timing (notes/timing-review.md)
+		smol_servo_loop_print_timing();
+	}
 	else if (0 == strcmp("state", cmd)) {
 		// state: print, state <name>: request a loop state
 		if (args[0] == 0) {
@@ -244,6 +248,27 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 			return;
 		}
 		smol_motor_id_cal_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5]);
+	}
+	else if (0 == strcmp("id_xt", cmd)) {
+		// id_xt [terminal] [lo_cc] [hi_cc] [loops_per_cc] [base_cc] [warm_s], defaults 1 200 440 100 625 2: terminal sweep, the crosstalk of the edges of one terminal into the samples (smol_motor_id.h). The rotor must not turn.
+		unsigned long v[6] = {1, 200, 440, 100, 625, 2};
+		char* p = args;
+		for (size_t i = 0; i < 6 && *p; ++i) {
+			char* end = NULL;
+			v[i] = strtoul(p, &end, 10);
+			if (end == p) {
+				warn_println("usage: id_xt [terminal 0..2] [lo_cc] [hi_cc] [loops_per_cc] [base_cc] [warm_s]");
+				return;
+			}
+			p = end;
+			while (*p == ' ')
+				++p;
+		}
+		if (smol_servo_loop_state() == SMOL_LOOP_MOTOR_ID) {
+			warn_println("%s: a motor id test runs", cmd);
+			return;
+		}
+		smol_motor_id_xt_start((uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5]);
 	}
 	else if (0 == strcmp("drv_io", cmd)) {
 		// TMC6200 input pin levels and status, also while a loop state runs

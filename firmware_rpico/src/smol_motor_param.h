@@ -30,19 +30,19 @@ typedef struct {
 	float inl[SMOL_INL_N];
 	// angle advance of the frame (encoder delay plus output delay), s
 	float t_adv;
-	// friction that the measured current shows at constant speed (step 2b): tau_ci + b_i w (N m, N m s)
+	// friction that the measured current shows at constant speed (speed levels): tau_ci + b_i w (N m, N m s)
 	float tau_ci;
 	float b_i;
 	// rotor inertia, kg m^2
 	float j;
-	// detent from step 2a: needed torque current (A) det_a[h] sin(4 (h + 1) phi) + det_b[h] cos(4 (h + 1) phi), phi = np theta_m - det_th0 (rad)
+	// detent from the spin test: needed torque current (A) det_a[h] sin(4 (h + 1) phi) + det_b[h] cos(4 (h + 1) phi), phi = np theta_m - det_th0 (rad)
 	bool det_valid;
 	float det_a[2];
 	float det_b[2];
 	float det_th0;
-	// detent harmonic of step 2a (the FOC servo uses 4)
+	// detent harmonic of the spin test (the FOC servo uses 4)
 	uint32_t det_h;
-	// harmonics 1 and 2 per electrical period of the same torque current (step 2a): rip_a[h] sin((h + 1) phi) + rip_b[h] cos((h + 1) phi).
+	// harmonics 1 and 2 per electrical period of the same torque current (spin test): rip_a[h] sin((h + 1) phi) + rip_b[h] cos((h + 1) phi).
 	// The cause is not known: a current sense offset or a real torque ripple (notes/foc-servo.md 4). For the torque, the feedforward is the same.
 	float rip_a[2];
 	float rip_b[2];

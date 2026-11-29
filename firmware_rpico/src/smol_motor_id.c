@@ -63,6 +63,13 @@
  * After the run, core 0 fits the current sense offset table to the mean values, writes /isense_cal.bin and uses the new table (smol_isense_cal.h). Then it prints the values of each cc.
  * With off_phase 0..2, that half bridge is off for the whole run: its terminal floats and follows the motor node (no current: the other 2 have the same duty). This measures the current sense error of a floating terminal (simulator-design.md 4.3.2). Core 0 then prints the values, but it does not write the table file.
  *
+ * Terminal sweep (smol_motor_id_xt_start, id_xt): the crosstalk of the edges of one terminal X into the samples of all terminals (notes/current-sample-selection.md 5.3, 5.4). The other 2 terminals stay at base_cc
+ * (their edges are far from the holds). X steps from lo to hi and back, as in the calibration sweep. In each loop X has the cc of the step (even loops) or its mirror 2 base_cc - cc (odd loops),
+ * thus the mean voltage of the windings is zero, and only a small triangle current flows (approx. 0.15 A peak to peak at 7 V and 2.4 mH). The mirror covers the zone of sample 1 (rise near the hold)
+ * when the step covers the zone of sample 0 (fall near the hold). Warmup, settle and baseline: all 3 terminals at base_cc (no current).
+ * Core 1 sorts each sample of terminal p by the cc of X in the PWM period of the sample (smol_isense_sel_t.cc), thus the output delay does not matter. Core 0 prints, for each cc of X, the count,
+ * the mean minus the baseline and the standard deviation of A0 A1 B0 B1 C0 C1 (up and down together). No table file.
+ *
  * Current sense table: in all tests except the calibration sweep, the loop subtracts the table value at the cc of each sample (smol_isense_cal.h, smol_servo_loop.c). Without a table, the values are relative to ZERO_CAL. The baseline subtraction stays: the table does not include the low-state drift.
  *
  * Abort: after the baseline, if the smaller magnitude of the 2 samples of a phase minus the baseline is above MOTOR_ID_ABORT_A, the test stops, and core 0 disables the TMC6200.
@@ -149,6 +156,8 @@ typedef enum {
 #define MOTOR_ID_CAL_LOOPS_MAX (2000u)
 #define MOTOR_ID_CAL_WARM_S_MAX (120u)
 #define MOTOR_ID_CAL_N_MAX (MOTOR_ID_REC_CC_FULL + 1u)
+// terminal sweep: the largest |cc - base_cc| (7.6 V at 21 V)
+#define MOTOR_ID_XT_DCC_MAX (450u)
 // result lines that core 0 prints in one call of smol_motor_id_core0_run()
 #define MOTOR_ID_CAL_PRINT_LINES (16u)
 
@@ -161,7 +170,10 @@ static struct {
 	uint32_t warm_cc;
 	// 0..2: this half bridge is off (floating terminal), else SMOL_SERVO_PHASES
 	uint32_t off;
-	// [0] up, [1] down: sum and sum of squares of the samples
+	// terminal sweep: 0..2 the terminal X that sweeps (sums by the cc of X), else SMOL_SERVO_PHASES. base: the cc of the other terminals.
+	uint32_t xt;
+	uint32_t base;
+	// [0] up, [1] down: sum and sum of squares of the samples. Terminal sweep (no RAM for more): index the cc of X, up and down together in [0], sum[1][cc][p][0] the sample count.
 	float sum[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
 	float sum_sq[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
 	// [0] start, [1] end
@@ -456,7 +468,7 @@ static uint32_t __not_in_flash_func(_cal_cc)(uint32_t n, uint32_t t_up, uint32_t
 	return (*dir == 0) ? i : (_cal.n - 1u - i);
 }
 
-static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out) {
+static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out) {
 	uint32_t n = _loops;
 	_loops = n + 1;
 
@@ -474,7 +486,21 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 		uint32_t dir = 0;
 		uint32_t phase = 0;
 		uint32_t i = _cal_cc(n, t_up, sweep, &dir, &phase);
-		if (phase >= MOTOR_ID_CAL_SKIP_LOOPS) {
+		if (_cal.xt < SMOL_SERVO_PHASES) {
+			// terminal sweep: each terminal by the cc of X in the PWM period of its samples
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				const uint32_t c = sel->cc[p][_cal.xt];
+				if (c >= MOTOR_ID_CAL_N_MAX)
+					continue;
+				for (size_t j = 0; j < 2; ++j) {
+					_cal.sum[0][c][p][j] += amps[p][j];
+					_cal.sum_sq[0][c][p][j] += amps[p][j] * amps[p][j];
+				}
+				_cal.sum[1][c][p][0] += 1.0f;
+			}
+			_added += 1;
+		}
+		else if (phase >= MOTOR_ID_CAL_SKIP_LOOPS) {
 			_cal_add(_cal.sum[dir][i], amps);
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 				for (size_t j = 0; j < 2; ++j)
@@ -490,9 +516,9 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 		return SMOL_MOTOR_ID_DONE;
 	}
 
-	// output for the next loop: warmup, duty 0, sweep, duty 0
+	// output for the next loop: warmup, duty 0, sweep, duty 0 (terminal sweep: base_cc, sweep, base_cc)
 	uint32_t nn = n + 1u;
-	uint32_t cc = 0;
+	uint32_t cc = (_cal.xt < SMOL_SERVO_PHASES) ? _cal.base : 0u;
 	if (nn < t_base0) {
 		cc = _cal.warm_cc;
 	}
@@ -500,6 +526,19 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 		uint32_t dir = 0;
 		uint32_t phase = 0;
 		cc = _cal.lo + _cal_cc(nn, t_up, sweep, &dir, &phase);
+		if (_cal.xt < SMOL_SERVO_PHASES) {
+			if (nn & 1u)
+				cc = 2u * _cal.base - cc;
+			const float dx = (float)cc / (float)MOTOR_ID_REC_CC_FULL;
+			const float db = (float)_cal.base / (float)MOTOR_ID_REC_CC_FULL;
+			for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
+				for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+					out->duty[k][p] = (p == _cal.xt) ? dx : db;
+					out->enable[k][p] = true;
+				}
+			}
+			return SMOL_MOTOR_ID_RUN;
+		}
 	}
 	float d = (float)cc / (float)MOTOR_ID_REC_CC_FULL;
 	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
@@ -541,11 +580,11 @@ static void __not_in_flash_func(_sq_mag_update)(void) {
 	_sq_mag.last = a;
 }
 
-smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out) {
+smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out) {
 	if (_mode == MOTOR_ID_MODE_CAL)
-		return _cal_step(amps, out);
+		return _cal_step(amps, sel, out);
 	if (_mode == MOTOR_ID_MODE_DYN)
-		return smol_motor_dyn_step(amps, out, _sq_mag.raw);
+		return smol_motor_dyn_step(amps, sel, out, _sq_mag.raw);
 
 	uint32_t n = _loops;
 	_loops = n + 1;
@@ -580,12 +619,9 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_id_step)(const float amps[SM
 	}
 	else if (_mode != MOTOR_ID_MODE_REC) {
 		// abort check after the baseline: the bridge goes off at once. Not in the recovery test: it has no differential voltage, and its amplifier errors are larger than the limit.
+		// The valid samples of this loop (smol_isense_check_a): both valid, the smaller magnitude, else the valid sample.
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			float a0 = amps[p][0] - _base[p][0];
-			float a1 = amps[p][1] - _base[p][1];
-			a0 = (a0 < 0.0f) ? -a0 : a0;
-			a1 = (a1 < 0.0f) ? -a1 : a1;
-			float a = (a0 < a1) ? a0 : a1;
+			float a = smol_isense_check_a(amps[p], _base[p], sel->ok[p]);
 			if (a > MOTOR_ID_ABORT_A) {
 				_abort_phase = p;
 				_abort_a = a;
@@ -989,6 +1025,8 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 	_cal.warm_loops = warm_s * SMOL_SERVO_LOOP_FREQ_HZ;
 	_cal.warm_cc = warm_cc;
 	_cal.off = (off_phase < SMOL_SERVO_PHASES) ? off_phase : SMOL_SERVO_PHASES;
+	_cal.xt = SMOL_SERVO_PHASES;
+	_cal.base = 0u;
 	for (size_t dir = 0; dir < 2; ++dir) {
 		for (size_t i = 0; i < _cal.n; ++i) {
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
@@ -1008,6 +1046,46 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 		info_println("motor id: calibration sweep, terminal %c off (floating), the other 2 at the same duty, no table file", 'A' + (char)_cal.off);
 	info_println("motor id: calibration sweep, %s at the same duty: warmup %" PRIu32 " s at cc %" PRIu32 ", baseline, cc %" PRIu32 "..%" PRIu32 " up and down, %" PRIu32 " loops per cc (first %u not used), baseline (approx. %.1f s)",
 		(_cal.off < SMOL_SERVO_PHASES) ? "2 terminals" : "all 3 terminals", warm_s, warm_cc, lo_cc, hi_cc, loops, MOTOR_ID_CAL_SKIP_LOOPS, secs);
+	return smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
+}
+
+int smol_motor_id_xt_start(uint32_t xt, uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t base_cc, uint32_t warm_s) {
+	if (_auto.active || _rec.active || _cal.printing) {
+		warn_println("motor id: a sequence runs");
+		return -1;
+	}
+	// the step and the mirror on different sides of base_cc, all in 1..CC_FULL - 1, the voltage step at most MOTOR_ID_XT_DCC_MAX
+	const bool below = (hi_cc < base_cc);
+	const bool above = (lo_cc > base_cc);
+	const uint32_t far = below ? lo_cc : hi_cc;
+	const uint32_t dcc = (far > base_cc) ? far - base_cc : base_cc - far;
+	if ((xt >= SMOL_SERVO_PHASES) || (lo_cc > hi_cc) || (lo_cc < 1u) || (hi_cc >= MOTOR_ID_REC_CC_FULL) || !(below || above) || (dcc > MOTOR_ID_XT_DCC_MAX)
+		|| (2u * base_cc < lo_cc) || (2u * base_cc - lo_cc >= MOTOR_ID_REC_CC_FULL) || (2u * base_cc <= hi_cc) || (2u * base_cc - hi_cc < 1u)) {
+		err_println("motor id: terminal sweep terminal %" PRIu32 " cc %" PRIu32 "..%" PRIu32 " base %" PRIu32 " not possible (terminal 0..2, the cc range on one side of base, mirror 2 base - cc in 1..%u, |cc - base| <= %u)",
+			xt, lo_cc, hi_cc, base_cc, (unsigned)MOTOR_ID_REC_CC_FULL - 1u, (unsigned)MOTOR_ID_XT_DCC_MAX);
+		return -1;
+	}
+	if ((loops < 2u) || (loops > MOTOR_ID_CAL_LOOPS_MAX) || (warm_s > MOTOR_ID_CAL_WARM_S_MAX)) {
+		err_println("motor id: terminal sweep %" PRIu32 " loops per cc (2..%u), warmup %" PRIu32 " s (0..%u) not possible", loops, MOTOR_ID_CAL_LOOPS_MAX, warm_s, MOTOR_ID_CAL_WARM_S_MAX);
+		return -1;
+	}
+	_mode = MOTOR_ID_MODE_CAL;
+	_pair = 0;
+	_cal.lo = lo_cc;
+	_cal.n = hi_cc - lo_cc + 1u;
+	_cal.loops = loops;
+	_cal.warm_loops = warm_s * SMOL_SERVO_LOOP_FREQ_HZ;
+	_cal.warm_cc = base_cc;
+	_cal.off = SMOL_SERVO_PHASES;
+	_cal.xt = xt;
+	_cal.base = base_cc;
+	memset(_cal.sum, 0, sizeof(_cal.sum));
+	memset(_cal.sum_sq, 0, sizeof(_cal.sum_sq));
+	memset(_cal.base_sum, 0, sizeof(_cal.base_sum));
+	_clear();
+	float secs = ((float)_cal.warm_loops + 2.0f * (float)MOTOR_ID_SETTLE_LOOPS + 2.0f * (float)_cal.n * (float)loops) / (float)SMOL_SERVO_LOOP_FREQ_HZ;
+	info_println("motor id: terminal sweep, terminal %c at cc %" PRIu32 "..%" PRIu32 " (even loops) and %" PRIu32 "..%" PRIu32 " (odd loops), the other 2 at cc %" PRIu32 ", up and down, %" PRIu32 " loops per cc, warmup %" PRIu32 " s (approx. %.1f s)",
+		'A' + (char)xt, lo_cc, hi_cc, 2u * base_cc - hi_cc, 2u * base_cc - lo_cc, base_cc, loops, warm_s, secs);
 	return smol_servo_loop_request_state(SMOL_LOOP_MOTOR_ID);
 }
 
@@ -1055,6 +1133,13 @@ static void _evaluate_cal(void) {
 	h.loops_per_cc = (uint16_t)_cal.loops;
 	h.warm_s = (uint16_t)(_cal.warm_loops / SMOL_SERVO_LOOP_FREQ_HZ);
 	h.warm_cc = (uint16_t)_cal.warm_cc;
+	if (_cal.xt < SMOL_SERVO_PHASES) {
+		info_println("motor id: xt lines: cc of terminal %c, the sample count of A B C, then A0 A1 B0 B1 C0 C1 in mA: the mean minus the baseline (mean of start and end), then the standard deviation of one sample (up and down together)",
+			'A' + (char)_cal.xt);
+		_cal.print_i = 0;
+		_cal.printing = true;
+		return;
+	}
 	if (_cal.off < SMOL_SERVO_PHASES)
 		info_println("motor id: cal with terminal %c off: no table file", 'A' + (char)_cal.off);
 	else
@@ -1065,7 +1150,42 @@ static void _evaluate_cal(void) {
 	_cal.printing = true;
 }
 
+static void _xt_print_lines(void) {
+	const float kb = 0.5f / (float)(MOTOR_ID_SETTLE_LOOPS - MOTOR_ID_SETTLE_LOOPS / 2);
+	for (uint32_t l = 0; (l < MOTOR_ID_CAL_PRINT_LINES) && (_cal.print_i < MOTOR_ID_CAL_N_MAX); ++_cal.print_i) {
+		const uint32_t c = _cal.print_i;
+		uint32_t nn[SMOL_SERVO_PHASES];
+		uint32_t any = 0u;
+		float m[SMOL_SERVO_PHASES][2];
+		float sd[SMOL_SERVO_PHASES][2];
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			nn[p] = (uint32_t)_cal.sum[1][c][p][0];
+			any += nn[p];
+			for (size_t j = 0; j < 2; ++j) {
+				const float n = (nn[p] > 0u) ? (float)nn[p] : 1.0f;
+				const float mu = _cal.sum[0][c][p][j] / n;
+				const float var = _cal.sum_sq[0][c][p][j] / n - mu * mu;
+				m[p][j] = 1e3f * (mu - kb * (_cal.base_sum[0][p][j] + _cal.base_sum[1][p][j]));
+				sd[p][j] = 1e3f * sqrtf(fmaxf(var, 0.0f));
+			}
+		}
+		if (any == 0u)
+			continue;
+		info_println("motor id: xt cc %" PRIu32 " n %" PRIu32 " %" PRIu32 " %" PRIu32 " mean %.1f %.1f %.1f %.1f %.1f %.1f sd %.1f %.1f %.1f %.1f %.1f %.1f mA", c, nn[0], nn[1], nn[2],
+			m[0][0], m[0][1], m[1][0], m[1][1], m[2][0], m[2][1], sd[0][0], sd[0][1], sd[1][0], sd[1][1], sd[2][0], sd[2][1]);
+		++l;
+	}
+	if (_cal.print_i >= MOTOR_ID_CAL_N_MAX) {
+		_cal.printing = false;
+		info_println("motor id: terminal sweep done");
+	}
+}
+
 static void _cal_print_lines(void) {
+	if (_cal.xt < SMOL_SERVO_PHASES) {
+		_xt_print_lines();
+		return;
+	}
 	const float n = (float)(_cal.loops - MOTOR_ID_CAL_SKIP_LOOPS);
 	const float k = 1e3f / n;
 	for (uint32_t l = 0; (l < MOTOR_ID_CAL_PRINT_LINES) && (_cal.print_i < _cal.n); ++l) {

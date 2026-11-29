@@ -5,23 +5,25 @@
  * - Controller: LQG for the currents and the motion. No PI loops and no angle PLL. All estimates in the loop (core 1). Gains from core 0 at foc_start (smol_lqg.c).
  *   Current filters: q and d axis [i, voltage error], measurements i_q and i_d. Mechanical Kalman filter [angle, speed, load, delta = J / J_0 - 1], measurement the encoder angle. LQR on the voltage.
  *   Decoupling and the EMF as feedforward on the estimated currents and speed.
- * - J estimate in the mechanical filter (foc_set j_adapt), sd from its covariance (notes/foc-servo.md 9). The motion part of the LQR is scaled by the estimated J / J_0.
+ * - J estimate in the mechanical filter (foc_set j_adapt), sd from its covariance (notes/foc-servo.md 7). The motion part of the LQR is scaled by the estimated J / J_0.
  * - Modes: torque (i_q), speed (ramp of the speed reference), position (trajectory with a speed and an acceleration limit).
- * - Feedforward: acceleration (J), friction (tau_ci, B_i from step 2b), detent and ripple per electrical period (harmonics 4, 8 and 1, 2 from step 2a).
- * - Parameters: from the stage 2 tests (smol_motor_dyn_get_param()) at foc_start. Step 2a (or dyn_set theta0_deg) is necessary.
+ * - Feedforward: acceleration (J), friction (tau_ci, B_i from the speed levels), detent and ripple per electrical period (harmonics 4, 8 and 1, 2 from the spin test).
+ * - Parameters: from the stage 2 tests (smol_motor_dyn_get_param()) at foc_start. The spin test (or dyn_set theta0_deg) is necessary.
  * - Start: zero winding voltage (all terminals at 50 % duty) until the rotor is still, current baseline (as the stage 2 tests), then the position mode holds the start position.
  * - Faults (bridge off, then state OFF): current above the limit, encoder errors, following error, speed above the limit, the rotor does not stop at the start.
  * 2-phase motor on 3 terminals only. Core 1: smol_foc_step(). Core 0: the rest.
  */
 
 #include "smol_servo_loop.h"
+#include "smol_isense_sel.h"
 #include "smol_servo_parameters.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
-// core 1, state CONTROL: one loop. amps: the terminal currents (A, 2 samples per terminal) with the zero calibration and, if valid, the offset table (smol_isense_cal.h) applied, mag_raw: the newest raw AS5047D reading.
-void smol_foc_step(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out, uint32_t mag_raw);
+// core 1, state CONTROL: one loop. amps: the terminal currents (A, 2 samples per terminal) with the zero calibration and, if valid, the offset table (smol_isense_cal.h) applied,
+// sel: the valid samples (smol_isense_sel.h), mag_raw: the newest raw AS5047D reading.
+void smol_foc_step(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out, uint32_t mag_raw);
 
 // core 0: in each main loop: faults, stop, log and trace printing
 void smol_foc_core0_run(void);

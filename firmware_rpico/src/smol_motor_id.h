@@ -5,6 +5,7 @@
  */
 
 #include "smol_servo_loop.h"
+#include "smol_isense_sel.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -36,13 +37,15 @@ int smol_motor_id_sq_dump(void);
 int smol_motor_id_prepare_rec(float duty, uint32_t loops);
 
 /**
- * Core 1: one loop of MOTOR_ID. amps are the phase currents of this loop (calibrated, positive into the motor terminal). out is the bridge output for the next loop.
+ * Core 1: one loop of MOTOR_ID. amps are the phase currents of this loop (calibrated, positive into the motor terminal), 2 samples per terminal. sel: the valid samples (smol_isense_sel.h).
+ * out is the bridge output for the next loop. The abort check and the stage 2 tests use sel. The stage 1 tests (pulse, DC, square wave) and the sweeps (id_rec, id_cal) record each sample:
+ * their analysis uses the 2 sample times, and the sweeps measure the samples in all cc.
  */
 /**
  * Core 1, before smol_motor_id_step(): the newest raw AS5047D reading (ANGLEUNC response with parity and error flag). The square-wave test records the rotor angle from it.
  */
 void smol_motor_id_set_mag(uint32_t raw);
-smol_motor_id_step_t smol_motor_id_step(const float amps[SMOL_SERVO_PHASES][2], smol_bridge_out_t* out);
+smol_motor_id_step_t smol_motor_id_step(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out);
 // core 0: the next MOTOR_ID run is a stage 2 test of smol_motor_dyn.c (its prepare function sets the test)
 void smol_motor_id_select_dyn(void);
 
@@ -67,6 +70,11 @@ int smol_motor_id_rec_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t step_cc, ui
  * off_phase 0..2: this half bridge is off for the whole run (its terminal floats and follows the motor node), the other two switch at the same duty. Then core 0 only prints the values (no table file). Other values: all 3 switch.
  */
 int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t warm_s, uint32_t warm_cc, uint32_t off_phase);
+/**
+ * Core 0: terminal sweep (smol_motor_id.c): terminal xt (0..2) at cc lo..hi up and down (even loops) and at the mirror 2 base_cc - cc (odd loops), the other 2 at base_cc, loops per cc.
+ * Core 0 prints the samples of each terminal sorted by the cc of xt in their PWM period. The step and the mirror must be on different sides of base_cc. No table file. The rotor must not turn.
+ */
+int smol_motor_id_xt_start(uint32_t xt, uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint32_t base_cc, uint32_t warm_s);
 // cancels the automatic sequence and the recovery sweep
 void smol_motor_id_auto_cancel(void);
 // true while the automatic sequence or the recovery sweep runs (also between 2 runs, when the loop is OFF)

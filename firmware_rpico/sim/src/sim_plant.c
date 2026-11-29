@@ -92,6 +92,15 @@ static const sim_param_t _params[] = {
 	P(inertia, "rotor and load inertia, kg m^2"),
 	P(b_visc, "viscous friction, N m s"),
 	P(tau_coulomb, "Coulomb friction, N m"),
+	P(tau_stribeck, "Stribeck friction: extra friction at zero speed, N m (friction tau_coulomb + tau_stribeck exp(-(w / w_stribeck)^2))"),
+	P(w_stribeck, "Stribeck speed, rad/s"),
+	P(cog2_nm, "second cogging term (not in the detent model of the firmware), N m"),
+	P(cog2_harmonic, "periods per electrical revolution of the second cogging term"),
+	P(tau_pos_nm, "load torque that depends on the shaft angle, N m: tau_pos_nm sin(tau_pos_per_rev theta_m + tau_pos_deg)"),
+	P(tau_pos_per_rev, "periods per mechanical revolution of tau_pos_nm"),
+	P(tau_pos_deg, "phase of tau_pos_nm, deg"),
+	P(sense_q_w, "current sense error along the rotor q axis: offset per mechanical speed, A per rad/s"),
+	P(sense_q_g, "current sense error along the rotor q axis: gain change per mechanical speed, 1 per rad/s"),
 	P(tau_load, "load torque, N m"),
 	P(locked, "1: the rotor does not turn"),
 	P(theta0_deg, "initial mechanical angle, deg"),
@@ -103,7 +112,9 @@ static const sim_param_t _params[] = {
 	P(mag_inl2_deg, "phase of the 2/turn INL, deg"),
 	P(mag_inl4_counts, "encoder INL, 4 periods per turn, amplitude in counts"),
 	P(mag_inl4_deg, "phase of the 4/turn INL, deg"),
-	P(mag_delay_us, "encoder delay: the reading is the angle of this much earlier, us"),
+	P(mag_delay_us, "AS5047D core delay (datasheet 90..110 us): the latched angle is the angle of this much earlier, us. The SPI transport (latch 25.49 us before the loop wrap) is always in the model"),
+	P(mag_sample_us, "ANGLEUNC sample period (default 90.013 us: the firmware value 90 us, not synchronized to the 25 us reads; measured: board 1 90.24, board 2 88.18 us): the latch reads the last sample, us (0: a new sample at each read)"),
+	P(mag_sample_phase_us, "time of the first ANGLEUNC sample in the sim time, us"),
 	P(omega0, "initial speed, rad/s"),
 	P(th_c, "winding heat capacity, J/K (0: no thermal model)"),
 	P(th_r, "winding thermal resistance to the ambient, K/W"),
@@ -165,6 +176,9 @@ void sim_plant_defaults(void) {
 	c->locked = 1;
 	c->theta0_deg = 0.0;
 	c->mag_noise_counts = 0.0;
+	c->mag_delay_us = 100.0;
+	c->mag_sample_us = 90.013;
+	c->mag_sample_phase_us = 0.0;
 	c->omega0 = 0.0;
 	c->th_c = 0.0;
 	c->th_r = 5.0;
@@ -956,6 +970,8 @@ static double _motor_torque(const double* i, const double dL[SIM_MAX_WINDINGS][S
 			tq += 0.5 * i[j] * dL[j][k] * i[k];
 	}
 	tq -= sim_cfg.cog_nm * sin_cog;
+	if (sim_cfg.cog2_nm != 0.0)
+		tq -= sim_cfg.cog2_nm * sin(sim_cfg.cog2_harmonic * n * _s.theta);
 	return tq;
 }
 
@@ -1425,20 +1441,30 @@ static double _step(double h_clk, bool allow_split) {
 	const double h = h_clk / SIM_CLK_HZ;
 	_s.torque = _motor_torque(_s.i, _mat.dL, _mat.sin_e, _mat.sin_cog);
 	if (!sim_cfg.locked && (sim_cfg.inertia > 0.0)) {
-		double tq = _s.torque - sim_cfg.tau_load - sim_cfg.b_visc * _s.omega;
+		double load = sim_cfg.tau_load;
+		if (sim_cfg.tau_pos_nm != 0.0)
+			load += sim_cfg.tau_pos_nm * sin(sim_cfg.tau_pos_per_rev * _s.theta + sim_cfg.tau_pos_deg * M_PI / 180.0);
+		double tq = _s.torque - load - sim_cfg.b_visc * _s.omega;
+		// Coulomb friction with the Stribeck part: the largest value at zero speed
+		const double f0 = sim_cfg.tau_coulomb + sim_cfg.tau_stribeck;
+		double fw = sim_cfg.tau_coulomb;
+		if ((sim_cfg.tau_stribeck != 0.0) && (sim_cfg.w_stribeck > 0.0)) {
+			const double x = _s.omega / sim_cfg.w_stribeck;
+			fw += sim_cfg.tau_stribeck * exp(-x * x);
+		}
 		if (fabs(_s.omega) < 1e-9) {
 			// static friction
-			if (fabs(tq) <= sim_cfg.tau_coulomb)
+			if (fabs(tq) <= f0)
 				tq = 0.0;
 			else
-				tq -= copysign(sim_cfg.tau_coulomb, tq);
+				tq -= copysign(f0, tq);
 		}
 		else {
-			tq -= copysign(sim_cfg.tau_coulomb, _s.omega);
+			tq -= copysign(fw, _s.omega);
 		}
 		double w_new = _s.omega + h * tq / sim_cfg.inertia;
 		// Coulomb friction stops the rotor, it does not reverse it
-		if ((_s.omega != 0.0) && (w_new * _s.omega < 0.0) && (fabs(_s.torque - sim_cfg.tau_load) <= sim_cfg.tau_coulomb))
+		if ((_s.omega != 0.0) && (w_new * _s.omega < 0.0) && (fabs(_s.torque - load) <= f0))
 			w_new = 0.0;
 		_s.omega = w_new;
 		_s.theta += h * _s.omega;
@@ -1768,12 +1794,36 @@ double sim_plant_amp_resp_error(int p, const sim_amp_rec_t* recs, int n, double 
 	return e;
 }
 
+// sense error along the rotor q axis (sense_q_w, sense_q_g) in the terminal current p: a q current e on the windings (unit vector u_j = -sin(theta_e - phi_j), torque direction)
+static double _sense_q_err(int p) {
+	const sim_plant_cfg_t* c = &sim_cfg;
+	if (((c->sense_q_w == 0.0) && (c->sense_q_g == 0.0)) || (_s.nw < 2))
+		return 0.0;
+	double u[SIM_MAX_WINDINGS], uu = 0.0, iq = 0.0;
+	const double te = c->pole_pairs * _s.theta;
+	for (int j = 0; j < _s.nw; ++j) {
+		u[j] = -sin(te - _s.w[j].phi);
+		uu += u[j] * u[j];
+		iq += _s.i[j] * u[j];
+	}
+	iq /= uu;
+	const double e = c->sense_q_w * _s.omega + c->sense_q_g * _s.omega * iq;
+	double it = 0.0;
+	for (int j = 0; j < _s.nw; ++j) {
+		if (_s.w[j].a == p)
+			it += e * u[j];
+		if (_s.w[j].b == p)
+			it -= e * u[j];
+	}
+	return it;
+}
+
 double sim_plant_sense_v(int p) {
 	const sim_plant_cfg_t* c = &sim_cfg;
 	double t = _s.t + _ns_to_clk(c->hold_jitter_ns) * sim_randn();
 	double e, sigma;
 	_amp_error(p, t, &e, &sigma);
-	double i = _s.i_term[p] + e + sigma * sim_randn();
+	double i = _s.i_term[p] + e + sigma * sim_randn() + _sense_q_err(p);
 	double zero = c->zero_v + 1e-3 * c->zero_mv[p];
 	return zero - c->gain * c->r_shunt * i;
 }
