@@ -86,15 +86,56 @@ Setup: `dyn_set theta0_deg 0`, `dyn_set j_gcm2 54`, `dyn_set psi_mwb 4.5`, `foc_
 
 - Without `dyn_set psi_mwb 4.5`, the FOC uses 3.5 mWb (the sim motor has 4.5 mWb). The following error then has a part proportional to the acceleration: 12 counts at 21 rev/s². The position mode has the same error. Thus it is a k_t error of the setup, not of the motion queue.
 
-## 8. Not done, open points
+## 8. Board 1 test (2026-11-30)
 
-- **Board test:** not done. The firmware is built, but not flashed. Do these steps on the board:
-  1. Flash the firmware.
-  2. Do the FOC start sequence.
-  3. Run `mot_enable` and `mot_move 0.5 300`.
-  4. Measure the loop end time (`loop_end_delay`).
-  5. Do a 2-board run with the app.
-- **Loop time:** `smol_motion_step` is 740 bytes, with a loop of 7 fixed point steps and 2 float polynomials. The cost on core 1 is not measured. A loop overrun stops the servo hard.
+Board 1 (17HS16, hub port 2, 20 V), firmware of commit 968a535, flashed with picotool. Hub port 1 (board 2) off during the test.
+
+Start after a reboot: `drv_en`, `id_dyn` (calibration: spin test, J pulses, speed levels, ramps, coasts), `foc_start`, `mot_enable`. Log `board1-motion-cal-2026-11-30.log`, motion logs `board1-motion-cal-2026-11-30-*.csv` (index, bus time, reference counts, following error counts, i_q A), log at 100 Hz (`mot_set log_dec 200`).
+
+Calibration: J pulses 46.30 g·cm² (sd 1.34), then the ramps 46.19 g·cm² (set, the FOC J_0), psi_m 3.9687 mWb, coast tau_c 12.63 mN·m, B 0.143 mN·m·s.
+
+An earlier run on the same day (`board1-motion-2026-11-30.log`, `board1-motion-2026-11-30-*.csv`) had J set by hand (`dyn_set j_gcm2 54`), not from the calibration. Its results are not used.
+
+Text console tests (`mot_move`, `mot_push`, `mot_abort`):
+
+| Test | Result | Following error rms / max, counts | \|i_q\| max |
+|---|---|---|---|
+| `mot_move 2 1000`, `mot_move -2 1000` (peak 4.4 rev/s) | Done, hold at the target | 1.85–2.20 / 11.92 | 0.24 A |
+| `mot_move 0.5 300`, `mot_move -0.5 300` | Done, hold at the target | 1.35–1.43 / 8.54 | 0.19 A |
+| Abort at approx. 0.5 s in `mot_move 2 1000` | Fault "abort", brake to rest, hold at 1.405 rev | 1.38 / 5.32 | 0.18 A |
+| Underrun: one segment, 0.1 rev in 100 ms, end speed 2 rev/s | Fault "queue underrun", brake to rest, hold at 0.1199 rev (expected 0.1 + 2² / (2 · 100) = 0.12) | 0.94 / 4.26 | 0.14 A |
+
+- In the earlier run, `mot_move 2 600` (peak 7.3 rev/s) gave push error "limit" (v_max 5 rev/s), and the brake deceleration in the log was 100 rev/s².
+- Hold: e_x rms 0.89 counts in the position mode, 0.86–0.96 counts in the motion mode.
+- The text console needs approx. 200–250 ms for each `mot_push`. If many lines come at once, it loses input. Thus the text console cannot feed short segments. A test with 10 ms segments over the text console gave a queue underrun after 3 to 5 segments (brake and fault as designed).
+
+Binary mode tests (`board_link.c` of the app, from a script: `MOT_SET`, `MOT_ENABLE`, `MOT_PUSH` with the queue kept full, `MOT_STATUS`, `MOT_LOG_GET`). Each case is one rest-to-rest move, cut into segments of equal duration:
+
+| Case | Result | Push round trip, median / max | Following error rms / max, counts |
+|---|---|---|---|
+| ±2 rev in 2 s, 200 segments of 10 ms | Done, all 200 segments, hold | 1.2 / 3.4 ms | 2.85–3.02 / 10.33 |
+| ±2 rev in 2 s, 1000 segments of 2 ms | Queue underrun after 192 and 193 segments, brake, fault | 2.3 / 2.6 ms | 1.27–1.80 / 6.65 |
+| ±0.5 rev in 0.3 s, 300 segments of 1 ms | Queue underrun after 54 segments, brake, fault | 0.4 / 2.5 ms | 1.07–1.12 / 3.69 |
+
+- With one request at a time, the host pushes one segment in approx. 2.3 ms or more. Thus segments shorter than approx. 2.5 ms run out. The firmware detected each underrun and braked.
+- No FOC fault and no loop overrun in all tests.
+
+**Loop end after the PWM wrap** (`loop_end_delay`). The loop must end before the next wrap, 50 µs after its wrap (`timing-review.md` 16.3).
+
+| Mode | Mean, µs | Max, µs |
+|---|---|---|
+| Position mode, hold | 43.24 | 44.67 |
+| Motion mode, hold | 44.24 | 45.71 |
+| Motion mode, text console moves, abort, underrun | 44.2–44.6 | 47.65 |
+| Motion mode, 10 ms segments (binary) | 44.86–45.19 | 47.65 |
+| Motion mode, 2 ms and 1 ms segments (binary, until the underrun) | 44.22–44.53 | 47.65 |
+
+- Motion mode adds approx. 1.0 µs to the mean loop end in hold. The max loop end in motion mode is 47.65 µs in all cases, also with a segment change each 20 loops (1 ms segments). Thus the segment changes do not increase the max.
+
+## 9. Not done, open points
+
+- **2-board run with the app:** not done.
+- **Shortest segment from the host:** the binary push is one request at a time (section 8). Segments below approx. 2.5 ms need more than one request in flight, or more segments in one message.
 - **RAM:** the queue (32 × 152 bytes) and the log (512 × 16 bytes) use approx. 13 KB. The free RAM after `.bss` (heap) is now 6.6 KB, before approx. 19.7 KB. A queue of 64 and a log of 2048 do not fit.
 - **FOC servo phases:** the FOC servo supports 2-phase motors only. Thus board 2 (42BLF01, 3-phase) cannot run the motion mode.
 - **Log rate on boards:** `MOT_LOG_GET` gives 2 samples per round trip. At 1 kHz (log_dec 20) the app must make 500 round trips per second for each board. If the ring of 512 samples overflows, the app skips the lost samples. Use log_dec 40 or more if this occurs.

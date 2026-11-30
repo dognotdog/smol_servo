@@ -869,7 +869,7 @@ Thus the check fires on each loop that still runs at the next wrap, also if only
 
 Requirement (user, 2026-11-28): the loop must stop hard on each time overrun. A late start of the next loop is not permitted, because the loop sets the outputs at its start (`smol_pwm_fill`). Thus the check stays as it is.
 
-The time budget that follows: the loop must end before the next wrap (50 µs after its wrap), not before the next loop signal (53.7 µs). The loop starts 5 µs after its wrap and has 2 wraps in it (6.6 µs of IRQs). Thus the loop code has approx. 38 µs net, less a margin for the jitter. Now (section 16.2): 36 µs without the sums and the trace, 37.7 µs with the sums, 42.4 µs with the sums and the trace.
+The time budget that follows: the loop must end before the next wrap (50 µs after its wrap), not before the next loop signal (53.7 µs). The loop starts 5 µs after its wrap and has 2 wraps in it (6.6 µs of IRQs). Thus the loop code has approx. 38 µs net, less the jitter. On 2026-11-28 (section 16.2): 36 µs without the sums and the trace, 37.7 µs with the sums, 42.4 µs with the sums and the trace. Since section 16.7, the trace is off by default. Section 16.8 has the loop end values after the fixes.
 
 ### 16.4 The late loop cascade
 
@@ -885,12 +885,12 @@ The cascade: a loop with the trace needs approx. 5 + 42 + 6.6 = 54 µs. It thus 
 - If a loop starts more than 16.7 µs after its wrap, `now_clocks` and the ADC samples are of the next PWM period. The loop then uses wrong currents.
 - The speed level results of run 3 are the same as before (psi_m 7.0525 mWb, t_d − timing −13.5 µs). Thus the late loops do not change these results much. The kf 1 filter adds approx. 6 µs to each loop, and then all loops cascade (section 15.2). These results came from loops with late outputs, so they are not valid as a test of the loop.
 
-### 16.5 Possible steps (not decided)
+### 16.5 Steps to reduce the loop time (2026-11-28)
 
-1. Less time on core 1 (the overrun check stays a hard stop, section 16.3):
-   - The trace (4.7 µs while it records): core 1 writes the raw values, and core 0 does the sums. Or record each n-th loop.
-   - `_isense_sel_update` and `_isense_amps` (6.5 µs), `smol_pwm_prepare` and `_cc_hist_push` (4.9 µs), the ripple (4.3 µs).
-   - The wrap IRQs (10 µs per loop). The loop signal comes 3.7 µs after the wrap, after the ADC FIFO IRQ.
+Section 16.2 listed these parts of the loop time. Status:
+- The time checks at the loop start: removed (section 16.6).
+- The trace (4.7 µs while it records): off by default (section 16.7). It records only with `id_trace 1`.
+- `_isense_sel_update` and `_isense_amps` (6.5 µs), `smol_pwm_prepare` and `_cc_hist_push` (4.9 µs), the ripple (4.3 µs), the wrap IRQs (10 µs per loop): not changed.
 
 ### 16.6 Time checks removed from the loop start (2026-11-28, committed 2026-11-29 in f5961e2 and fd3b549)
 
@@ -909,7 +909,7 @@ Board 2 (`board2-no-time-checks-2026-11-28.log`, 20 V, kf 0, no instrumentation)
 | Speed levels | overrun (FAULT) in the first accumulation loop of level 1 | no overrun in 912273 loops, loop end mean 43.4 µs, max 48.68 µs |
 
 - The speed level results: psi_m 7.0622 mWb (R 1.100 Ω fixed), t_d − timing −12.9 µs. This is the first speed level run without late loops (section 16.4). The values agree with the earlier runs with late loops (7.05 mWb, −13 to −13.5 µs).
-- The margin is small: the max loop end is 1.3 µs before the next wrap. The trace is still the largest part that a later change can remove (section 16.2).
+- The max loop end is 1.3 µs before the next wrap. Section 16.7 then turned the trace off by default.
 
 
 ### 16.7 Trace off by default (2026-11-29, committed in f5961e2 and fd3b549)
@@ -918,9 +918,20 @@ User decision: the trace (`_trc`, section 16.2) is off by default.
 - `smol_motor_dyn.c`: new setting `_seq.trace` (default false), console command `id_trace <0|1>`. The speed levels (all variants) and the torque map record the trace only with `id_trace 1`.
 - `dyn_speed_dump` gives a warning if no trace bins are recorded. The torque map result line names `dyn_speed_dump` only if the run recorded the trace.
 - Nothing else uses the trace: `tmap-plot.py` page 2 and `fig-2b-trace/plot_trace.py` read only the dump in a log. For these plots, set `id_trace 1` before the run.
-- Board 2 (`board2-trace-off-2026-11-29.log`, 20 V, kf 0, the same sequence as section 16.6, trace off): the speed levels have no overrun in 912201 loops. Loop end after the wrap: mean 42.86 µs, max 43.77 µs (section 16.6 with the trace: 43.4 / 48.68 µs). The margin to the next wrap is now 6.2 µs (before 1.3 µs).
+- Board 2 (`board2-trace-off-2026-11-29.log`, 20 V, kf 0, the same sequence as section 16.6, trace off): the speed levels have no overrun in 912201 loops. Loop end after the wrap: mean 42.86 µs, max 43.77 µs (section 16.6 with the trace: 43.4 / 48.68 µs). The max loop end is now 6.2 µs before the next wrap (before 1.3 µs).
 - The results do not change: psi_m 7.0634 mWb (16.6: 7.0622 mWb), t_d − timing −12.9 µs (the same).
 - Sim: `id_trace`, `id_trace 1`, `id_trace 0`, `id_trace 2` (usage warning) and `dyn_speed_dump` without a trace give the expected prints.
+
+### 16.8 Loop end after the fixes
+
+The loop end after the wrap in the runs after sections 16.6 and 16.7. All runs had no overrun. The loop must end before the next wrap at 50 µs (section 16.3).
+
+| Run | Log | Mean, µs | Max, µs |
+|---|---|---|---|
+| Board 2, speed levels, trace off (section 16.7) | `board2-trace-off-2026-11-29.log` | 42.86 | 43.77 |
+| Board 2, speed levels, output angle per PWM period (section 17.3) | `board2-pwm-period-angle-2026-11-29.log` | 43.85 | 44.74 |
+| Board 1, FOC position hold (2026-11-30) | `board1-motion-cal-2026-11-30.log` | 43.24 | 44.67 |
+| Board 1, FOC motion mode, all motion tests (2026-11-30, `motion-control.md` section 8) | `board1-motion-cal-2026-11-30.log` | 44.2–45.2 | 47.65 |
 
 ## 17. Output angle per PWM period (2026-11-29)
 
@@ -957,7 +968,7 @@ The stepper has a high electrical speed (np 50), so ω_e T_pwm is largest there.
 | One loop over the 3 periods (arrays) | `board2-pwm-period-angle-loop-2026-11-29.log` | 45.50 / 46.45 | 7.0688 | −12.9 |
 | Straight-line code (now) | `board2-pwm-period-angle-2026-11-29.log` | 43.85 / 44.74 | 7.0662 | −12.4 |
 
-- No overrun in all runs. The straight-line code adds 0.9 µs (mean) and 1.0 µs (max) to the loop. The margin to the next wrap is 5.3 µs.
+- No overrun in all runs. The straight-line code adds 0.9 µs (mean) and 1.0 µs (max) to the loop. The max loop end is 5.3 µs before the next wrap.
 - The firmware is built with `-Os`: the loop version was not unrolled and was the slowest.
 - At the speeds of board 2 (up to 16.8 rev/s, np 4), ω_e T_pwm is ±0.40° el. The speed level results stay in the spread of the earlier runs (section 13.5, 16.6, 16.7).
 
