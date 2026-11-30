@@ -16,6 +16,9 @@
 //       make a host map (host time to bus time) from 10 s of samples, send "usb_sync <frame>" to the device,
 //       then do round trips with "usb_rx": the device bus time of the OUT packet arrival (USB IRQ stamp) must be after the map value at the send,
 //       and the device bus time at process_line must be before the map value at the reply.
+//   usb_time_host at <lead ms> <go file or -> <usb serial>:<console port> ...
+//       make the map, send usb_sync to each board, wait for the go file (for example: a scope capture runs),
+//       then send "usb_pulse_at <bus time>" to each board for one pulse at the host time go + lead, and print the state of each board after it.
 //
 // Host time: mach_absolute_time() in ns. Bus time: frame number * 1e6 ns + fraction, the same as the device.
 
@@ -604,12 +607,140 @@ static int _cmd_sync(int argc, char** argv) {
 	return 0;
 }
 
+// ---- scheduled pulse on several boards
+
+typedef struct {
+	double t_ref;          // host ns of the start of frame n0 (edge line)
+	double frame_ns_host;  // host ns per frame
+	double bus_ref;        // bus ns of frame n0
+} map_t;
+
+static double _map_bus(const map_t* m, double t_host) {
+	return m->bus_ref + (t_host - m->t_ref) / m->frame_ns_host * FRAME_NS;
+}
+
+// map from 10 s of GetBusFrameNumber samples (edge line)
+static bool _make_map(dev_t300 dev, map_t* m) {
+	series_t r[API_N] = {0};
+	_sample(dev, 10.0, 1000.0, r);
+	fit_t f = _fit(&r[API_FRAME], _api_unit[API_FRAME]);
+	for (int api = 0; api < API_N; ++api)
+		free(r[api].s);
+	if (!f.valid)
+		return false;
+	printf("map: GetBusFrameNumber edge line, rate %+.3f ppm, edge check p0 %.0f ns, step - p99.9 %.0f ns (expected >= 0)\n", (f.eslope / f.unit - 1.0) * 1e6, f.eres_p[0],
+	       f.step - f.eres_p[5]);
+	m->t_ref = _fit_time(&f, (double)f.n0);
+	m->frame_ns_host = f.eslope;
+	m->bus_ref = (double)f.n0 * FRAME_NS;
+	return true;
+}
+
+#define AT_MAX_BOARDS (8)
+
+static int _cmd_at(int argc, char** argv) {
+	if (argc < 3)
+		return 2;
+	double lead_ms = atof(argv[0]);
+	const char* go = argv[1];
+	int nb = argc - 2;
+	if ((nb > AT_MAX_BOARDS) || (lead_ms < 2.0) || (lead_ms > 1900.0))
+		return 2;
+	char serial[AT_MAX_BOARDS][64];
+	const char* port[AT_MAX_BOARDS];
+	int fd[AT_MAX_BOARDS];
+	for (int b = 0; b < nb; ++b) {
+		const char* c = strchr(argv[2 + b], ':');
+		if ((c == NULL) || ((size_t)(c - argv[2 + b]) >= sizeof(serial[b])))
+			return 2;
+		snprintf(serial[b], sizeof(serial[b]), "%.*s", (int)(c - argv[2 + b]), argv[2 + b]);
+		port[b] = c + 1;
+		fd[b] = _open_port(port[b]);
+		if (fd[b] < 0)
+			return 1;
+		_send(fd[b], "");
+	}
+	for (int b = 0; b < nb; ++b)
+		_read_until(fd[b], NULL, 0.3, NULL, 0, false);
+	// all boards are on one bus: the map of the first board is the map of all
+	dev_t300 dev = _open_dev(serial[0]);
+	if (dev == NULL)
+		return 1;
+	map_t m;
+	if (!_make_map(dev, &m))
+		return 1;
+	char cmd[96], line[512];
+	for (int b = 0; b < nb; ++b) {
+		sample_t v;
+		if (!_read_api(dev, API_FRAME, &v))
+			return 1;
+		snprintf(cmd, sizeof(cmd), "usb_sync %" PRIu64, v.n);
+		_send(fd[b], cmd);
+		if (_read_until(fd[b], "bus time now", 2.0, line, sizeof(line), false) == 0) {
+			fprintf(stderr, "error: %s: no reply to usb_sync\n", serial[b]);
+			return 1;
+		}
+		printf("%s: %s, %s\n", serial[b], cmd, strstr(line, "usb sync:"));
+	}
+	// wait for the go file (the scope capture runs)
+	if (strcmp(go, "-") != 0) {
+		printf("waiting for %s\n", go);
+		fflush(stdout);
+		uint64_t end = _now_ns() + 120000000000ull;
+		while (access(go, F_OK) != 0) {
+			if (_now_ns() > end) {
+				fprintf(stderr, "error: no go file\n");
+				return 1;
+			}
+			usleep(1000);
+		}
+	}
+	for (int b = 0; b < nb; ++b)
+		_read_until(fd[b], NULL, 0.0, NULL, 0, false);
+	// the host time of the pulse: now + lead. Bus time: from the map, rounded to 1 us.
+	double t_go = (double)_now_ns();
+	double t_pulse = t_go + lead_ms * 1e6;
+	int64_t bus = (int64_t)llround(_map_bus(&m, t_pulse) / 1000.0) * 1000;
+	snprintf(cmd, sizeof(cmd), "usb_pulse_at %" PRId64, bus);
+	printf("pulse: host time %.0f ns (go + %.1f ms), bus time %" PRId64 " ns\n", t_pulse, lead_ms, bus);
+	// send to all boards first: the console takes approx. 2 ms per character (echo with a line redraw)
+	double ts[AT_MAX_BOARDS];
+	for (int b = 0; b < nb; ++b) {
+		ts[b] = (double)_now_ns();
+		_send(fd[b], cmd);
+	}
+	for (int b = 0; b < nb; ++b) {
+		uint64_t tr = _read_until(fd[b], "usb pulse at:", 1.0, line, sizeof(line), false);
+		if (tr == 0) {
+			// a warning instead of the armed line
+			printf("%s: no armed reply\n", serial[b]);
+			continue;
+		}
+		printf("%s: sent at pulse - %.1f ms, reply at pulse - %.1f ms: %s\n", serial[b], (t_pulse - ts[b]) / 1e6, (t_pulse - (double)tr) / 1e6, strstr(line, "usb pulse at:"));
+	}
+	// after the pulse: the state on each board
+	while ((double)_now_ns() < t_pulse + 50e6)
+		usleep(1000);
+	for (int b = 0; b < nb; ++b) {
+		_read_until(fd[b], NULL, 0.0, NULL, 0, false);
+		_send(fd[b], "usb_pulse_at");
+		if (_read_until(fd[b], "usb pulse at:", 1.0, line, sizeof(line), false) == 0)
+			printf("%s: no state reply\n", serial[b]);
+		else
+			printf("%s: %s\n", serial[b], strstr(line, "usb pulse at:"));
+		close(fd[b]);
+	}
+	(*dev)->Release(dev);
+	return 0;
+}
+
 static void _usage(void) {
 	fprintf(stderr,
 	        "usage:\n"
 	        "  usb_time_host list\n"
 	        "  usb_time_host sample <usb serial> [seconds 10] [rate Hz 1000] [csv file]\n"
-	        "  usb_time_host sync <usb serial> <console port> [rounds 50] [map: withtime|frame|micro]\n");
+	        "  usb_time_host sync <usb serial> <console port> [rounds 50] [map: withtime|frame|micro]\n"
+	        "  usb_time_host at <lead ms 2..1900> <go file or -> <usb serial>:<console port> ...\n");
 }
 
 int main(int argc, char** argv) {
@@ -627,6 +758,8 @@ int main(int argc, char** argv) {
 		r = _cmd_sample(argc - 2, argv + 2);
 	else if (strcmp(argv[1], "sync") == 0)
 		r = _cmd_sync(argc - 2, argv + 2);
+	else if (strcmp(argv[1], "at") == 0)
+		r = _cmd_at(argc - 2, argv + 2);
 	if (r == 2)
 		_usage();
 	return r;

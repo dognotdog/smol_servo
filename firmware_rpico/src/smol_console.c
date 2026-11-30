@@ -100,6 +100,17 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		}
 		smol_usb_time_pulse_print();
 	}
+	else if (0 == strcmp("usb_pulse_at", cmd)) {
+		// usb_pulse_at <bus ns>: one pulse at that bus time (smol_usb_time.c), usb_pulse_at: print its state
+		if (args[0] != 0) {
+			char* end = NULL;
+			long long v = strtoll(args, &end, 10);
+			if ((end == args) || !smol_usb_time_pulse_at((int64_t)v))
+				warn_println("usage: usb_pulse_at [bus time ns], 1 ms to 2 s ahead, after the sync, usb_pulse off, one at a time");
+			return;
+		}
+		smol_usb_time_pulse_at_print();
+	}
 #endif
 #ifdef DEBUG_USB_TIME_TEST
 	else if (0 == strcmp("usb_time_test", cmd)) {

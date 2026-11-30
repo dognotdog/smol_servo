@@ -786,6 +786,23 @@ static uint32_t _off_hist[OFF_HIST]; // bins -8..+7 cycles, outside: in the end 
 static uint32_t _lat_hist[LAT_HIST];
 
 static void __no_inline_not_in_flash_func(_pulse_isr)(void);
+static void __no_inline_not_in_flash_func(_at_isr)(void);
+
+// CYCCNT, the GPIO, and the alarm IRQs of the pulse train (alarm 0) and of the one-shot pulse (alarm 1)
+static void _pulse_hw_init(void) {
+	if (_pulse_init)
+		return;
+	m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
+	m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
+	gpio_init(DEBUG_USB_TIME_PULSE_GPIO);
+	gpio_put(DEBUG_USB_TIME_PULSE_GPIO, 0);
+	gpio_set_dir(DEBUG_USB_TIME_PULSE_GPIO, GPIO_OUT);
+	irq_set_exclusive_handler(PULSE_IRQ, _pulse_isr);
+	irq_set_priority(PULSE_IRQ, 0);
+	irq_set_exclusive_handler(TIMER1_IRQ_1, _at_isr);
+	irq_set_priority(TIMER1_IRQ_1, 0);
+	_pulse_init = true;
+}
 
 static void _pulse_stop(void) {
 	irq_set_enabled(PULSE_IRQ, false);
@@ -796,16 +813,10 @@ static void _pulse_stop(void) {
 }
 
 void smol_usb_time_pulse_set(bool on) {
-	if (!_pulse_init) {
-		// core cycle counter
-		m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
-		m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
-		gpio_init(DEBUG_USB_TIME_PULSE_GPIO);
-		gpio_put(DEBUG_USB_TIME_PULSE_GPIO, 0);
-		gpio_set_dir(DEBUG_USB_TIME_PULSE_GPIO, GPIO_OUT);
-		irq_set_exclusive_handler(PULSE_IRQ, _pulse_isr);
-		irq_set_priority(PULSE_IRQ, 0);
-		_pulse_init = true;
+	_pulse_hw_init();
+	if (on && smol_usb_time_pulse_at_busy()) {
+		warn_println("usb pulse: a one-shot pulse (usb_pulse_at) is armed, try again after it");
+		return;
 	}
 	_pulse_on = false;
 	_pulse_stop();
@@ -1027,6 +1038,101 @@ static void _pulse_run(void) {
 	irq_set_enabled(PULSE_IRQ, true);
 	_pulse_armed = true;
 	_pulse_arm(target - PULSE_LEAD_TICKS);
+}
+
+/**
+ * One-shot pulse at a bus time from the host (console usb_pulse_at <bus ns>), for the test of host scheduling.
+ * TIMER1 alarm 1 (TIMER1_IRQ_1, highest priority), PULSE_LEAD_TICKS before the edge. The ISR does the same as the pulse train ISR:
+ * the TIMER1 time of the edge from smol_usb_time_bus_ns32_safe(), a CYCCNT/TIMER1 pair, and _pulse_edge(). Width 10 us.
+ * Only while the pulse train is off (the same GPIO and the same ISR priority).
+ */
+#define AT_ALARM (1u)
+#define AT_IRQ TIMER1_IRQ_1
+#define AT_WIDTH_TICKS (1500u)         // 10 us
+#define AT_MIN_NS (1000000LL)          // the bus time must be at least 1 ms ahead
+#define AT_MAX_NS (2000000000LL)       // and at most 2 s ahead (32-bit bus time in the ISR)
+enum { AT_IDLE, AT_ARMED, AT_DONE, AT_LATE, AT_PAIR_BAD };
+static const char* const _at_state_name[] = {"idle", "armed", "done", "late", "no good CYCCNT/TIMER1 pair"};
+
+static volatile uint32_t _at_state;
+static int64_t _at_bus;               // requested bus time, ns
+static uint32_t _at_t32;              // low 32 bits of it
+static volatile int32_t _at_left_ns;  // ISR start to the edge
+static volatile uint32_t _at_lat;     // CYCCNT after the SIO write - target
+static volatile uint32_t _at_pair;    // width of the accepted pair, cycles
+static volatile uint32_t _at_target;  // TIMER1 low word of the edge
+static volatile uint32_t _at_count;   // pulses done since boot
+
+bool smol_usb_time_pulse_at_busy(void) {
+	return _at_state == AT_ARMED;
+}
+
+static void __no_inline_not_in_flash_func(_at_isr)(void) {
+	uint32_t irq = save_and_disable_interrupts();
+	timer1_hw->intr = 1u << AT_ALARM;
+	if (_at_state != AT_ARMED) {
+		restore_interrupts(irq);
+		return;
+	}
+	uint32_t now = timer1_hw->timerawl;
+	int32_t dns = (int32_t)(_at_t32 - smol_usb_time_bus_ns32_safe(now));
+	uint32_t target = now + (uint32_t)((dns * 3 + 10) / 20);
+	_at_left_ns = dns;
+	_at_target = target;
+	uint32_t state = AT_LATE;
+	if (dns >= PULSE_MIN_LEFT_NS) {
+		uint32_t c0, t, c1, tries = 0;
+		do {
+			c0 = m33_hw->dwt_cyccnt;
+			t = timer1_hw->timerawl;
+			c1 = m33_hw->dwt_cyccnt;
+		} while (((c1 - c0) > PULSE_PAIR_MAX_CYCLES) && (++tries < PULSE_PAIR_TRIES));
+		int32_t left = (int32_t)(target - t);
+		if ((c1 - c0) > PULSE_PAIR_MAX_CYCLES)
+			state = AT_PAIR_BAD;
+		else if (left > 0) {
+			uint32_t c_target = c0 + ((c1 - c0) >> 1) + (uint32_t)left;
+			_at_lat = _pulse_edge(c_target, c_target + AT_WIDTH_TICKS, PULSE_MASK);
+			_at_pair = c1 - c0;
+			_at_count = _at_count + 1u;
+			state = AT_DONE;
+		}
+	}
+	_at_state = state;
+	restore_interrupts(irq);
+}
+
+bool smol_usb_time_pulse_at(int64_t bus_ns) {
+	_pulse_hw_init();
+	if (_pulse_on || !_kf.valid || !_kf.synced || (_at_state == AT_ARMED))
+		return false;
+	uint64_t now = _timer1_now64();
+	int64_t dns = bus_ns - smol_usb_time_bus_ns64(now);
+	if ((dns < AT_MIN_NS) || (dns > AT_MAX_NS))
+		return false;
+	uint32_t target = (uint32_t)now + (uint32_t)((dns * 3 + 10) / 20);
+	_at_bus = bus_ns;
+	_at_t32 = (uint32_t)bus_ns;
+	_at_state = AT_ARMED;
+	timer1_hw->intr = 1u << AT_ALARM;
+	hw_set_bits(&timer1_hw->inte, 1u << AT_ALARM);
+	irq_set_enabled(AT_IRQ, true);
+	timer1_hw->alarm[AT_ALARM] = target - PULSE_LEAD_TICKS;
+	info_println("usb pulse at: armed, bus time %" PRId64 " ns, in %" PRId64 " us", bus_ns, dns / 1000);
+	return true;
+}
+
+void smol_usb_time_pulse_at_print(void) {
+	uint32_t st = _at_state;
+	if (st == AT_ARMED) {
+		// the alarm is lost if it is more than 2 ms past (32-bit compare: TIMER1 is far past the alarm)
+		if ((int32_t)(timer1_hw->timerawl - (timer1_hw->alarm[AT_ALARM] + PULSE_LOST_TICKS)) > 0) {
+			timer1_hw->armed = 1u << AT_ALARM;
+			_at_state = st = AT_LATE;
+		}
+	}
+	info_println("usb pulse at: %s, bus time %" PRId64 " ns, ISR start to edge %" PRId32 " ns, edge latency %" PRIu32 " cycles, pair %" PRIu32 " cycles, edge TIMER1 %" PRIu32 ", %" PRIu32 " pulses since boot",
+	             _at_state_name[st], _at_bus, _at_left_ns, _at_lat, _at_pair, _at_target, _at_count);
 }
 #endif // DEBUG_USB_TIME_PULSE_GPIO
 

@@ -310,6 +310,24 @@ Result, 200 round trips per board, both boards (two runs, the second after a fix
 - Found in this test: the `main.c` TIMER1 init (`smol_hires_time_init()`) put the words of TIMER0 in the wrong positions: `time_us = (timelr << 32) | timehr`. TIMER1 thus did not start at TIMER0 × 150. The SOF time base uses only TIMER1 differences, so the results above are not affected.
   - Fixed 2026-11-29 (user approval): `(timehr << 32) | timelr`, with TIMELR read first. Check on both boards: TIMER1 / 150 at the `usb_rx` arrival plus (bus time now − arrival bus time) is the log time of the line, within a few µs. The round trips after the fix: window −0.059..+0.391 ms (board 2), −0.058..+0.392 ms (board 1), SOF frame − map frame 0 or +1.
 
+### Pulse at a host-chosen time (`usb_pulse_at`), 2026-11-29
+
+- Firmware (DEBUG_USB_TIME_PULSE_GPIO): `usb_pulse_at <bus ns>` arms TIMER1 alarm 1 for one pulse of 10 µs on GPIO13, 1 ms to 2 s ahead. It works only while `usb_pulse` is off.
+  - The ISR (`_at_isr`, RAM) uses the same method as the pulse train: the edge time from `bus_ns32_safe()`, a CYCCNT/TIMER1 pair, and `_pulse_edge()`.
+  - `usb_pulse_at` without an argument prints the state (armed, done, late), the ISR lead and the edge latency.
+- Host tool: `usb_time_host at <lead ms> <go file> <serial>:<port> ...`
+  1. It makes the map from the first board (all boards are on one bus) and sends `usb_sync` to each board.
+  2. It waits for the go file. The scope script `cap_go.py` makes the file after the capture starts.
+  3. It calculates bus time B = map(host time now + lead), rounded to 1 µs, and sends `usb_pulse_at B` to all boards. Then it reads the replies.
+- A console command takes approx. 75 ms (33 characters, approx. 2.2 ms each because of the echo redraw). The tool sends to all boards first. With the commands sent one after the other, the second board got its command only 2.8 ms before the pulse.
+
+Result, 10 captures at 8 ns per sample, lead 250 ms:
+
+- All 10: one pulse on each board (D0 board 2, D8 board 1), width 9976–10016 ns. Both boards report "done".
+- Board 1 − board 2: 0 ns in 6 captures, ±8 ns in 3, −16 ns in 1. This agrees with the pulse train result (sd 7.5 ns).
+- The commands arrived 174–178 ms before the pulse. ISR start to edge: 19.66–19.85 µs. Edge latency: 12–15 cycles.
+- The pulse was 250.17–251.02 ms after the capture start. The go file adds a delay (capture start to the go detection, 1 ms polling), so this is not a check of the host time.
+
 ### Next steps for host sync
 
 - Absolute bias of the host map (frame register change to the SOF on the wire, hub delay): not measured. It is the same for all devices on one bus.

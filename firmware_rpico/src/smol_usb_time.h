@@ -75,3 +75,9 @@ void smol_usb_time_test_probe(uint32_t ctx);
 // on: start the pulses (also before the sync: the pulses then start at the sync). off: stop them. Prints the statistics.
 void smol_usb_time_pulse_set(bool on);
 void smol_usb_time_pulse_print(void);
+// one-shot pulse (width 10 us, the same GPIO) at a bus time in ns, for the test of host scheduling. Only while the pulses are off, after the sync,
+// 1 ms to 2 s ahead, one at a time. Returns false otherwise.
+bool smol_usb_time_pulse_at(int64_t bus_ns);
+bool smol_usb_time_pulse_at_busy(void);
+// console: the state of the one-shot pulse (armed, done, late) and its edge data
+void smol_usb_time_pulse_at_print(void);
