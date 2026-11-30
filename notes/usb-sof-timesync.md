@@ -223,6 +223,20 @@ Scope (`tools/ana_gaps.py`): 20 captures of 0.24 s and one of 1.07 s, after 60 s
 - The result agrees with the main loop version (sd 7.1 ns). Thus the frames that had no pulse in that version did not hide a different behavior.
 - Each frame in the captures has a pulse on both boards. Thus the result includes all frames, not a sample.
 
+### Long test, 54 min, 2026-11-29
+
+Bridge off, both boards on the same hub. C from the calibration at mount only (no new calibration in the test). Planned 60 min, stopped by the user after 54 min.
+
+- Scope: a capture of 0.24 s (8 ns per sample) every 30 s, 108 captures. The board consoles were logged (`t_chip` each second, and the counters every 5 min).
+- Pulses: board 2 3230943, board 1 3237493 frames, all pulses. 0 late, 0 lost, 0 not accounted. Map check: the bus time of t_ref changed by −2..+2 ns, 0 jumps.
+- Scope: 25920 pairs (all expected pairs), all marks agree, 0 bad intervals.
+- Board 1 − board 2, all pairs: mean −0.82 ns, sd 6.65 ns, min −32 ns, max +24 ns, p0.1 −24 ns, p99.9 +16 ns.
+- Capture means: −8.9..+5.5 ns, sd 2.5 ns. Capture sd: median 5.8 ns, max 9.0 ns.
+- Drift of the capture mean: +0.005 ns/min (fit). First 10 min: −0.73 ns, last 10 min: −1.17 ns. Each 5-minute mean: −2.25..+0.32 ns.
+- Thus there is no wander of C that is larger than approx. 1 ns in 54 min. The earlier C drift (approx. −7.5 ns in 150 s, 2026-11-23) was probably in the C estimate, not in the clocks. This is not verified.
+- Temperature: board 2 30.3..32.2 °C, board 1 27.0..28.9 °C (5-minute means at start and end equal within 0.1 °C). The test does not show a temperature effect, because the temperature did not change.
+- Filter rate: board 2 −49 to −359 ppb, board 1 +89 to −225 ppb. Both changed by approx. −310 ppb in the same direction: probably the host frame clock. The filter tracked it.
+
 ## Calibration code: flash or RAM, 2026-11-29
 
 - `_sample()` (the triple reads, interrupts off) was marked `__not_in_flash_func`, but GCC inlined it into `smol_usb_time_calibrate()` in flash (disassembly: the `SOF_TIMESTAMP_RAW` read at 0x1001ae80). Thus all calibration results in this note are from code in flash, through the XIP cache.
@@ -371,8 +385,6 @@ Pulse at a host-chosen time (`bat`), lead 20 ms (the text console needed 250 ms)
 
 ## Open items
 
-- Absolute accuracy: output a GPIO edge at a predicted SOF time, and compare it with the SOF packet on D+/D- on a scope. This test measures the bias of C and the SOF detection delay.
 - Log the SOF timestamp of each frame (SOF IRQ) to measure the SOF jitter of each frame. Compare two devices on the same hub. (The two-board bus time comparison on the same hub was done on 2026-11-29: 7 ns rms, see above.)
 - Two boards behind different hubs, or at different hub depths.
-- Do a longer drift log with the chip temperature.
 - Host sync: the frame epoch is verified (0 frames). The absolute bias of the host map in µs is not measured (see "Host sync on macOS").
