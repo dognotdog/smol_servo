@@ -1,6 +1,7 @@
 #include "smol_bin.h"
 
 #include "smol_usb_time.h"
+#include "smol_motion.h"
 #include "smol_servo_parameters.h"
 #include "pico_debug.h"
 
@@ -251,6 +252,80 @@ static bool _process(const uint8_t* p, const uint8_t* end, _blk_t* k) {
 				a[3 + 2 * i] = (i < n) ? dev[i] : 0;
 			}
 			_msg(k, id | BIN_MSG_REPLY, 18, a);
+			break;
+		}
+		case BIN_MSG_MOT_ENABLE: {
+			if (!_get_s(&p, end, &v)) {
+				bad = true;
+				break;
+			}
+			smol_mot_err_t r = v ? smol_motion_enable() : smol_motion_disable();
+			smol_mot_status_t st;
+			smol_motion_status(&st);
+			int64_t a[2] = {r, st.state};
+			_msg(k, id | BIN_MSG_REPLY, 2, a);
+			break;
+		}
+		case BIN_MSG_MOT_PUSH: {
+			int64_t m[6];
+			for (int i = 0; i < 6; ++i)
+				if (!_get_s(&p, end, &m[i]))
+					bad = true;
+			if (bad || (m[1] <= 0) || (m[1] > (int64_t)UINT32_MAX)) {
+				bad = true;
+				break;
+			}
+			const smol_mot_state_t s = {m[2], m[3], m[4], m[5]};
+			smol_mot_err_t r = smol_motion_push(m[0], (uint32_t)m[1], &s);
+			smol_mot_status_t st;
+			smol_motion_status(&st);
+			int64_t a[3] = {r, st.queued, SMOL_MOT_QUEUE_N - st.queued};
+			_msg(k, id | BIN_MSG_REPLY, 3, a);
+			break;
+		}
+		case BIN_MSG_MOT_STATUS: {
+			smol_mot_status_t st;
+			smol_motion_status(&st);
+			int64_t a[10] = {st.state, st.fault, st.queued, st.done, st.pushed, st.now_ns, st.tail_end_ns, st.ref_nrev, (int64_t)(1000.0f * st.err_counts), st.log_count};
+			_msg(k, id | BIN_MSG_REPLY, 10, a);
+			break;
+		}
+		case BIN_MSG_MOT_ABORT: {
+			smol_motion_abort();
+			smol_mot_status_t st;
+			smol_motion_status(&st);
+			int64_t a[1] = {st.state};
+			_msg(k, id | BIN_MSG_REPLY, 1, a);
+			break;
+		}
+		case BIN_MSG_MOT_LOG_GET: {
+			if (!_get_s(&p, end, &v) || (v < 0) || (v > (int64_t)UINT32_MAX)) {
+				bad = true;
+				break;
+			}
+			int64_t a[10] = {v, 0};
+			for (uint32_t i = 0; i < 2u; ++i) {
+				smol_mot_log_t l;
+				if (!smol_motion_log_get((uint32_t)v + i, &l))
+					break;
+				a[1] = i + 1;
+				a[2 + 4 * i] = l.t_ns;
+				a[3 + 4 * i] = (int64_t)((double)l.ref * (1e9 / 16384.0));
+				a[4 + 4 * i] = (int64_t)(1000.0f * l.err);
+				a[5 + 4 * i] = (int64_t)(1e6f * l.iq);
+			}
+			_msg(k, id | BIN_MSG_REPLY, 10, a);
+			break;
+		}
+		case BIN_MSG_MOT_SET: {
+			int64_t which = 0;
+			if (!_get_s(&p, end, &which) || !_get_s(&p, end, &v) || (which < 0) || (which >= SMOL_MOT_NUM_SETS)) {
+				bad = true;
+				break;
+			}
+			bool ok = (v < 0) || (smol_motion_set((uint32_t)which, (double)v) == 0);
+			int64_t a[2] = {ok, (int64_t)smol_motion_get((uint32_t)which)};
+			_msg(k, id | BIN_MSG_REPLY, 2, a);
 			break;
 		}
 		case BIN_MSG_TEXT_MODE:

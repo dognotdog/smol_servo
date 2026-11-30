@@ -7,6 +7,7 @@
 #include "smol_motor_id.h"
 #include "smol_motor_dyn.h"
 #include "smol_foc.h"
+#include "smol_motion.h"
 #include "smol_bus_probe.h"
 #include "smol_usb_time.h"
 #include "smol_bin.h"
@@ -228,6 +229,9 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 	}
 	else if (smol_motor_dyn_command(cmd, args)) {
 		// stage 2 (smol_motor_dyn.h): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn, dyn_param, dyn_set
+	}
+	else if (smol_motion_command(cmd, args)) {
+		// motion queue (smol_motion.h): mot_enable, mot_disable, mot_push, mot_move, mot_abort, mot_status, mot_set, mot_log
 	}
 	else if (smol_foc_command(cmd, args)) {
 		// FOC servo (smol_foc.h): foc_start, foc_iq, foc_speed, foc_pos, foc_move, foc_status, foc_log, foc_trace, foc_dump, foc_param, foc_set

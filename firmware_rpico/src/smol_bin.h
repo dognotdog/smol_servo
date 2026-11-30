@@ -21,7 +21,7 @@
  * The device sends one reply block for each valid host block (the replies of all its messages, more blocks if they do not fit).
  */
 
-#define SMOL_BIN_VERSION (1)
+#define SMOL_BIN_VERSION (2)
 
 #define SMOL_BIN_BLOCK_MIN (5u)
 #define SMOL_BIN_BLOCK_MAX (64u)
@@ -40,6 +40,13 @@
 #define BIN_MSG_SOF_LOG_START (0x08u)      // start bus frame, count -> ok (0/1), capacity
 #define BIN_MSG_SOF_LOG_INFO (0x09u)       // -> state, count, first bus frame, first TIMER1 x8 low 32 bits, saturated entries
 #define BIN_MSG_SOF_LOG_GET (0x0au)        // index -> index, number n (0..8), then 8 pairs: frame step, deviation (0.83 ns units). Pairs after n are 0.
+// motion queue (smol_motion.h). Positions nrev from the motion origin, velocity nrev/s, acceleration nrev/s^2, jerk nrev/s^3, times bus ns.
+#define BIN_MSG_MOT_ENABLE (0x0bu)         // on (1: enable or clear a fault, new origin; 0: disable) -> result (smol_mot_err_t), state
+#define BIN_MSG_MOT_PUSH (0x0cu)           // start (bus ns, -1: at the end of the queue), duration (ns), end p, v, a, j -> result (smol_mot_err_t), queued, free
+#define BIN_MSG_MOT_STATUS (0x0du)         // -> state, fault, queued, done, pushed, bus time now, end time of the queue, reference (nrev), following error (1/1000 counts), log count
+#define BIN_MSG_MOT_ABORT (0x0eu)          // -> state: brake now, fault ABORT
+#define BIN_MSG_MOT_LOG_GET (0x0fu)        // index -> index, n (0..2), then 2 samples: bus time low 32 bits (ns), reference (nrev), error (1/1000 counts), i_q (uA). Samples after n are 0.
+#define BIN_MSG_MOT_SET (0x10u)            // setting (smol_mot_set_t), value (nrev/s^k, loops; -1: no change) -> ok (0/1), value
 #define BIN_MSG_REPLY (0x80u)
 // device to host, not a reply
 #define BIN_MSG_HELLO (0xc0u)              // version: binary mode started

@@ -1,6 +1,8 @@
 #include "smol_foc.h"
 
 #include "smol_lqg.h"
+#include "smol_motion.h"
+#include "smol_usb_time.h"
 #include "smol_motor_dyn.h"
 #include "smol_motor_param.h"
 #include "smol_servo.h"
@@ -86,9 +88,11 @@ typedef enum {
 	FOC_TORQUE = 0,
 	FOC_SPEED,
 	FOC_POS,
+	// motion queue (smol_motion.h): the reference comes from the timestamped segments
+	FOC_MOTION,
 } foc_mode_t;
 
-static const char* const _mode_names[] = {"torque", "speed", "position"};
+static const char* const _mode_names[] = {"torque", "speed", "position", "motion"};
 
 typedef enum {
 	FOC_CMD_NONE = 0,
@@ -96,6 +100,9 @@ typedef enum {
 	FOC_CMD_SPEED,
 	FOC_CMD_POS,
 	FOC_CMD_MOVE,
+	// motion mode on (origin = the position reference, only at rest), off (position hold, only at rest)
+	FOC_CMD_MOTION,
+	FOC_CMD_MOTION_OFF,
 } foc_cmd_type_t;
 
 typedef enum {
@@ -211,6 +218,8 @@ static struct {
 	// model R (Ohm), output angle advance (s)
 	float r;
 	float t_out;
+	// the state time after the loop wrap (ns): the time of the motion reference of a loop
+	int32_t t_ref_ns;
 	// current transform: the time of the mean current sample before the state (s, 0 with i_delay off), the skew correction (2 x 2, s)
 	float t_ci;
 	float ske[4];
@@ -333,6 +342,8 @@ static struct {
 	float p33_c;
 	// position at the start of RUN
 	int32_t x0;
+	// motion mode: the origin of the motion positions (Q16 counts)
+	int64_t org;
 	// mode and setpoints
 	foc_mode_t mode;
 	uint32_t cmd_seen;
@@ -735,6 +746,9 @@ static bool __not_in_flash_func(_take_cmd)(void) {
 		return false;
 	_s.cmd_seen = sq;
 	const foc_mode_t m0 = _s.mode;
+	// another mode ends the motion mode (core 0 does not send these in motion mode)
+	if ((m0 == FOC_MOTION) && (type != FOC_CMD_MOTION) && (type != FOC_CMD_MOTION_OFF))
+		smol_motion_core1_off();
 	switch (type) {
 		case FOC_CMD_IQ:
 			_s.mode = FOC_TORQUE;
@@ -746,6 +760,26 @@ static bool __not_in_flash_func(_take_cmd)(void) {
 			_s.mode = FOC_SPEED;
 			_s.w_set = _clampf(f, _k.v_max);
 			break;
+		case FOC_CMD_MOTION: {
+			// at rest: the trajectory of the position mode is at its target, or the motion queue holds
+			const bool rest_pos = (m0 == FOC_POS) && (_s.v == 0.0f) && (_s.acc == 0.0f) && (_s.xr_i == _s.xt) && (_s.xr_f == 0.0f);
+			const bool rest_mot = (m0 == FOC_MOTION) && smol_motion_core1_at_rest();
+			if (rest_pos || rest_mot) {
+				_s.org = (int64_t)((uint64_t)(int64_t)_s.xr_i << 16) + (int64_t)(int32_t)(_s.xr_f * 65536.0f);
+				_s.mode = FOC_MOTION;
+				smol_motion_core1_enter(true);
+			}
+			else
+				smol_motion_core1_enter(false);
+			return true;
+		}
+		case FOC_CMD_MOTION_OFF:
+			if ((m0 == FOC_MOTION) && smol_motion_core1_at_rest()) {
+				_s.mode = FOC_POS;
+				_s.xt = _s.xr_i;
+				smol_motion_core1_off();
+			}
+			return true;
 		case FOC_CMD_POS:
 		case FOC_CMD_MOVE:
 			if (m0 != FOC_POS) {
@@ -916,7 +950,26 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 
 	// reference
 	float ex = 0.0f;
-	if (_s.mode == FOC_POS) {
+	uint32_t t_mot = 0;
+	int64_t p_mot = 0;
+	if (_s.mode == FOC_MOTION) {
+		// the motion queue at the state time of this loop (bus time)
+		t_mot = smol_usb_time_bus_ns32_safe(smol_servo_loop_wrap_clocks()) + (uint32_t)_k.t_ref_ns;
+		float mv, ma;
+		smol_motion_step(t_mot, &p_mot, &mv, &ma);
+		const int64_t x = _s.org + p_mot;
+		_s.xr_i = (int32_t)(x >> 16);
+		_s.xr_f = (float)(uint32_t)(x & 0xffff) * (1.0f / 65536.0f);
+		_s.v = mv;
+		_s.acc = ma;
+		_s.xt = _s.xr_i;
+		ex = (float)(_s.xr_i - _s.est_i) + (_s.xr_f - _s.est_f);
+		if (_absf(ex) > _k.follow) {
+			_fault(FOC_FAULT_FOLLOW, ex, out);
+			return;
+		}
+	}
+	else if (_s.mode == FOC_POS) {
 		_traj_step();
 		ex = (float)(_s.xr_i - _s.est_i) + (_s.xr_f - _s.est_f);
 		if (_absf(ex) > _k.follow) {
@@ -991,6 +1044,8 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 
 	_win_add(ex, wm, i_dem, iq, id, um, i1, i2);
 	_trace_add(wm, i_dem, iq);
+	if (_s.mode == FOC_MOTION)
+		smol_motion_core1_log(t_mot, p_mot, ex, i_dem);
 }
 
 /**
@@ -1233,6 +1288,7 @@ static int _prepare(void) {
 		const double t_s = 1e-9 * (double)lt.u_time_ns - 1.5 / (double)FOC_FLOOP;
 		const double t_adv_timing = 1e-9 * (double)(lt.enc_age_ns + lt.u_time_ns);
 		_k.t_out = (float)(1.5 / (double)FOC_FLOOP + ((double)m.t_adv - t_adv_timing));
+		_k.t_ref_ns = (int32_t)lround(1e9 * t_s);
 		if (fabs((double)m.t_adv - t_adv_timing) > 1e-6)
 			warn_println("foc: t_adv %.1f us is not the timing value %.1f us: the output angle moves by %.1f us", 1e6 * (double)m.t_adv, 1e6 * t_adv_timing, 1e6 * ((double)m.t_adv - t_adv_timing));
 		const double i_age = ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
@@ -1315,6 +1371,10 @@ static bool _check_run(void) {
 		warn_println("foc: the servo does not run (foc_start)");
 		return false;
 	}
+	if (smol_motion_active()) {
+		warn_println("foc: motion mode: no setpoints (mot_disable first)");
+		return false;
+	}
 	return true;
 }
 
@@ -1329,11 +1389,29 @@ static void _print_win(uint32_t idx) {
 	const float t_s = (float)_win_n[slot] / FOC_FLOOP;
 	const uint32_t md = _win_mode[slot];
 	info_println("foc: %.2f s %s: x %.4f rev (target %.4f, v_ref %.3f rev/s), e_x mean %.2f rms %.2f max %.2f counts, w %.3f rev/s, i_q %.1f mA (ref %.1f), i_d %.1f mA, load %.1f mA, v_e %.3f V, |u| %.2f V, i1 %.1f i2 %.1f mA, sat %" PRIu32 ", enc bad %" PRIu32 ", J %.1f g cm^2",
-		t_s, (md < 3u) ? _mode_names[md] : "?", f[9] / (float)FOC_CPT, f[10] / (float)FOC_CPT, f[11], em, er, f[3], f[4] / n / FOC_TWO_PI, 1e3f * f[6] / n, 1e3f * f[5] / n, 1e3f * f[7] / n, 1e3f * f[14] / n, f[15] / n, f[8] / n, 1e3f * f[12] / n, 1e3f * f[13] / n,
+		t_s, (md < 4u) ? _mode_names[md] : "?", f[9] / (float)FOC_CPT, f[10] / (float)FOC_CPT, f[11], em, er, f[3], f[4] / n / FOC_TWO_PI, 1e3f * f[6] / n, 1e3f * f[5] / n, 1e3f * f[7] / n, 1e3f * f[14] / n, f[15] / n, f[8] / n, 1e3f * f[12] / n, 1e3f * f[13] / n,
 		_win_sat[slot], _win_bad[slot], 1e7f * _k.j0 * (1.0f + f[16] / n));
 }
 
+static void _core0_run(void);
+
 void smol_foc_core0_run(void) {
+	_core0_run();
+	smol_motion_core0_run();
+}
+
+bool smol_foc_is_running(void) {
+	return _running;
+}
+
+bool smol_foc_motion_request(bool on) {
+	if (!_running || (smol_servo_loop_state() != SMOL_LOOP_CONTROL) || (_s.phase != FOC_PH_RUN))
+		return false;
+	_send_cmd(on ? FOC_CMD_MOTION : FOC_CMD_MOTION_OFF, 0.0f, 0);
+	return true;
+}
+
+static void _core0_run(void) {
 	if (_dumping) {
 		const uint32_t nt = _tr_n;
 		for (uint32_t k = 0; (k < 32u) && (_dump_i < nt); ++k, _dump_i += _dump_step) {
