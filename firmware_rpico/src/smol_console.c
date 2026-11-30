@@ -64,11 +64,16 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 			char* end = NULL;
 			unsigned long v = strtoul(args, &end, 10);
 			if ((end == args) || !smol_usb_time_calibrate((uint32_t)v)) {
-				warn_println("usage: usb_time [samples 1..%u]", (unsigned)SMOL_USB_TIME_CAL_MAX_SAMPLES);
+				warn_println("usage: usb_time [samples 1..%u], or no read accepted", (unsigned)SMOL_USB_TIME_CAL_MAX_SAMPLES);
+				smol_usb_time_print_last_reads();
 				return;
 			}
 		}
 		smol_usb_time_print();
+	}
+	else if (0 == strcmp("usb_rx", cmd)) {
+		// usb_rx: print the arrival of the last console OUT packet (USB IRQ stamp, smol_usb_time.c)
+		smol_usb_time_print_rx();
 	}
 	else if (0 == strcmp("usb_sync", cmd)) {
 		// usb_sync: print the SOF filter (smol_usb_time.c), usb_sync <host frame>: set the bus frame offset, then print
@@ -82,6 +87,20 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		}
 		smol_usb_time_print_sync();
 	}
+#ifdef DEBUG_USB_TIME_PULSE_GPIO
+	else if (0 == strcmp("usb_pulse", cmd)) {
+		// usb_pulse: print, usb_pulse 1: start the bus time pulses (smol_usb_time.c), usb_pulse 0: stop them
+		if (0 == strcmp("1", args))
+			smol_usb_time_pulse_set(true);
+		else if (0 == strcmp("0", args))
+			smol_usb_time_pulse_set(false);
+		else if (args[0] != 0) {
+			warn_println("usage: usb_pulse [0|1]");
+			return;
+		}
+		smol_usb_time_pulse_print();
+	}
+#endif
 #ifdef DEBUG_USB_TIME_TEST
 	else if (0 == strcmp("usb_time_test", cmd)) {
 		// usb_time_test <s>: call smol_usb_time_bus_ns32_safe() from core 1 and from ISRs for s seconds, then print

@@ -146,6 +146,175 @@ Result, 60 s, synced:
 
 - Log the raw SOF residuals, and calculate the Allan deviation. Use it to set KF_Q_RATE, KF_Q_OFFSET and KF_SOF_SIGMA_NS, or to add a state for correlated jitter.
 
+## Two-board test with the scope, 2026-11-29
+
+Board 1 (58F27A2B75136A06) on Acroname hub port 2, board 2 (33FCAA4CC6FFFAB1) on port 1. Same hub, same firmware. Bridge off, servo loop running (state OFF). Scope digital inputs: D0 = board 2 GPIO 13, D8 = board 1 GPIO 13.
+
+### Method
+
+- Test build: `DEBUG_USB_TIME_PULSE_GPIO 13` (`smol_servo_parameters.h`, off by default). Built in `firmware_rpico/build-pulse` with `-DDEBUG_USB_TIME_PULSE_GPIO=13` added to `CMAKE_C_FLAGS`. GPIO 13 then replaces the PWM IRQ marker.
+- Console: `usb_pulse 1` starts the pulses, `usb_pulse` prints the statistics.
+- After the sync, the core 0 main loop outputs a pulse at each bus time k * 1 ms + 0.5 ms. Width 2 us, and 6 us if k % 16 == 0. Both boards have the same frame numbers mod 2048, thus the wide pulses identify the same frame on both boards.
+- First version: the main loop did a pulse only if it came back within 200 us before the edge. Approx. 40 % of the frames had no pulse (estimated main loop period approx. 340 us, not measured). Final version: TIMER1 alarm ISR, a pulse in each frame (see "Pulse from a TIMER1 alarm").
+- Sync: `usb_sync 2000000` on both boards, then 60 s of wait (XOSC warm-up after a reset).
+- Captures: 20 captures of 0.24 s (8 ns per sample, digital only), 2 s apart, then one capture of 1.07 s. Scripts (scratchpad): `tools/cap_dig.py`, `tools/ana_sof.py` (pairs), `tools/ana_res.py` (each board against a line fit on the scope clock).
+
+### Pulse output: problems and fixes
+
+The first versions had errors in the pulse output itself, not in the bus time. Each fix was verified on the scope.
+
+1. Poll on TIMER1 (`timerawl`): steps of 56 to 200 ns, for some phases of the servo loop. Probable cause: bus stalls of the TIMER1 read. Fix: wait on the core cycle counter (DWT CYCCNT, no bus access). A pair CYCCNT, TIMER1, CYCCNT gives the offset. 96 % of the pairs are 7 cycles, the others 9 to 15+. The firmware accepts only 7-cycle pairs.
+2. Check: CYCCNT - TIMER1 at the pair is constant (board 1: 0 cycles change in 76414 pulses, board 2: -1 cycle in 573 of 74983).
+3. Map check: at each pulse, the firmware calculates the bus time of a fixed TIMER1 time again (new each second). Change between two pulses: -3..+3 ns, no jumps larger than 5 ns. Thus the bus time map is smooth.
+4. Poll loop quantization: a loop of load CYCCNT, compare, branch takes approx. 6 cycles. The edge was then 0..5 cycles (0..40 ns) late, and the delay changed slowly with the target phase: a sawtooth with steps of 40 ns on the scope. Fix: poll until 40 cycles or fewer are left, read CYCCNT once, then jump into a sled of 64 single-cycle instructions (`mov r8, r8`). The jump point gives a constant delay to the SIO write. Check: CYCCNT after the SIO write minus the target is 12..16 cycles (12 or 13 in 97 %).
+5. GCC inlined the static `__not_in_flash_func` functions into their caller in flash (`smol_usb_time_run()`). Thus the code ran from flash, not from RAM. `__no_inline_not_in_flash_func` keeps them in RAM. The pre-existing `_sample()` (calibration, interrupts off) is possibly inlined into `smol_usb_time_calibrate()` in flash in the same way: it has no symbol of its own. Not changed.
+
+### Result (main loop version, approx. 35 % of the frames as pairs)
+
+| Value | Result |
+|---|---|
+| Pairs (20 captures, approx. 60 s) | 1659, all wide pulses agree |
+| Board 1 - board 2, mean | +1.4 ns |
+| Board 1 - board 2, sd (all pairs) | 7.1 ns |
+| Board 1 - board 2, max abs | 24 ns (p1 -16 ns, p99 +16 ns) |
+| Mean of each capture | -13.1..+7.4 ns, sd 4.4 ns |
+| 1.07 s capture, 50 ms means | -10..+5 ns |
+| Each board against a line fit, rms in one capture | 2.3..6.4 ns |
+| Rate of the two bus times, difference in one capture | mostly less than 50 ppb |
+
+- The scope samples at 8 ns, thus each edge has a quantization of approx. 2.3 ns rms. The difference of two edges has approx. 3.3 ns rms from the scope only.
+- The filters had no rejects and no resets during the test. Innovation rms 28 ns on both boards.
+- Thus the bus times of the two boards on the same hub agree to approx. 7 ns rms, within +-24 ns. A part of this is the scope and the edge output.
+- This test does not measure the absolute error against the host frame time. A constant offset that is the same on both boards (bias of C, SOF detection delay, hub delay) is not visible in the difference.
+- Before the fixes, an earlier run had a difference of up to 200 ns. That was the pulse output, not the sync (see above).
+
+### Pulse from a TIMER1 alarm (all frames)
+
+- TIMER1 alarm 0 (core 0, `TIMER1_IRQ_0`, priority 0) starts 20 us before each edge. The ISR (in RAM) has all interrupts off until after the edge. It calculates the edge time with `smol_usb_time_bus_ns32_safe()`, does the pair read and the cycle-exact edge, then sets the alarm for frame k + 1.
+- The main loop only starts the chain. It starts it again if the ISR did not run within 2 ms after the alarm time.
+- Accounting in the firmware (`usb_pulse`): each frame from the first edge to the last ISR run is a pulse, a late frame (less than 2 us left at the ISR start), or a lost frame (before a restart). Frames that are none of these are printed as "not accounted".
+- Interrupts are off for approx. 22 to 26 us in each 1 ms (approx. 2.5 % of core 0).
+
+Run 2026-11-29 (both boards, approx. 3.7 min from the start of the pulses):
+
+| Value | Board 1 | Board 2 |
+|---|---|---|
+| Frames | 222763 | 222759 |
+| Pulses | 222763 | 222759 |
+| Late, lost, not accounted | 0, 0, 0 | 0, 0, 0 |
+| Chain starts | 1 | 1 |
+| ISR start to edge, minimum | 16.7 us | 14.4 us |
+| Edge delay (CYCCNT after the SIO write - target) | 12..17 cycles (12 or 13 in 94 %) | 12..17 cycles (12 or 13 in 93 %) |
+| CYCCNT - TIMER1 offset change | 0 cycles, -1 cycle in 0.4 % | 0 cycles, -1 cycle in 0.8 % |
+| Map check | -1..+2 ns, no jumps | -1..+1 ns, no jumps |
+
+Scope (`tools/ana_gaps.py`): 20 captures of 0.24 s and one of 1.07 s, after 60 s.
+
+- Each board: 5872 edges of 5872 expected, no interval other than 1 ms (+-1 us), the wide pulses every 16 frames with no error.
+- Pairs: 5872 of 5872, all wide pulses agree.
+
+| Value | Result |
+|---|---|
+| Board 1 - board 2, 20 captures (4800 pairs) | mean -1.0 ns, sd 7.5 ns, max abs 24 ns (p1 -16, p99 +16 ns) |
+| Mean of each capture | -7.3..+13.0 ns, sd 4.8 ns |
+| 1.07 s capture (1072 pairs) | mean -1.5 ns, sd 5.4 ns, max abs 16 ns, 50 ms means -6.2..+3.4 ns |
+| Values of the difference (8 ns steps) | -24: 38, -16: 193, -8: 1400, 0: 2090, +8: 865, +16: 213, +24: 1 |
+
+- The result agrees with the main loop version (sd 7.1 ns). Thus the frames that had no pulse in that version did not hide a different behavior.
+- Each frame in the captures has a pulse on both boards. Thus the result includes all frames, not a sample.
+
+## Calibration code: flash or RAM, 2026-11-29
+
+- `_sample()` (the triple reads, interrupts off) was marked `__not_in_flash_func`, but GCC inlined it into `smol_usb_time_calibrate()` in flash (disassembly: the `SOF_TIMESTAMP_RAW` read at 0x1001ae80). Thus all calibration results in this note are from code in flash, through the XIP cache.
+- Test: `__no_inline_not_in_flash_func` (code in RAM). In RAM, the triple read takes 7 ticks (245 of 254 reads), not 4. With the limit of 4 ticks, no read was accepted, and the calibration failed. Probable cause: the instruction fetch from SRAM and the register reads use the same bus. Not verified.
+- The limit must be the normal (undelayed) read width. A larger limit accepts delayed reads, and a smaller limit rejects all reads.
+
+Comparison, 256 triples, approx. 1.3 s apart, test firmware, both boards:
+
+| Code | Calibrations | Intersection width | Error of the prediction from the previous calibration |
+|---|---|---|---|
+| Flash (XIP cache), limit 4, run 1 | 10 | 34.2 ns (one: 13.3 ns) | -0.4..+0.4 ns, one time +10.8 ns and then -10.4 ns (board 1) |
+| RAM, limit 7 | 20 | 54.2 ns | -0.4..+0.4 ns in all 20 |
+| Flash (XIP cache), limit 4, run 2 | 20 | 34.2 ns in all 20 | -0.4..+0.4 ns in all 20 |
+
+- Decision (user, 2026-11-29): `_sample()` stays in flash, limit 4 ticks. The bound of C is +-17 ns (RAM: +-27 ns).
+- The marker is now plain `static`, with a comment that the function runs from flash on purpose.
+- The one outlier of run 1 did not occur again in run 2 (20 calibrations). Its cause is not known.
+- The read bias of C changes with the code placement. It is the same on all boards with the same firmware.
+- A failed `usb_time <n>` now prints the read widths of the attempt (`smol_usb_time_print_last_reads()`).
+
+## Host sync on macOS, 2026-11-29
+
+Tool: `firmware_rpico/tools/usb_time_host.c` (C, IOKit, build command in the file header). Commands: `list`, `sample`, `sync`.
+
+Goal:
+
+- The host gives the 64-bit frame number to `usb_sync` (the frame epoch).
+- The host gets a map from `mach_absolute_time()` to bus time, for commands with a bus time stamp.
+
+### macOS frame time functions (IOUSBDeviceInterface300)
+
+Bench: MacBook (AppleT8132 xHCI), Acroname hub, board 2. 20 s, approx. 1 kHz with a random interval.
+
+- `GetBusFrameNumber`, `GetBusMicroFrameNumber` and `GetBusFrameNumberWithTime` all give the same data on this Mac:
+  - The time is the time of the call (approx. 1–2 µs after the call starts), not the start of the frame. The header text of `GetBusFrameNumberWithTime` says "beginning of that USB frame". That is not true on this Mac.
+  - The microframe value is always frame × 8. It has no information below 1 ms.
+- Call duration: median 3 µs, p99 35–50 µs, max a few ms (preemption).
+- A fixed 1 kHz sample rate locks the read phase to the frames, which gives wrong fits. The tool uses a random interval of 0.5–1.5 periods.
+- Method: with a random phase, the time minus the frame start is uniform in 0..1 ms. The tool fits a line to the minimum of each bin of 100 samples, minus 1 ms / 101 (the mean of a bin minimum). A plain least-squares fit has a rate error of approx. 10 ppm in 2 s.
+- Result (edge lines):
+  - The three functions agree within 0.7 µs.
+  - Check: all samples are between the edge and the edge + 1 ms, within ±0.6 µs (p0 and p99.9).
+  - Rate: mach time vs bus frames +0.3..+1.1 ppm in 10–20 s runs. The fit noise is approx. 0.35 ppm in 10 s.
+- Not known: the delay from the frame register change to the SOF on the wire, and the hub delay. This bias is the same for all devices on one bus.
+
+### Frame epoch and round trips (`sync`)
+
+1. The tool makes the map from 10 s of samples.
+2. It sends `usb_sync <host frame>`.
+3. It sends `usb_sync` 100 times. For each round trip, it calculates the device bus time at `process_line` from the `bus time now` line minus the log time difference.
+
+| board | device − map(send), p0 | p50 | map(reply) − device, p0 | p50 |
+|---|---|---|---|---|
+| 2 | 9.80 ms | 10.36 ms | 0.75 ms | 0.82 ms |
+| 1 | 9.81 ms | 10.32 ms | 0.76 ms | 0.83 ms |
+
+- Both bounds are positive: the map and the frame epoch are consistent.
+- The frame epoch error (host frame − device bus frame) is in −9.8..+0.75 ms, thus −9..0 frames. This test does not show that it is 0. The IRQ stamp test below does.
+- The lower bound is loose: the device processes the line approx. 10 ms after the host writes it (character echo and log output in the main loop). Each console line takes approx. 11 ms to print.
+- Each `usb_sync` print clears the filter statistics.
+- Both boards get the low 11 bits from the same SOF stream, so the frame epoch error is the same on both. The scope test showed that the frame marks agree.
+
+### Arrival stamp in the USB IRQ (`usb_rx`), 2026-11-29
+
+- Firmware (smol_usb_time.c): a shared USBCTRL_IRQ handler `_rx_irq` (RAM) records TIMER1 and the SOF frame number (`SOF_RD`) when the CDC OUT endpoint 0x02 gets a packet (`buf_status` bit 5).
+  - The SDK puts a handler with the same order priority at the head of the chain. It is installed after the stdio_usb init, with the highest order priority, so it runs before the TinyUSB handler clears `buf_status`.
+  - Console: `usb_rx` prints the last arrival (SOF frame, TIMER1, bus time) and the bus time now.
+- Host tool: the round trips use `usb_rx`. There are two bounds, and each is valid alone:
+  - send side: arrival stamp − map(send)
+  - reply side: map(arrival of the `process_line` log line) − bus time at `process_line`
+- Frame check without the filter: the SOF frame number at arrival − the map frame at the send (mod 2048).
+- Cause of the 10 ms console delay: the main loop reads one character per pass and redraws the echo line for each character.
+
+Result, 200 round trips per board, both boards (two runs, the second after a fix of the print):
+
+| board | arrival − map(send), p0 | p50 | map(reply) − device, p0 | p50 | epoch error window | SOF frame − map frame |
+|---|---|---|---|---|---|---|
+| 2 | 51–59 µs | 76–83 µs | 385–399 µs | 453–465 µs | −0.059..+0.399 ms | 0: 164–180, +1: 20–36 |
+| 1 | 52–57 µs | 78–83 µs | 387–398 µs | 448–459 µs | −0.057..+0.398 ms | 0: 166–187, +1: 13–34 |
+
+- The window is narrower than 1 ms and contains 0. The frame epoch error is a whole number of frames, so it is 0. The macOS frame number (`GetBusFrameNumber`) is the frame number of the SOF packets on the wire.
+- The frame check agrees: the packet arrives in the frame of the send, or in the next frame.
+- Host write to device IRQ: min approx. 52 µs, median approx. 80 µs.
+- An error that I fixed: the log macros declare a local `t`, which hid the variable `t` in the `usb_rx` print arguments (wrong TIMER1 value in the first run; the bus time was correct).
+- Found in this test: the `main.c` TIMER1 init (`smol_hires_time_init()`) put the words of TIMER0 in the wrong positions: `time_us = (timelr << 32) | timehr`. TIMER1 thus did not start at TIMER0 × 150. The SOF time base uses only TIMER1 differences, so the results above are not affected.
+  - Fixed 2026-11-29 (user approval): `(timehr << 32) | timelr`, with TIMELR read first. Check on both boards: TIMER1 / 150 at the `usb_rx` arrival plus (bus time now − arrival bus time) is the log time of the line, within a few µs. The round trips after the fix: window −0.059..+0.391 ms (board 2), −0.058..+0.392 ms (board 1), SOF frame − map frame 0 or +1.
+
+### Next steps for host sync
+
+- Absolute bias of the host map (frame register change to the SOF on the wire, hub delay): not measured. It is the same for all devices on one bus.
+- The IOUSBHost `referenceMicroframeWithTime` was not tested. It possibly needs a device capture.
+
 ## Expected accuracy
 
 - USB counter to TIMER1, in one calibration: repeatable to approx. 0.4 ns with 32 or more triples, approx. 1.1 ns RMS with 8 accepted triples. Absolute bias: in +-17 ns, constant.
@@ -155,5 +324,7 @@ Result, 60 s, synced:
 ## Open items
 
 - Absolute accuracy: output a GPIO edge at a predicted SOF time, and compare it with the SOF packet on D+/D- on a scope. This test measures the bias of C and the SOF detection delay.
-- Log the SOF timestamp of each frame (SOF IRQ) to measure the SOF jitter of each frame. Compare two devices on the same hub.
+- Log the SOF timestamp of each frame (SOF IRQ) to measure the SOF jitter of each frame. Compare two devices on the same hub. (The two-board bus time comparison on the same hub was done on 2026-11-29: 7 ns rms, see above.)
+- Two boards behind different hubs, or at different hub depths.
 - Do a longer drift log with the chip temperature.
+- Host sync: the frame epoch is verified (0 frames). The absolute bias of the host map in µs is not measured (see "Host sync on macOS").

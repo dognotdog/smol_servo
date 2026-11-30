@@ -12,7 +12,9 @@
 #define SMOL_USB_TIME_CAL_MAX_SAMPLES (256u)
 // number of accepted triple reads of the calibration at USB mount and resume
 #define SMOL_USB_TIME_CAL_MOUNT_SAMPLES (8u)
-// a triple read is accepted only if TIMELR to TIMELR is this number of TIMER1 ticks or less (bench 2026-11-23: 4 ticks in 93 % of reads, the others are bus contention)
+// a triple read is accepted only if TIMELR to TIMELR is this number of TIMER1 ticks or less.
+// _sample() runs from flash (XIP cache): 4 ticks in 93 % of reads, the others are bus contention (bench 2026-11-23).
+// The limit must be the normal width: from RAM the normal width is 7 ticks (bench 2026-11-29), and a limit of 4 then rejects all reads.
 #define SMOL_USB_TIME_MAX_READ_TICKS (4u)
 // maximum number of triple reads for each accepted read, before the calibration stops
 #define SMOL_USB_TIME_ATTEMPTS_PER_SAMPLE (4u)
@@ -22,6 +24,8 @@
 bool smol_usb_time_calibrate(uint32_t n);
 // true after a calibration
 bool smol_usb_time_is_valid(void);
+// console: the read widths of the last calibration attempt (also a failed one)
+void smol_usb_time_print_last_reads(void);
 // TIMER1 time x8 of a USB counter value (21 bits). t_hint: a TIMER1 time within approx. +-20 ms of the counter value, to resolve the counter wrap.
 int64_t smol_usb_time_from_counter8(uint32_t usb_count, uint64_t t_hint);
 // core 0 main loop: prints the result of a calibration from the mount callback, processes each new SOF in the Kalman filter
@@ -48,6 +52,9 @@ uint32_t smol_usb_time_bus_ns32_safe(uint32_t t_timer1);
 void smol_usb_time_print_sync(void);
 // console: print the calibration statistics and the time of the last SOF
 void smol_usb_time_print(void);
+// console: print the arrival of the last console OUT packet (stamped in the USB IRQ): SOF frame number, TIMER1 time and bus time, and the bus time now.
+// For the host sync check: the host sends "usb_rx" in one write, and the last packet is that command.
+void smol_usb_time_print_rx(void);
 
 // DEBUG_USB_TIME_TEST (smol_servo_parameters.h)
 // test of smol_usb_time_bus_ns32_safe() from core 1 and from ISRs: the contexts of smol_usb_time_test_probe()
@@ -61,3 +68,10 @@ void smol_usb_time_print(void);
 bool smol_usb_time_test_start(uint32_t seconds);
 // RAM. One test call from a context (SMOL_USB_TIME_TEST_*). Returns immediately if no test runs.
 void smol_usb_time_test_probe(uint32_t ctx);
+
+// DEBUG_USB_TIME_PULSE_GPIO (smol_servo_parameters.h)
+// pulse at each bus time k * 1 ms + SMOL_USB_TIME_PULSE_PHASE_NS, after the sync. Width 2 us, 6 us if k % 16 == 0 (a frame marker that two boards share).
+#define SMOL_USB_TIME_PULSE_PHASE_NS (500000)
+// on: start the pulses (also before the sync: the pulses then start at the sync). off: stop them. Prints the statistics.
+void smol_usb_time_pulse_set(bool on);
+void smol_usb_time_pulse_print(void);

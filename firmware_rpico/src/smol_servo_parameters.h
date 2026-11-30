@@ -158,6 +158,8 @@
 // #define DEBUG_BUS_PROBE
 // DEBUG_USB_TIME_TEST: core 1 (idle loop, loop ISR) and a core 0 timer ISR call smol_usb_time_bus_ns32_safe() during a test (smol_usb_time.c). Console: usb_time_test.
 // #define DEBUG_USB_TIME_TEST
+// DEBUG_USB_TIME_PULSE_GPIO: a TIMER1 alarm ISR (core 0) outputs a pulse on this GPIO at each bus time k * 1 ms + 0.5 ms (smol_usb_time.c). Scope test of the bus time of two boards. Console: usb_pulse. GPIO 13 replaces DEBUG_PWM_IRQ_WITH_GPIO.
+// #define DEBUG_USB_TIME_PULSE_GPIO 13
 // DEBUG_PD_BOOT_SILENT_MS: wait this time at boot before the PD sink starts (main.c). The Source gets no GoodCRC, as with the bootrom in BOOTSEL. Test of the PD recovery when the Source stops sending Source_Capabilities.
 // #define DEBUG_PD_BOOT_SILENT_MS 15000
 #ifndef DEBUG_PWMA_COPY_GPIO
@@ -166,7 +168,7 @@
 #else
 #define DEBUG_LOOP_IRQ_WITH_GPIO 9
 #endif
-#ifndef DEBUG_PWM_ADC_GPIO
+#if !defined(DEBUG_PWM_ADC_GPIO) && !(defined(DEBUG_USB_TIME_PULSE_GPIO) && (DEBUG_USB_TIME_PULSE_GPIO == 13))
 #define DEBUG_PWM_IRQ_WITH_GPIO 13
 #endif
 // #define DEBUG_PWM_ADC_IRQ

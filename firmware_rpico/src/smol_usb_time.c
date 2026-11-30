@@ -6,6 +6,7 @@
 #include "hardware/structs/timer.h"
 #include "hardware/structs/usb.h"
 #include "hardware/clocks.h"
+#include "hardware/irq.h"
 #include "hardware/sync.h"
 #include "pico/time.h"
 
@@ -106,7 +107,8 @@ static int64_t _from_counter8(const _usb_time_t* ut, uint32_t usb_count, uint64_
 }
 
 // returns the number of accepted reads, *attempts: the number of all reads
-static uint32_t __not_in_flash_func(_sample)(uint32_t n, uint32_t* attempts) {
+// In flash on purpose: from the XIP cache, a triple read takes 4 ticks. From RAM it takes 7 ticks, and the bound of C is wider (bench 2026-11-29, notes/usb-sof-timesync.md).
+static uint32_t _sample(uint32_t n, uint32_t* attempts) {
 	for (uint32_t w = 0; w < WIDTH_HIST_BINS; ++w)
 		_hist[w] = 0;
 	_width_min = UINT32_MAX;
@@ -205,6 +207,18 @@ bool smol_usb_time_calibrate(uint32_t n) {
 
 	_ut = ut;
 	return true;
+}
+
+void smol_usb_time_print_last_reads(void) {
+	char line[200];
+	int len = snprintf(line, sizeof(line), "usb time: last attempt: read width %" PRIu32 "..%" PRIu32 " ticks, histogram:", _width_min, _width_max);
+	for (uint32_t w = 0; w < WIDTH_HIST_BINS; ++w) {
+		if (_hist[w] > 0)
+			len += snprintf(line + len, sizeof(line) - (size_t)len, " %" PRIu32 "%s:%" PRIu32, w, (w == WIDTH_HIST_BINS - 1u) ? "+" : "", _hist[w]);
+		if (len >= (int)sizeof(line))
+			break;
+	}
+	info_println("%s", line);
 }
 
 bool smol_usb_time_is_valid(void) {
@@ -707,6 +721,367 @@ void smol_usb_time_print(void) {
 	}
 }
 
+#ifdef DEBUG_USB_TIME_PULSE_GPIO
+/**
+ * Scope test of the bus time (console usb_pulse). A pulse at each bus time k * 1 ms + SMOL_USB_TIME_PULSE_PHASE_NS.
+ * Two synced boards on the same bus must output the pulses at the same time. The scope measures the difference.
+ * Width 2 us, 6 us if k % 16 == 0: both boards have the same frame numbers mod 2048, thus the wide pulses are the same frames.
+ *
+ * TIMER1 alarm 0 (core 0, TIMER1_IRQ_0, highest priority) starts PULSE_LEAD_TICKS before each edge. The ISR, with all interrupts off:
+ *   - calculates the TIMER1 time of the edge with smol_usb_time_bus_ns32_safe() (safe in an ISR),
+ *   - reads a CYCCNT/TIMER1 pair, and outputs the edge with _pulse_edge() (constant delay to the SIO write),
+ *   - sets the alarm for frame k + 1.
+ * The core 0 main loop only starts the chain (after usb_pulse 1 and the sync), and starts it again if the alarm was lost.
+ * Each frame from the start gets a pulse, or it is counted: late (the ISR came too late for the edge) or lost (a restart).
+ * The edge time has a quantization of one TIMER1 tick (6.67 ns), plus the constant delay of the SIO write.
+ */
+#include "hardware/gpio.h"
+#include "hardware/irq.h"
+#include "hardware/structs/sio.h"
+#include "hardware/structs/m33.h"
+
+#define PULSE_LEAD_TICKS (3000u)     // 20 us: alarm before the edge
+#define PULSE_MIN_LEFT_NS (2000)     // in the ISR: less time to the edge than this is late
+#define PULSE_START_MIN_NS (100000)  // the main loop starts the chain with an edge at least this far ahead
+#define PULSE_LOST_TICKS (300000u)   // 2 ms after the alarm time without the ISR: the alarm is lost, restart
+#define PULSE_WIDTH_TICKS (300u)
+#define PULSE_MARK_TICKS (900u)
+#define PULSE_MASK (1u << DEBUG_USB_TIME_PULSE_GPIO)
+#define PULSE_ALARM (0u)
+#define PULSE_IRQ TIMER1_IRQ_0
+#define PULSE_PAIR_MAX_CYCLES (7u) // bench 2026-11-29: 96 % of the pairs are 7 cycles, the others 9 to 15+ (bus contention)
+#define PULSE_PAIR_TRIES (64u)
+#define PULSE_PAIR_HIST (16u)
+
+static volatile bool _pulse_on;
+static bool _pulse_init;
+static volatile bool _pulse_armed;      // the chain runs (ISR owned after the start)
+static volatile uint32_t _pulse_alarm;  // TIMER1 low word of the armed alarm
+static int64_t _pulse_k;                // frame of the next edge
+static uint32_t _pulse_t32;             // low 32 bits of the bus time of the next edge, ns
+static int64_t _pulse_k_first;          // frame of the first edge of the chain (statistics)
+static volatile int64_t _pulse_k_last;  // frame of the last ISR run (pulse or late)
+static volatile uint32_t _pulse_count, _pulse_late, _pulse_starts, _pulse_lost, _pulse_pair_bad, _pulse_pair_max;
+static int32_t _pulse_left_min;         // ns from the ISR start to the edge, minimum
+static uint32_t _pulse_pair_hist[PULSE_PAIR_HIST]; // width of all pair reads, cycles
+// check of the map: the bus time of a fixed TIMER1 time (t_ref, new each second) after each pulse. It must change only by a small filter correction.
+#define CHK_JUMP_NS (5)
+#define CHK_LOG (8u)
+typedef struct {
+	int64_t k;
+	int32_t d_ns; // change of the bus time of t_ref since the previous pulse
+} _chk_entry_t;
+static bool _chk_have;
+static uint32_t _chk_t_ref, _chk_b_prev;
+static uint32_t _chk_count, _chk_jumps;
+static int32_t _chk_dmin, _chk_dmax;
+static _chk_entry_t _chk_log[CHK_LOG];
+// CYCCNT - TIMER1 at the pair center, relative to the first pulse (both count clk_sys: must be constant)
+#define OFF_HIST (16)
+static bool _off_have;
+static uint32_t _off_ref;
+static uint32_t _off_hist[OFF_HIST]; // bins -8..+7 cycles, outside: in the end bins
+// CYCCNT after the SIO write, minus c_target (_pulse_edge): must be constant
+#define LAT_HIST (128u)
+static uint32_t _lat_hist[LAT_HIST];
+
+static void __no_inline_not_in_flash_func(_pulse_isr)(void);
+
+static void _pulse_stop(void) {
+	irq_set_enabled(PULSE_IRQ, false);
+	timer1_hw->armed = 1u << PULSE_ALARM;
+	hw_clear_bits(&timer1_hw->inte, 1u << PULSE_ALARM);
+	timer1_hw->intr = 1u << PULSE_ALARM;
+	_pulse_armed = false;
+}
+
+void smol_usb_time_pulse_set(bool on) {
+	if (!_pulse_init) {
+		// core cycle counter
+		m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
+		m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
+		gpio_init(DEBUG_USB_TIME_PULSE_GPIO);
+		gpio_put(DEBUG_USB_TIME_PULSE_GPIO, 0);
+		gpio_set_dir(DEBUG_USB_TIME_PULSE_GPIO, GPIO_OUT);
+		irq_set_exclusive_handler(PULSE_IRQ, _pulse_isr);
+		irq_set_priority(PULSE_IRQ, 0);
+		_pulse_init = true;
+	}
+	_pulse_on = false;
+	_pulse_stop();
+	_pulse_k_first = _pulse_k_last = INT64_MIN;
+	_pulse_count = _pulse_late = _pulse_starts = _pulse_lost = _pulse_pair_bad = _pulse_pair_max = 0;
+	_pulse_left_min = INT32_MAX;
+	for (uint32_t i = 0; i < PULSE_PAIR_HIST; ++i)
+		_pulse_pair_hist[i] = 0;
+	_chk_have = false;
+	_off_have = false;
+	for (uint32_t i = 0; i < OFF_HIST; ++i)
+		_off_hist[i] = 0;
+	for (uint32_t i = 0; i < LAT_HIST; ++i)
+		_lat_hist[i] = 0;
+	_chk_count = _chk_jumps = 0;
+	_chk_dmin = INT32_MAX;
+	_chk_dmax = INT32_MIN;
+	_pulse_on = on;
+}
+
+void smol_usb_time_pulse_print(void) {
+	int64_t k0 = _pulse_k_first, k1 = _pulse_k_last;
+	uint32_t count = _pulse_count, late = _pulse_late, lost = _pulse_lost;
+	int64_t frames = ((k0 != INT64_MIN) && (k1 != INT64_MIN)) ? (k1 - k0 + 1) : 0;
+	// each frame from the first edge to the last ISR run is a pulse, a late frame, or a frame lost before a restart
+	int64_t unaccounted = frames - (int64_t)count - (int64_t)late - (int64_t)lost;
+	info_println("usb pulse: %s, GPIO %d, %s, frames %" PRId64 "..%" PRId64 " (%" PRId64 "): %" PRIu32 " pulses, %" PRIu32 " late, %" PRIu32 " lost (%" PRIu32 " starts), %" PRId64 " not accounted",
+	             _pulse_on ? "on" : "off", DEBUG_USB_TIME_PULSE_GPIO, smol_usb_time_is_synced() ? "synced" : "not synced",
+	             (k0 == INT64_MIN) ? 0 : k0, (k1 == INT64_MIN) ? 0 : k1, frames, count, late, lost, _pulse_starts, unaccounted);
+	info_println("usb pulse: ISR start to edge min %" PRId32 " ns, CYCCNT/TIMER1 pair max %" PRIu32 " cycles, %" PRIu32 " pairs not accepted",
+	             (_pulse_left_min == INT32_MAX) ? 0 : _pulse_left_min, _pulse_pair_max, _pulse_pair_bad);
+	char line[200];
+	int len = snprintf(line, sizeof(line), "usb pulse: CYCCNT/TIMER1 pair width histogram (cycles, all reads, limit %u):", (unsigned)PULSE_PAIR_MAX_CYCLES);
+	for (uint32_t i = 0; i < PULSE_PAIR_HIST; ++i) {
+		if (_pulse_pair_hist[i])
+			len += snprintf(line + len, sizeof(line) - (size_t)len, " %" PRIu32 "%s:%" PRIu32, i, (i == PULSE_PAIR_HIST - 1u) ? "+" : "", _pulse_pair_hist[i]);
+		if (len >= (int)sizeof(line))
+			break;
+	}
+	info_println("%s", line);
+	len = snprintf(line, sizeof(line), "usb pulse: CYCCNT - TIMER1 offset change histogram (cycles -8..+7, end bins open):");
+	for (int i = 0; i < OFF_HIST; ++i)
+		if (_off_hist[i])
+			len += snprintf(line + len, sizeof(line) - (size_t)len, " %d:%" PRIu32, i - 8, _off_hist[i]);
+	info_println("%s", line);
+	len = snprintf(line, sizeof(line), "usb pulse: edge latency histogram (CYCCNT after the SIO write - target, cycles):");
+	for (uint32_t i = 0; i < LAT_HIST; ++i)
+		if (_lat_hist[i])
+			len += snprintf(line + len, sizeof(line) - (size_t)len, " %" PRIu32 "%s:%" PRIu32, i, (i == LAT_HIST - 1u) ? "+" : "", _lat_hist[i]);
+	info_println("%s", line);
+	info_println("usb pulse: map check: %" PRIu32 " checks, change of the bus time of t_ref %" PRId32 "..%" PRId32 " ns, %" PRIu32 " jumps (> %d ns)",
+	             _chk_count, _chk_count ? _chk_dmin : 0, _chk_count ? _chk_dmax : 0, _chk_jumps, CHK_JUMP_NS);
+	for (uint32_t i = 0; (i < CHK_LOG) && (i < _chk_jumps); ++i) {
+		_chk_entry_t e = _chk_log[(_chk_jumps - 1u - i) % CHK_LOG];
+		info_println("usb pulse: jump k %" PRId64 ": %" PRId32 " ns", e.k, e.d_ns);
+	}
+}
+
+// ISR: the map check with the ISR-safe 32-bit bus time
+static void __no_inline_not_in_flash_func(_pulse_check)(int64_t k, uint32_t now) {
+	if (!_chk_have || ((now - _chk_t_ref) > 150000000u)) {
+		_chk_t_ref = now;
+		_chk_b_prev = smol_usb_time_bus_ns32_safe(now);
+		_chk_have = true;
+		return;
+	}
+	uint32_t bb = smol_usb_time_bus_ns32_safe(_chk_t_ref);
+	int32_t d = (int32_t)(bb - _chk_b_prev);
+	_chk_count += 1;
+	if (d < _chk_dmin)
+		_chk_dmin = d;
+	if (d > _chk_dmax)
+		_chk_dmax = d;
+	if ((d > CHK_JUMP_NS) || (d < -CHK_JUMP_NS)) {
+		_chk_log[_chk_jumps % CHK_LOG] = (_chk_entry_t){.k = k, .d_ns = d};
+		_chk_jumps += 1;
+	}
+	_chk_b_prev = bb;
+}
+
+/**
+ * The edge: wait on CYCCNT, set the GPIO, wait, clear it.
+ * A plain poll loop (load CYCCNT, compare, branch) takes approx. 6 cycles per pass: the edge is then 0..5 cycles late, and the delay changes slowly
+ * with the target phase (bench 2026-11-29: a sawtooth of 40 ns). Thus: poll until EDGE_COARSE cycles or fewer are left, read CYCCNT once,
+ * then jump into a sled of single-cycle instructions at the point that gives a constant delay to the SIO write.
+ * Returns CYCCNT just after the SIO write, minus c_target (the check: it must be constant).
+ */
+#define EDGE_COARSE (40)
+#define EDGE_K (0)
+#define EDGE_SLED (64)
+
+static uint32_t __no_inline_not_in_flash_func(_pulse_edge)(uint32_t c_target, uint32_t c_end, uint32_t mask) {
+	volatile uint32_t* cyc = &m33_hw->dwt_cyccnt;
+	while ((int32_t)(c_target - *cyc) > EDGE_COARSE)
+		;
+	int32_t n = (int32_t)(c_target - *cyc) - EDGE_K;
+	if (n < 0)
+		n = 0;
+	if (n > EDGE_SLED - 1)
+		n = EDGE_SLED - 1;
+	uint32_t after;
+	__asm volatile(
+		"adr r12, 1f\n"
+		"sub r12, r12, %[n], lsl #1\n"
+		"orr r12, r12, #1\n"
+		"bx r12\n"
+		".rept 64\n"
+		"mov r8, r8\n"
+		".endr\n"
+		".balign 4\n"
+		"1:\n"
+		"str %[mask], [%[set]]\n"
+		"ldr %[after], [%[cyc]]\n"
+		: [after] "=&r"(after)
+		: [n] "r"(n), [mask] "r"(mask), [set] "r"(&sio_hw->gpio_set), [cyc] "r"(cyc)
+		: "r12", "memory");
+	while ((int32_t)(*cyc - c_end) < 0)
+		;
+	sio_hw->gpio_clr = mask;
+	return after - c_target;
+}
+
+// arm alarm 0 at a TIMER1 low word
+static inline void _pulse_arm(uint32_t alarm) {
+	_pulse_alarm = alarm;
+	timer1_hw->alarm[PULSE_ALARM] = alarm;
+}
+
+static void __no_inline_not_in_flash_func(_pulse_isr)(void) {
+	uint32_t irq = save_and_disable_interrupts();
+	timer1_hw->intr = 1u << PULSE_ALARM;
+	if (!_pulse_on || !_kf.synced) {
+		_pulse_armed = false;
+		restore_interrupts(irq);
+		return;
+	}
+	int64_t k = _pulse_k;
+	uint32_t now = timer1_hw->timerawl;
+	int32_t dns = (int32_t)(_pulse_t32 - smol_usb_time_bus_ns32_safe(now));
+	// TIMER1 time of the edge: 3/20 ticks per ns. The rate error (< 1 ppm) over 20 us is less than 0.02 ns.
+	uint32_t target = now + (uint32_t)((dns * 3 + 10) / 20);
+	bool done = false;
+	if (dns >= PULSE_MIN_LEFT_NS) {
+		if (dns < _pulse_left_min)
+			_pulse_left_min = dns;
+		// pair CYCCNT, TIMER1, CYCCNT: TIMER1 reads go over the bus and can stall, CYCCNT has no bus access (1 cycle = 1 TIMER1 tick at clk_sys)
+		uint32_t c0, t, c1, tries = 0;
+		do {
+			c0 = m33_hw->dwt_cyccnt;
+			t = timer1_hw->timerawl;
+			c1 = m33_hw->dwt_cyccnt;
+			_pulse_pair_hist[((c1 - c0) < PULSE_PAIR_HIST) ? (c1 - c0) : (PULSE_PAIR_HIST - 1u)] += 1;
+		} while (((c1 - c0) > PULSE_PAIR_MAX_CYCLES) && (++tries < PULSE_PAIR_TRIES));
+		int32_t left = (int32_t)(target - t);
+		if ((c1 - c0) > PULSE_PAIR_MAX_CYCLES)
+			_pulse_pair_bad += 1;
+		else if (left > 0) {
+			// the TIMER1 read is in [c0, c1]: use the center
+			uint32_t c_mid = c0 + ((c1 - c0) >> 1);
+			uint32_t off = c_mid - t;
+			if (!_off_have) {
+				_off_ref = off;
+				_off_have = true;
+			}
+			int32_t doff = (int32_t)(off - _off_ref) + 8;
+			_off_hist[(doff < 0) ? 0 : ((doff >= OFF_HIST) ? (OFF_HIST - 1) : doff)] += 1;
+			uint32_t c_target = c_mid + (uint32_t)left;
+			uint32_t lat = _pulse_edge(c_target, c_target + (((k & 15) == 0) ? PULSE_MARK_TICKS : PULSE_WIDTH_TICKS), PULSE_MASK);
+			_lat_hist[(lat < LAT_HIST) ? lat : (LAT_HIST - 1u)] += 1;
+			if ((c1 - c0) > _pulse_pair_max)
+				_pulse_pair_max = c1 - c0;
+			done = true;
+		}
+	}
+	if (done)
+		_pulse_count += 1;
+	else
+		_pulse_late += 1;
+	_pulse_k_last = k;
+	// next frame: approx. 1 ms later on the device clock (< 1 ppm error, negligible for the alarm)
+	_pulse_k = k + 1;
+	_pulse_t32 += (uint32_t)FRAME_NS;
+	_pulse_arm(target + (uint32_t)SYS_TICKS_PER_FRAME - PULSE_LEAD_TICKS);
+	restore_interrupts(irq);
+	if (done)
+		_pulse_check(k, now);
+}
+
+// core 0 main loop: start the chain, or start it again if the alarm was lost
+static void _pulse_run(void) {
+	if (!_pulse_on || !_kf.valid || !_kf.synced)
+		return;
+	if (_pulse_armed) {
+		if ((int32_t)(timer1_hw->timerawl - (_pulse_alarm + PULSE_LOST_TICKS)) < 0)
+			return;
+		// the ISR did not run 2 ms after the alarm time: stop the chain, count the frames since the last ISR run as lost
+		_pulse_stop();
+	}
+	uint64_t now = _timer1_now64();
+	int64_t b = smol_usb_time_bus_ns64(now);
+	if (b <= SMOL_USB_TIME_PULSE_PHASE_NS)
+		return;
+	int64_t k = (b - SMOL_USB_TIME_PULSE_PHASE_NS) / FRAME_NS + 1;
+	int64_t dns = k * FRAME_NS + SMOL_USB_TIME_PULSE_PHASE_NS - b;
+	if (dns < PULSE_START_MIN_NS) {
+		k += 1;
+		dns += FRAME_NS;
+	}
+	if (_pulse_k_first == INT64_MIN)
+		_pulse_k_first = k;
+	else if (k > _pulse_k_last + 1)
+		_pulse_lost += (uint32_t)(k - _pulse_k_last - 1);
+	_pulse_starts += 1;
+	_pulse_k = k;
+	_pulse_t32 = (uint32_t)(k * FRAME_NS + SMOL_USB_TIME_PULSE_PHASE_NS);
+	uint32_t target = (uint32_t)now + (uint32_t)((dns * 3 + 10) / 20);
+	timer1_hw->intr = 1u << PULSE_ALARM;
+	hw_set_bits(&timer1_hw->inte, 1u << PULSE_ALARM);
+	irq_set_enabled(PULSE_IRQ, true);
+	_pulse_armed = true;
+	_pulse_arm(target - PULSE_LEAD_TICKS);
+}
+#endif // DEBUG_USB_TIME_PULSE_GPIO
+
+/**
+ * Arrival stamp of the console OUT data, for the host sync check (usb_rx): the TIMER1 time and the SOF frame number when an OUT packet arrives.
+ * A shared USBCTRL_IRQ handler. The SDK puts a handler with the same order priority at the head of the chain, thus this one runs before
+ * the TinyUSB handler (also PICO_SHARED_IRQ_HANDLER_HIGHEST_ORDER_PRIORITY), which clears buf_status.
+ */
+// buf_status bit of the CDC OUT endpoint 0x02 of pico_stdio_usb (bit 2 * n + 1 for OUT endpoint n)
+#define RX_EP_BIT (1u << (2u * 2u + 1u))
+
+static bool _rx_installed;
+static volatile uint32_t _rx_count;
+static volatile uint32_t _rx_frame;
+static volatile uint64_t _rx_t;
+
+static void __no_inline_not_in_flash_func(_rx_irq)(void) {
+	if ((usb_hw->ints & USB_INTS_BUFF_STATUS_BITS) && (usb_hw->buf_status & RX_EP_BIT)) {
+		_rx_t = _timer1_now64();
+		_rx_frame = usb_hw->sof_rd & USB_SOF_RD_BITS;
+		_rx_count = _rx_count + 1u;
+	}
+}
+
+static void _rx_install(void) {
+	if (_rx_installed)
+		return;
+	// after stdio_usb init (TinyUSB adds its handler there). Add with the IRQ off.
+	bool on = irq_is_enabled(USBCTRL_IRQ);
+	irq_set_enabled(USBCTRL_IRQ, false);
+	irq_add_shared_handler(USBCTRL_IRQ, _rx_irq, PICO_SHARED_IRQ_HANDLER_HIGHEST_ORDER_PRIORITY);
+	irq_set_enabled(USBCTRL_IRQ, on);
+	_rx_installed = true;
+}
+
+void smol_usb_time_print_rx(void) {
+	uint32_t save = save_and_disable_interrupts();
+	uint32_t count = _rx_count, frame = _rx_frame;
+	uint64_t t_rx = _rx_t; // not "t": the log macros declare a local t
+	restore_interrupts(save);
+	if (count == 0) {
+		info_println("usb rx: no OUT packet yet");
+		return;
+	}
+	int64_t bus = smol_usb_time_bus_ns64(t_rx);
+	int64_t now = smol_usb_time_bus_ns64(_timer1_now64());
+	if (bus == SMOL_USB_TIME_NO_SOF) {
+		info_println("usb rx: packets %" PRIu32 ", last: SOF frame %" PRIu32 ", TIMER1 %" PRIu64 ", no SOF in the filter", count, frame, t_rx);
+		return;
+	}
+	// "now": the bus time just before the log time of this line, for the host check of the reply side
+	info_println("usb rx: packets %" PRIu32 ", last: SOF frame %" PRIu32 ", TIMER1 %" PRIu64 ", bus time %" PRId64 ".%06" PRId64 " ms, now %" PRId64 ".%06" PRId64 " ms (%s)", count, frame, t_rx,
+	             bus / FRAME_NS, bus % FRAME_NS, now / FRAME_NS, now % FRAME_NS, smol_usb_time_is_synced() ? "synced" : "not synced");
+}
+
 void smol_usb_time_run(void) {
 #ifdef DEBUG_USB_TIME_TEST
 	if (_test_on && (time_us_64() >= _test_end_us))
@@ -716,8 +1091,12 @@ void smol_usb_time_run(void) {
 		_print_pending = false;
 		smol_usb_time_print();
 	}
+	_rx_install();
 	if (!_ut.valid)
 		return;
+#ifdef DEBUG_USB_TIME_PULSE_GPIO
+	_pulse_run();
+#endif
 	// a new SOF: process it in the filter
 	static uint32_t last_frame = UINT32_MAX;
 	uint32_t frame, last;
