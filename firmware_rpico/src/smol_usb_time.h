@@ -48,6 +48,24 @@ uint32_t smol_usb_time_bus_ns32(uint32_t t_timer1);
 // The same as smol_usb_time_bus_ns32(), but in RAM, and safe to call from core 1 and from ISRs (lock-free snapshot of the filter state).
 // The snapshot is from the last SOF that the core 0 main loop processed.
 uint32_t smol_usb_time_bus_ns32_safe(uint32_t t_timer1);
+// SOF log: the raw measured SOF time (TIMER1 x8) of each processed SOF from a bus frame on, for the SOF jitter test (binary messages).
+#define SMOL_USB_TIME_SOFLOG_IDLE (0u)
+#define SMOL_USB_TIME_SOFLOG_WAIT (1u)
+#define SMOL_USB_TIME_SOFLOG_RUN (2u)
+#define SMOL_USB_TIME_SOFLOG_DONE (3u)
+typedef struct {
+	uint32_t state;
+	uint32_t count;        // entries
+	uint32_t capacity;
+	int64_t first_frame;   // bus frame of entry 0
+	uint32_t first_t8_lo;  // low 32 bits of TIMER1 x8 of entry 0
+	uint32_t saturated;    // entries with a deviation or a frame step out of range
+} smol_usb_time_soflog_info_t;
+// start: log count SOFs (1..capacity) from bus frame on (after the sync, in the future). Returns false otherwise.
+bool smol_usb_time_soflog_start(int64_t bus_frame, uint32_t count);
+void smol_usb_time_soflog_info(smol_usb_time_soflog_info_t* info);
+// copy up to n entries from index: frame step (entry 0: 0), deviation of the TIMER1 x8 step from step * 1 ms (0.83 ns units). Returns the number copied.
+uint32_t smol_usb_time_soflog_get(uint32_t index, uint32_t n, uint8_t* dn, int16_t* dev);
 // console: print the SOF filter state and the statistics since the last print, then clear the statistics
 void smol_usb_time_print_sync(void);
 // console: print the calibration statistics and the time of the last SOF
@@ -55,6 +73,8 @@ void smol_usb_time_print(void);
 // console: print the arrival of the last console OUT packet (stamped in the USB IRQ): SOF frame number, TIMER1 time and bus time, and the bus time now.
 // For the host sync check: the host sends "usb_rx" in one write, and the last packet is that command.
 void smol_usb_time_print_rx(void);
+// diagnostic: print and clear the SOF poll gap records (frame number steps other than 1)
+void smol_usb_time_print_gaps(void);
 // the arrival of the last console OUT packet: number of packets since boot, SOF frame number (11 bits), TIMER1 time. Returns false before the first packet.
 bool smol_usb_time_rx_last(uint32_t* count, uint32_t* frame, uint64_t* t_timer1);
 // smol_usb_time_bus_ns64() of TIMER1 now. Core 0 main loop.

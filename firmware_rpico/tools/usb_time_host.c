@@ -20,6 +20,7 @@
 //       make the map, send usb_sync to each board, wait for the go file (for example: a scope capture runs),
 //       then send "usb_pulse_at <bus time>" to each board for one pulse at the host time go + lead, and print the state of each board after it.
 //   bsync, bat: the same as sync and at, in the binary mode of the console (firmware_rpico/src/smol_bin.h). blog: print the log of the binary mode.
+//   bsof: the raw SOF times of several boards for the same frames (SOF log), written to a CSV file, for the SOF jitter test.
 //
 // Host time: mach_absolute_time() in ns. Bus time: frame number * 1e6 ns + fraction, the same as the device.
 
@@ -749,11 +750,14 @@ static int _cmd_at(int argc, char** argv) {
 #define BIN_MSG_PULSE_AT (0x05u)
 #define BIN_MSG_PULSE_AT_STATUS (0x06u)
 #define BIN_MSG_TEXT_MODE (0x07u)
+#define BIN_MSG_SOF_LOG_START (0x08u)
+#define BIN_MSG_SOF_LOG_INFO (0x09u)
+#define BIN_MSG_SOF_LOG_GET (0x0au)
 #define BIN_MSG_REPLY (0x80u)
 #define BIN_MSG_HELLO (0xc0u)
 #define BIN_MSG_LOG (0xc1u)
 #define BIN_MSG_ERROR (0xc2u)
-#define BIN_ARGS_MAX (8)
+#define BIN_ARGS_MAX (24)
 
 typedef struct {
 	const char* name;
@@ -834,6 +838,9 @@ static int _bin_argc(uint32_t id) {
 	case BIN_MSG_PULSE_AT | BIN_MSG_REPLY: return 2;
 	case BIN_MSG_PULSE_AT_STATUS | BIN_MSG_REPLY: return 6;
 	case BIN_MSG_TEXT_MODE | BIN_MSG_REPLY: return 0;
+	case BIN_MSG_SOF_LOG_START | BIN_MSG_REPLY: return 2;
+	case BIN_MSG_SOF_LOG_INFO | BIN_MSG_REPLY: return 5;
+	case BIN_MSG_SOF_LOG_GET | BIN_MSG_REPLY: return 18;
 	case BIN_MSG_HELLO: return 1;
 	case BIN_MSG_ERROR: return 2;
 	default: return -1;
@@ -1170,6 +1177,87 @@ static int _cmd_blog(int argc, char** argv) {
 	return 0;
 }
 
+// SOF log of several boards for the same frames: runs of count SOFs, written to a CSV file (run, board, frame, t8 since entry 0)
+#define SOF_FRAME_T8 (1200000)
+
+static int _cmd_bsof(int argc, char** argv) {
+	if (argc < 4)
+		return 2;
+	int runs = atoi(argv[0]);
+	int count = atoi(argv[1]);
+	const char* csv = argv[2];
+	int nb = argc - 3;
+	if ((runs < 1) || (count < 2) || (nb > AT_MAX_BOARDS))
+		return 2;
+	static char serial[AT_MAX_BOARDS][64];
+	static bin_t b[AT_MAX_BOARDS];
+	for (int i = 0; i < nb; ++i) {
+		const char* c = strchr(argv[3 + i], ':');
+		if ((c == NULL) || ((size_t)(c - argv[3 + i]) >= sizeof(serial[i])))
+			return 2;
+		snprintf(serial[i], sizeof(serial[i]), "%.*s", (int)(c - argv[3 + i]), argv[3 + i]);
+		if (!_bin_open(&b[i], serial[i], c + 1, false))
+			return 1;
+	}
+	dev_t300 dev = _open_dev(serial[0]);
+	if (dev == NULL)
+		return 1;
+	for (int i = 0; i < nb; ++i)
+		if (!_bin_usb_sync(&b[i], dev))
+			return 1;
+	FILE* fp = fopen(csv, "w");
+	if (fp == NULL) {
+		perror(csv);
+		return 1;
+	}
+	fprintf(fp, "run,board,frame,t8\n");
+	for (int run = 0; run < runs; ++run) {
+		bin_msg_t r;
+		if (!_bin_req(&b[0], BIN_MSG_GET_TIME, 0, NULL, &r, NULL, NULL))
+			return 1;
+		int64_t a[2] = {r.arg[3] / 1000000 + 100, count};
+		for (int i = 0; i < nb; ++i) {
+			if (!_bin_req(&b[i], BIN_MSG_SOF_LOG_START, 2, a, &r, NULL, NULL) || !r.arg[0]) {
+				fprintf(stderr, "%s: SOF log start failed (capacity %" PRId64 ")\n", serial[i], r.arg[1]);
+				return 1;
+			}
+		}
+		usleep((useconds_t)(count + 200) * 1000u);
+		for (int i = 0; i < nb; ++i) {
+			bin_msg_t info;
+			uint64_t end = _now_ns() + 5000000000ull;
+			do {
+				if (!_bin_req(&b[i], BIN_MSG_SOF_LOG_INFO, 0, NULL, &info, NULL, NULL))
+					return 1;
+				if (info.arg[0] == 3)
+					break;
+				usleep(20000);
+			} while (_now_ns() < end);
+			if (info.arg[0] != 3) {
+				fprintf(stderr, "%s: SOF log not done (state %" PRId64 ", %" PRId64 " entries)\n", serial[i], info.arg[0], info.arg[1]);
+				return 1;
+			}
+			int64_t n = info.arg[1], frame = info.arg[2], t8 = 0;
+			for (int64_t idx = 0; idx < n; idx += 8) {
+				if (!_bin_req(&b[i], BIN_MSG_SOF_LOG_GET, 1, &idx, &r, NULL, NULL))
+					return 1;
+				for (int64_t j = 0; j < r.arg[1]; ++j) {
+					int64_t dn = r.arg[2 + 2 * j], dv = r.arg[3 + 2 * j];
+					frame += dn;
+					t8 += dn * SOF_FRAME_T8 + dv;
+					fprintf(fp, "%d,%d,%" PRId64 ",%" PRId64 "\n", run, i, frame, t8);
+				}
+			}
+			printf("run %d %s: %" PRId64 " SOFs from frame %" PRId64 ", %" PRId64 " saturated\n", run, serial[i], n, info.arg[2], info.arg[4]);
+		}
+	}
+	fclose(fp);
+	for (int i = 0; i < nb; ++i)
+		_bin_close(&b[i]);
+	(*dev)->Release(dev);
+	return 0;
+}
+
 static void _usage(void) {
 	fprintf(stderr,
 	        "usage:\n"
@@ -1180,7 +1268,8 @@ static void _usage(void) {
 	        "  binary mode (console command binary):\n"
 	        "  usb_time_host bsync <usb serial> <console port> [rounds 200] [log 0|1]\n"
 	        "  usb_time_host bat <lead ms 2..1900> <go file or -> <usb serial>:<console port> ...\n"
-	        "  usb_time_host blog <console port> [seconds 5]\n");
+	        "  usb_time_host blog <console port> [seconds 5]\n"
+	        "  usb_time_host bsof <runs> <SOFs per run, max 2048> <csv file> <usb serial>:<console port> ...\n");
 }
 
 int main(int argc, char** argv) {
@@ -1206,6 +1295,8 @@ int main(int argc, char** argv) {
 		r = _cmd_bat(argc - 2, argv + 2);
 	else if (strcmp(argv[1], "blog") == 0)
 		r = _cmd_blog(argc - 2, argv + 2);
+	else if (strcmp(argv[1], "bsof") == 0)
+		r = _cmd_bsof(argc - 2, argv + 2);
 	if (r == 2)
 		_usage();
 	return r;

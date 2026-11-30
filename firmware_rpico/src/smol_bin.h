@@ -5,8 +5,8 @@
 
 /**
  * Binary mode of the USB CDC console (smol_bin.c), for host tools. The console command "binary" starts it.
- * In binary mode, stdio does not use USB: printf output goes to a log ring, which is off by default (BIN_MSG_LOG_ENABLE turns it on).
- * The UART console stays a text console.
+ * In binary mode, stdio does not use USB or the UART: all printf output goes to a log ring, which is off by default (BIN_MSG_LOG_ENABLE turns it on).
+ * The host gets the log in BIN_MSG_LOG messages. The UART console has no input and no output until binary mode stops.
  * Binary mode stops after BIN_MSG_TEXT_MODE, or when the host closes the port (DTR off).
  *
  * Block (the same frame as Klipper): [len][seq][content ...][crc high][crc low][0x7E]
@@ -37,6 +37,9 @@
 #define BIN_MSG_PULSE_AT (0x05u)           // bus time (ns) -> ok (0/1), bus time now (ns)
 #define BIN_MSG_PULSE_AT_STATUS (0x06u)    // -> state, bus time (ns), ISR start to edge (ns), edge latency (cycles), pair (cycles), pulses since boot
 #define BIN_MSG_TEXT_MODE (0x07u)          // -> (no arguments), then the device stops binary mode
+#define BIN_MSG_SOF_LOG_START (0x08u)      // start bus frame, count -> ok (0/1), capacity
+#define BIN_MSG_SOF_LOG_INFO (0x09u)       // -> state, count, first bus frame, first TIMER1 x8 low 32 bits, saturated entries
+#define BIN_MSG_SOF_LOG_GET (0x0au)        // index -> index, number n (0..8), then 8 pairs: frame step, deviation (0.83 ns units). Pairs after n are 0.
 #define BIN_MSG_REPLY (0x80u)
 // device to host, not a reply
 #define BIN_MSG_HELLO (0xc0u)              // version: binary mode started

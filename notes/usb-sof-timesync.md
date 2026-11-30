@@ -237,6 +237,62 @@ Bridge off, both boards on the same hub. C from the calibration at mount only (n
 - Temperature: board 2 30.3..32.2 °C, board 1 27.0..28.9 °C (5-minute means at start and end equal within 0.1 °C). The test does not show a temperature effect, because the temperature did not change.
 - Filter rate: board 2 −49 to −359 ppb, board 1 +89 to −225 ppb. Both changed by approx. −310 ppb in the same direction: probably the host frame clock. The filter tracked it.
 
+### SOF jitter of each frame, 2026-11-29
+
+Bridge off, both boards on the same hub (Acroname, ports 1 and 2). Binary message `SOF_LOG_START` (smol_bin.c) starts a log of each SOF at a bus frame that the host selects. Host tool: `usb_time_host bsof <runs> <count> <csv> <serial:port>...`.
+
+- Log: in `_kf_sof()`, for each processed SOF, the frame step dn (8 bits) and the deviation from dn x 1 ms (int16, TIMER1 x 8 units, 0.83 ns). The SOF time is `SOF_TIMESTAMP_LAST` (hardware, 48 MHz), converted with C. Thus the main loop delay does not change the time.
+- Test: 10 runs of 2048 frames, the same start frame on both boards. 20480 SOFs on each board, 0 saturated entries.
+- Analysis: for each run and board, a line fit of the SOF time against the frame. Robust fit: frames with a residual larger than 30 ns are not used in the fit.
+
+| Value | Board 2 | Board 1 |
+|---|---|---|
+| Core frames (residual within +-40 ns): rms | 10.6 ns (18426 frames) | 10.6 ns (18415 frames) |
+| Late frames (residual > +40 ns) | 2054 (10.0 %) | 2065 (10.1 %) |
+| Late frames: p10 / p50 / p90 | 72 / 84 / 103 ns | 73 / 84 / 102 ns |
+| Late frames at +150..+200 ns | 69 | 66 |
+| Early frames (residual < -40 ns) | 0 | 0 |
+| Late fraction, frame mod 8 = 0..6 | 5.5..10.2 % | 5.6..10.2 % |
+| Late fraction, frame mod 8 = 7 (mod 16 = 7, 15) | 29.2 % (6.3 %, 52.2 %) | 29.4 % (6.3 %, 52.4 %) |
+
+- Both boards on the same frames (20288 frames, plain line fit): correlation of the residuals 0.955. Rms of each board 28.4 ns, rms of board 1 - board 2 8.5 ns. Frames with a residual larger than 40 ns: 2050 on one board, 2045 on both boards.
+- Thus the SOF jitter is common to both boards. It comes from the host or the hub, not from the boards.
+- The late frames are late by approx. 84 ns (one full-speed bit time is 83.3 ns) or approx. 167 ns (two bit times). Frame mod 16 = 15 is late in half of the frames. This agrees with SOFs that the hub (transaction translator) or the host sends one or two bit times late. The mechanism is not known.
+- The KF innovation histogram had a second peak at 60..80 ns. The late frames are the cause of that peak.
+- The difference of the boards (8.5 ns rms) agrees with the 48 MHz quantization of `SOF_TIMESTAMP_LAST` on two boards: one period is 20.8 ns, 20.8 / sqrt(12) x sqrt(2) = 8.5 ns. The scope comparison of the bus time gave 6.65 ns sd (54 min test), because the filter averages many SOFs.
+- The common core jitter is approx. sqrt(10.6^2 - 6.0^2) = 8.7 ns rms (6.0 ns: the quantization of one board).
+- Effect on the filter: the late frames move the estimate by approx. 10 % x 84 ns = +8 ns. On the same hub, both boards get the same shift. Behind different hubs, the shift can be different.
+- Gaps: 21 on each board, of 9 or 10 frames, approx. once each second, at different frames on the two boards. Cause: the 1 Hz status lines block the core 0 main loop for 8.5 ms (see "Missed SOF frames").
+
+### Missed SOF frames: cause, 2026-11-29
+
+Diagnostic records (firmware, both boards):
+- SOF poll gap record (smol_usb_time.c): when the poll in `smol_usb_time_run()` sees a frame step other than 1, it records the two frame numbers, the time of this poll and the last poll before it, and the number of polls that saw the old frame again.
+- Main loop call times (main.c): the duration of each call in the core 0 main loop (TIMER1). For each call: the maximum, the number of calls of 1 ms or more, and the last 64 of these long calls with their start time.
+- Console: `loop_prof` prints and clears both records. `status_print 0/1` sets the 1 Hz status lines (`bar`, `t_chip`, `vbus`, in `smol_servo_loop_idle_core0()`) off or on.
+
+Test: 20 s in each phase, both boards. Bridge off. The console commands of the test also cause gaps. These have a console call at the same time, and they are not counted below.
+
+| Phase | 9..10 frame gaps (poll interval) | idle_core0 calls of 1 ms or more |
+|---|---|---|
+| A: status lines on, text mode | 22 (board 2), 23 (board 1), 9.41..9.44 ms | 23, 8.55..8.59 ms, 1.0004 s apart |
+| B: status lines off, text mode | 0 | 0 (max 14 us) |
+| C: status lines on, binary mode | 26, 9.35..9.80 ms | 25, 8.52..8.93 ms |
+
+- In each 9..10 frame gap, the poll interval is 9.4 ms, and 0..2 polls saw the old frame. Thus the poll did not run during the gap. The SOF registers did not stop.
+- Each gap starts in an idle_core0 call of 8.55 ms. The gap ends at the next poll, after the usb_pd call (approx. 0.83 ms). 8.55 + 0.83 = 9.4 ms.
+- With the status lines off, the long idle_core0 calls and the gaps stop. Thus the status lines are the cause.
+- The 3 status lines start 2.56 ms apart (log time stamps). A line has approx. 29 characters, and one character on the UART at 115200 baud is 86.8 us: 29 x 86.8 us = 2.5 ms. Thus the UART output probably sets the duration. In binary mode, stdio does not use USB, and the duration is the same.
+- Other findings:
+  - `smol_usb_pd_run()` takes 0.83 ms each approx. 2.1 ms (approx. 40 % of the main loop time). Alone, it causes no gap. With other work of more than approx. 0.2 ms in the same pass, the poll can miss one frame (step 2). This occurred only while the console printed.
+  - A console command takes approx. 3 ms (2 debug lines). `binary` takes 17.7 ms, and the exit from binary mode 12 ms.
+- The filter does one step of dn frames, so a gap gives no time error. A gap removes approx. 9 SOFs from the filter each second.
+
+Fix, 2026-11-30: binary mode also removes `stdio_uart` from the stdio drivers (smol_bin.c `_set_drivers()`). All log output goes to the log ring, which is off by default (user decision: debug messages only in the binary format, off by default).
+- Status lines on, binary mode, 20 s, both boards: 0 idle_core0 calls of 1 ms or more, 0 SOF poll gaps in binary mode.
+- The binary mode change itself blocks once: entry 17.7 ms (the console lines of the `binary` command), exit 11.9 ms (the "binary mode off" line on the UART).
+- SOF jitter test again (`bsof`, 10 runs of 2048 frames): 0 gaps on each board (before: 21). Residual rms 28.1 and 28.0 ns, correlation 0.954, rms of the difference 8.5 ns. The jitter did not change.
+
 ## Calibration code: flash or RAM, 2026-11-29
 
 - `_sample()` (the triple reads, interrupts off) was marked `__not_in_flash_func`, but GCC inlined it into `smol_usb_time_calibrate()` in flash (disassembly: the `SOF_TIMESTAMP_RAW` read at 0x1001ae80). Thus all calibration results in this note are from code in flash, through the XIP cache.
@@ -346,9 +402,10 @@ Result, 10 captures at 8 ns per sample, lead 250 ms:
 
 Reason: a text console command takes approx. 75 ms (one character per main loop pass, echo redraw). Klipper uses binary blocks on a CDC port, with no echo.
 
-- The console command `binary` switches the USB CDC console to binary blocks. The host gets a hello block. The UART console stays text.
+- The console command `binary` switches the USB CDC console to binary blocks. The host gets a hello block. The UART console has no input and no output in binary mode (since 2026-11-30).
 - Back to text: the host sends text mode, or it closes the port (DTR off). Checked: after a port close, `usb_rx` works as text again.
-- Stdio in binary mode: `stdio_usb` is removed from the stdio drivers. A log driver takes all printf output into a 4 KB ring. The log is off by default (user decision), and the host turns it on with log enable. Then the main loop sends the ring as log messages.
+- Stdio in binary mode: `stdio_usb` and `stdio_uart` are removed from the stdio drivers. A log driver takes all printf output into a 4 KB ring. The log is off by default (user decision), and the host turns it on with log enable. Then the main loop sends the ring as log messages. Thus all debug messages go in the binary format.
+  - Until 2026-11-30, `stdio_uart` stayed on in binary mode. Its output blocked core 0 (see "Missed SOF frames").
 - Block format (as Klipper): length, sequence (0x10 | n), content, Klipper `crc16_ccitt`, 0x7E, 5–64 bytes. The device acks with the next expected sequence number in each of its blocks.
 - Integers: zigzag LEB128 with 64 bits (Klipper's integer encoding has 32 bits only). The bus time in ns is larger than 2^32.
 - Messages: identify, log enable, usb_sync, get_time (arrival stamp of the last OUT packet and the bus time now), pulse_at, pulse_at status, text mode. Device only: hello, log, error. See smol_bin.h.
@@ -370,7 +427,7 @@ Pulse at a host-chosen time (`bat`), lead 20 ms (the text console needed 250 ms)
 
 - 15 captures, all pulses done on both boards. Board 1 − board 2: −8..+8 ns.
 - First 10 captures: the pulse_at reply came approx. 7.6 ms after the send. Cause: `smol_usb_time_pulse_at()` wrote an info line, and the UART stdio driver blocks for approx. 7 ms per line (115200 baud). The line is now in the console command only. Then (5 captures): the reply came 0.5–1.0 ms after the send.
-- Rule: no log output in the binary message path. The UART driver blocks, also in binary mode.
+- Rule: no log output in the binary message path. The UART driver blocks in text mode. (Since 2026-11-30, binary mode has no UART output.)
 
 ### Next steps for host sync
 
@@ -381,10 +438,11 @@ Pulse at a host-chosen time (`bat`), lead 20 ms (the text console needed 250 ms)
 
 - USB counter to TIMER1, in one calibration: repeatable to approx. 0.4 ns with 32 or more triples, approx. 1.1 ns RMS with 8 accepted triples. Absolute bias: in +-17 ns, constant.
 - Without a new calibration: a few ns of wander per minute.
-- One SOF timestamp: jitter up to approx. 100 ns on this bench.
+- One SOF timestamp: core jitter approx. 10.6 ns rms (48 MHz quantization and host jitter). 10 % of the SOFs are late by approx. 84 ns or 167 ns. The jitter is common to boards on the same hub (see "SOF jitter of each frame").
 
 ## Open items
 
-- Log the SOF timestamp of each frame (SOF IRQ) to measure the SOF jitter of each frame. Compare two devices on the same hub. (The two-board bus time comparison on the same hub was done on 2026-11-29: 7 ns rms, see above.)
+- Late SOFs (+84 ns, 10 % of the frames): possibly reject them in the filter, or fit the early edge. Needed only if boards behind different hubs show a bias.
+- In text mode, the 1 Hz status lines block core 0 for 8.5 ms (UART). Binary mode has no UART output since 2026-11-30. Possible fix for text mode: a UART output that does not block (ring buffer and IRQ or DMA).
 - Two boards behind different hubs, or at different hub depths.
 - Host sync: the frame epoch is verified (0 frames). The absolute bias of the host map in µs is not measured (see "Host sync on macOS").

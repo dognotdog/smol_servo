@@ -333,6 +333,78 @@ static void _kf_reset(int64_t n, uint32_t u, int64_t t8, bool keep_sync) {
 }
 
 // one SOF: frame (11 bits), USB count at the SOF (21 bits), TIMER1 low word after the SOF read
+/**
+ * SOF log (binary messages, smol_bin.c): the raw measured SOF time of each processed SOF, before the filter, from a bus frame on.
+ * Compact: per entry the frame step dn (1 byte) and the deviation of the TIMER1 x8 step from dn * 1 ms (int16, 0.83 ns units).
+ * The first entry has the absolute low 32 bits of TIMER1 x8 instead. 2048 entries: 6 KB (the heap has approx. 30 KB left).
+ */
+#define SOFLOG_N (2048u)
+static uint8_t _soflog_dn[SOFLOG_N];
+static int16_t _soflog_dev[SOFLOG_N];
+static uint32_t _soflog_state; // SMOL_USB_TIME_SOFLOG_*
+static uint32_t _soflog_count, _soflog_want, _soflog_sat;
+static int64_t _soflog_start, _soflog_first_frame, _soflog_prev_t8;
+static uint32_t _soflog_first_t8;
+
+bool smol_usb_time_soflog_start(int64_t bus_frame, uint32_t count) {
+	if (!_kf.valid || !_kf.synced || (count == 0) || (count > SOFLOG_N) || (bus_frame <= _kf.n + _kf.frame_offset))
+		return false;
+	_soflog_state = SMOL_USB_TIME_SOFLOG_WAIT;
+	_soflog_start = bus_frame;
+	_soflog_want = count;
+	_soflog_count = 0;
+	_soflog_sat = 0;
+	return true;
+}
+
+void smol_usb_time_soflog_info(smol_usb_time_soflog_info_t* info) {
+	info->state = _soflog_state;
+	info->count = _soflog_count;
+	info->capacity = SOFLOG_N;
+	info->first_frame = _soflog_first_frame;
+	info->first_t8_lo = _soflog_first_t8;
+	info->saturated = _soflog_sat;
+}
+
+uint32_t smol_usb_time_soflog_get(uint32_t index, uint32_t n, uint8_t* dn, int16_t* dev) {
+	uint32_t i = 0;
+	for (; (i < n) && (index + i < _soflog_count); ++i) {
+		dn[i] = _soflog_dn[index + i];
+		dev[i] = _soflog_dev[index + i];
+	}
+	return i;
+}
+
+// one measured SOF: bus frame (after the step), TIMER1 x8
+static void _soflog_sof(int64_t bus_frame, uint32_t dn, int64_t t8) {
+	if (_soflog_state == SMOL_USB_TIME_SOFLOG_WAIT) {
+		if (bus_frame < _soflog_start)
+			return;
+		_soflog_state = SMOL_USB_TIME_SOFLOG_RUN;
+		_soflog_first_frame = bus_frame;
+		_soflog_first_t8 = (uint32_t)t8;
+		_soflog_dn[0] = 0;
+		_soflog_dev[0] = 0;
+		_soflog_count = 1;
+		_soflog_prev_t8 = t8;
+	}
+	else if (_soflog_state == SMOL_USB_TIME_SOFLOG_RUN) {
+		int64_t dev = (t8 - _soflog_prev_t8) - (int64_t)dn * FRAME_T8;
+		if ((dev > INT16_MAX) || (dev < INT16_MIN) || (dn > 255u)) {
+			_soflog_sat += 1;
+			dev = (dev > 0) ? INT16_MAX : INT16_MIN;
+		}
+		_soflog_dn[_soflog_count] = (uint8_t)((dn > 255u) ? 255u : dn);
+		_soflog_dev[_soflog_count] = (int16_t)dev;
+		_soflog_count += 1;
+		_soflog_prev_t8 = t8;
+	}
+	else
+		return;
+	if (_soflog_count >= _soflog_want)
+		_soflog_state = SMOL_USB_TIME_SOFLOG_DONE;
+}
+
 static void _kf_sof(uint32_t frame, uint32_t u, uint32_t now_lo) {
 	if (!_kf.valid || (_kf.cal_count != _ut.cal_count)) {
 		_kf_reset(frame, u, _from_counter8(&_ut, u, _timer1_now64()), false);
@@ -368,6 +440,8 @@ static void _kf_sof(uint32_t frame, uint32_t u, uint32_t now_lo) {
 		_kf.gaps += 1;
 	_kf.u_last = u;
 	_kf.t8_last = t8;
+	if (_soflog_state != SMOL_USB_TIME_SOFLOG_IDLE)
+		_soflog_sof(_kf.n + dn + _kf.frame_offset, (uint32_t)dn, t8);
 
 	// predict
 	float fdn = (float)dn;
@@ -1216,6 +1290,36 @@ void smol_usb_time_print_rx(void) {
 	             bus / FRAME_NS, bus % FRAME_NS, now / FRAME_NS, now % FRAME_NS, smol_usb_time_is_synced() ? "synced" : "not synced");
 }
 
+// SOF poll gaps (diagnostic): the poll in smol_usb_time_run() saw a frame number step other than 1. Times: TIMER1 low 32 bits.
+#define POLLGAP_N (64u)
+typedef struct {
+	uint32_t frame_prev, frame;   // frame numbers of the two polls (11 bits)
+	uint32_t t_new_prev;          // poll that saw frame_prev first
+	uint32_t t_poll_prev;         // last poll before this one
+	uint32_t t_poll;              // this poll
+	uint32_t polls_same;          // polls that saw frame_prev again
+} _pollgap_t;
+static _pollgap_t _pollgap[POLLGAP_N];
+static uint32_t _pollgap_count;
+static uint32_t _poll_prev_t, _poll_new_t, _poll_same;
+
+void smol_usb_time_print_gaps(void) {
+	// copy and clear first: the log output is slow, and the next poll records the time of this print
+	static _pollgap_t g[POLLGAP_N];
+	uint32_t count = _pollgap_count;
+	for (uint32_t i = 0; i < POLLGAP_N; ++i)
+		g[i] = _pollgap[i];
+	_pollgap_count = 0;
+	uint32_t now = timer1_hw->timerawl;
+	uint32_t n = (count < POLLGAP_N) ? count : POLLGAP_N;
+	info_println("sof poll gaps: %" PRIu32 " since the last print, %" PRIu32 " listed, TIMER1 now %" PRIu32, count, n, now);
+	for (uint32_t k = 0; k < n; ++k) {
+		const _pollgap_t* r = &g[(count - n + k) % POLLGAP_N];
+		info_println("sof gap: frames %" PRIu32 " -> %" PRIu32 " (step %" PRIu32 "), t_poll %" PRIu32 ", poll interval %" PRIu32 " us, since the first poll of the old frame %" PRIu32 " us, polls with the old frame %" PRIu32,
+		             r->frame_prev, r->frame, (r->frame - r->frame_prev) & USB_SOF_RD_BITS, r->t_poll, (r->t_poll - r->t_poll_prev) / 150u, (r->t_poll - r->t_new_prev) / 150u, r->polls_same);
+	}
+}
+
 void smol_usb_time_run(void) {
 #ifdef DEBUG_USB_TIME_TEST
 	if (_test_on && (time_us_64() >= _test_end_us))
@@ -1234,9 +1338,28 @@ void smol_usb_time_run(void) {
 	// a new SOF: process it in the filter
 	static uint32_t last_frame = UINT32_MAX;
 	uint32_t frame, last;
+	uint32_t t_poll = timer1_hw->timerawl;
 	_read_sof(&frame, &last);
-	if (frame == last_frame)
+	if (frame == last_frame) {
+		_poll_same += 1;
+		_poll_prev_t = t_poll;
 		return;
+	}
+	// poll gap record: the frame number changed by more than 1 since the last poll that saw a new frame
+	uint32_t step = (frame - last_frame) & USB_SOF_RD_BITS;
+	if ((last_frame != UINT32_MAX) && (step != 1u)) {
+		_pollgap_t* g = &_pollgap[_pollgap_count % POLLGAP_N];
+		g->frame_prev = last_frame;
+		g->frame = frame;
+		g->t_new_prev = _poll_new_t;
+		g->t_poll_prev = _poll_prev_t;
+		g->t_poll = t_poll;
+		g->polls_same = _poll_same;
+		_pollgap_count += 1;
+	}
+	_poll_same = 0;
+	_poll_prev_t = t_poll;
+	_poll_new_t = t_poll;
 	last_frame = frame;
 	uint32_t t0 = timer1_hw->timerawl;
 	_kf_sof(frame, last, t0);

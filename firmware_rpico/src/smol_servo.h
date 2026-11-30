@@ -7,6 +7,8 @@
 #include "smol_servo_loop.h"
 
 bool smol_core1_is_ram_only(void);
+// diagnostic: print and clear the core 0 main loop call times (main.c)
+void smol_main_prof_print(void);
 
 void smol_usb_pd_init(void);
 void smol_usb_pd_run(void);
@@ -48,6 +50,8 @@ bool smol_servo_loop_isense_zero(float zero_v[3][2]);
 void smol_servo_loop_isense_gain_changed(void);
 
 void smol_servo_loop_idle_core0(void);
+// 1 Hz status lines on the console (on at boot)
+void smol_servo_loop_set_status_print(bool on);
 void smol_servo_loop_idle_core1(void);
 
 bool smol_pwm_was_started(void);

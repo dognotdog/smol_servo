@@ -823,6 +823,13 @@ void __not_in_flash_func(smol_servo_loop_idle_core1)(void) {
 	return;
 }
 
+// 1 Hz status lines on the console (bar, t_chip, vbus). Console command status_print 0/1.
+static bool _status_print = true;
+
+void smol_servo_loop_set_status_print(bool on) {
+	_status_print = on;
+}
+
 void smol_servo_loop_idle_core0(void) {
 	_core0_run();
 	smol_motor_id_core0_run();
@@ -832,7 +839,7 @@ void smol_servo_loop_idle_core0(void) {
 
 	uint64_t t_fast = smol_time64(timer0_hw);
 	dbg_time_t tt = {.seconds = t_fast / 1000000u, .microseconds = t_fast % 1000000u};
-	if (true && (t_fast - t_idle > 1000000ull)) {
+	if (_status_print && (t_fast - t_idle > 1000000ull)) {
 		t_idle = t_fast;
 		dbg_println("bar %" PRIu32 ".%06" PRIu32, tt.seconds, tt.microseconds);
 		// dbg_println("adc block %" PRIu32, smol_adc_block_index());

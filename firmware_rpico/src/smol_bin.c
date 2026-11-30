@@ -7,6 +7,9 @@
 #include "pico/stdio.h"
 #include "pico/stdio/driver.h"
 #include "pico/stdio_usb.h"
+#if LIB_PICO_STDIO_UART
+#include "pico/stdio_uart.h"
+#endif
 #include "hardware/sync.h"
 
 #include <inttypes.h>
@@ -215,6 +218,41 @@ static bool _process(const uint8_t* p, const uint8_t* end, _blk_t* k) {
 			break;
 		}
 #endif
+		case BIN_MSG_SOF_LOG_START: {
+			int64_t count = 0;
+			if (!_get_s(&p, end, &v) || !_get_s(&p, end, &count) || (count < 0) || (count > (int64_t)UINT32_MAX)) {
+				bad = true;
+				break;
+			}
+			smol_usb_time_soflog_info_t s;
+			smol_usb_time_soflog_info(&s);
+			int64_t a[2] = {smol_usb_time_soflog_start(v, (uint32_t)count), s.capacity};
+			_msg(k, id | BIN_MSG_REPLY, 2, a);
+			break;
+		}
+		case BIN_MSG_SOF_LOG_INFO: {
+			smol_usb_time_soflog_info_t s;
+			smol_usb_time_soflog_info(&s);
+			int64_t a[5] = {s.state, s.count, s.first_frame, s.first_t8_lo, s.saturated};
+			_msg(k, id | BIN_MSG_REPLY, 5, a);
+			break;
+		}
+		case BIN_MSG_SOF_LOG_GET: {
+			if (!_get_s(&p, end, &v) || (v < 0) || (v > (int64_t)UINT32_MAX)) {
+				bad = true;
+				break;
+			}
+			uint8_t dn[8];
+			int16_t dev[8];
+			uint32_t n = smol_usb_time_soflog_get((uint32_t)v, 8, dn, dev);
+			int64_t a[18] = {v, n};
+			for (uint32_t i = 0; i < 8; ++i) {
+				a[2 + 2 * i] = (i < n) ? dn[i] : 0;
+				a[3 + 2 * i] = (i < n) ? dev[i] : 0;
+			}
+			_msg(k, id | BIN_MSG_REPLY, 18, a);
+			break;
+		}
 		case BIN_MSG_TEXT_MODE:
 			_msg(k, id | BIN_MSG_REPLY, 0, NULL);
 			_exit_pending = true;
@@ -305,8 +343,12 @@ static void _send_log(void) {
 
 static void _set_drivers(bool binary) {
 	// the driver list has no lock: change it with interrupts off (only core 0 uses stdio)
+	// In binary mode, all log output goes to the log ring (binary LOG messages, off by default). The UART is off too: its output blocks core 0 (approx. 87 us per character).
 	uint32_t save = save_and_disable_interrupts();
 	stdio_set_driver_enabled(&stdio_usb, !binary);
+#if LIB_PICO_STDIO_UART
+	stdio_set_driver_enabled(&stdio_uart, !binary);
+#endif
 	stdio_set_driver_enabled(&_log_drv, binary);
 	restore_interrupts(save);
 }

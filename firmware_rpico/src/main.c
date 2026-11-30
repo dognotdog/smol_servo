@@ -126,6 +126,58 @@ static void __not_in_flash_func(_core1_init)(void) {
 	}
 }
 
+// core 0 main loop call times (diagnostic). Times: TIMER1 low 32 bits (150 MHz).
+enum { PROF_CORE1_QUEUE, PROF_CONSOLE, PROF_USB_PD, PROF_DRV, PROF_FS, PROF_USB_TIME, PROF_BIN, PROF_IDLE_CORE0, PROF_SLOTS };
+static const char* const _prof_name[PROF_SLOTS] = {"core1 queue", "console", "usb_pd", "drv", "fs", "usb_time", "bin", "idle_core0"};
+#define PROF_LONG_TICKS (150u * 1000u) // 1 ms
+#define PROF_EV_N (64u)
+typedef struct {
+	uint32_t slot, t0, dt;
+} _prof_ev_t;
+static uint32_t _prof_max[PROF_SLOTS], _prof_long[PROF_SLOTS], _prof_calls;
+static _prof_ev_t _prof_ev[PROF_EV_N];
+static uint32_t _prof_ev_count;
+
+static inline uint32_t _prof_end(uint32_t slot, uint32_t t0) {
+	uint32_t t1 = timer1_hw->timerawl;
+	uint32_t dt = t1 - t0;
+	if (dt > _prof_max[slot])
+		_prof_max[slot] = dt;
+	if (dt >= PROF_LONG_TICKS) {
+		_prof_long[slot] += 1;
+		_prof_ev_t* e = &_prof_ev[_prof_ev_count % PROF_EV_N];
+		e->slot = slot;
+		e->t0 = t0;
+		e->dt = dt;
+		_prof_ev_count += 1;
+	}
+	return t1;
+}
+
+void smol_main_prof_print(void) {
+	// copy and clear first: the log output is slow
+	static _prof_ev_t ev[PROF_EV_N];
+	uint32_t mx[PROF_SLOTS], lg[PROF_SLOTS];
+	uint32_t count = _prof_ev_count, calls = _prof_calls;
+	for (uint32_t i = 0; i < PROF_EV_N; ++i)
+		ev[i] = _prof_ev[i];
+	for (uint32_t i = 0; i < PROF_SLOTS; ++i) {
+		mx[i] = _prof_max[i];
+		lg[i] = _prof_long[i];
+		_prof_max[i] = _prof_long[i] = 0;
+	}
+	_prof_ev_count = _prof_calls = 0;
+	uint32_t now = timer1_hw->timerawl;
+	info_println("main loop: %" PRIu32 " passes, %" PRIu32 " calls of 1 ms or more, TIMER1 now %" PRIu32, calls, count, now);
+	for (uint32_t i = 0; i < PROF_SLOTS; ++i)
+		info_println("main loop: %-12s max %" PRIu32 " us, %" PRIu32 " calls of 1 ms or more", _prof_name[i], mx[i] / 150u, lg[i]);
+	uint32_t n = (count < PROF_EV_N) ? count : PROF_EV_N;
+	for (uint32_t k = 0; k < n; ++k) {
+		const _prof_ev_t* e = &ev[(count - n + k) % PROF_EV_N];
+		info_println("main loop call: %s, t0 %" PRIu32 ", %" PRIu32 " us", _prof_name[e->slot], e->t0, e->dt / 150u);
+	}
+}
+
 int main(int argc, char const *argv[])
 {
 	smol_hires_time_init();
@@ -170,7 +222,10 @@ int main(int argc, char const *argv[])
 	bool led = false;
 	bool loop_started = false;
 	while (1) {
+		uint32_t t_prof = timer1_hw->timerawl;
+		_prof_calls += 1;
 		picobug_process_core1_queue();
+		t_prof = _prof_end(PROF_CORE1_QUEUE, t_prof);
 
 		// servo loop start at boot, after the core 1 init: zero calibration with DRV_EN low, then the idle state OFF (bridge off)
 		if (!loop_started && smol_core1_is_ram_only()) {
@@ -178,18 +233,26 @@ int main(int argc, char const *argv[])
 			loop_started = true;
 		}
 
+		t_prof = timer1_hw->timerawl;
 		int ch = getchar_timeout_us(0);
 		if (ch >= 0) {
 			smol_console_process_char(ch);
 		}
+		t_prof = _prof_end(PROF_CONSOLE, t_prof);
 
 		smol_usb_pd_run();
+		t_prof = _prof_end(PROF_USB_PD, t_prof);
 		smol_drv_run();
+		t_prof = _prof_end(PROF_DRV, t_prof);
 		smol_fs_run();
+		t_prof = _prof_end(PROF_FS, t_prof);
 		smol_usb_time_run();
+		t_prof = _prof_end(PROF_USB_TIME, t_prof);
 		smol_bin_run();
+		t_prof = _prof_end(PROF_BIN, t_prof);
 
 		smol_servo_loop_idle_core0();
+		_prof_end(PROF_IDLE_CORE0, t_prof);
 
 		// pico_set_led(led = !led);
 		// uint64_t t_fast = timer_time_us_64(timer1_hw);

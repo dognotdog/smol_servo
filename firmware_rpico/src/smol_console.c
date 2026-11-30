@@ -77,6 +77,15 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		if (!smol_bin_enter())
 			warn_println("binary: USB is not connected");
 	}
+	else if (0 == strcmp("status_print", cmd)) {
+		// status_print 0/1: the 1 Hz status lines off or on
+		smol_servo_loop_set_status_print(0 != strcmp("0", args));
+	}
+	else if (0 == strcmp("loop_prof", cmd)) {
+		// loop_prof: print and clear the core 0 main loop call times (main.c) and the SOF poll gaps (smol_usb_time.c)
+		smol_main_prof_print();
+		smol_usb_time_print_gaps();
+	}
 	else if (0 == strcmp("usb_rx", cmd)) {
 		// usb_rx: print the arrival of the last console OUT packet (USB IRQ stamp, smol_usb_time.c)
 		smol_usb_time_print_rx();
