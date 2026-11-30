@@ -58,8 +58,10 @@ void smol_hires_time_init(void) {
 	// set 2nd timer to sysclk
 	timer_sysclk->source = 1;
 	// set time to match 1MHz timer
-	uint64_t time_us = timer_us->timelr;
-	time_us = (time_us << 32) | timer_us->timehr;
+	// read TIMELR first: it latches TIMEHR. TIMEHR is the high word.
+	uint32_t time_us_lo = timer_us->timelr;
+	uint32_t time_us_hi = timer_us->timehr;
+	uint64_t time_us = ((uint64_t)time_us_hi << 32) | time_us_lo;
 	// looking at runtime_init_clocks(), default is 150MHz, we'll just go with that
 	uint64_t time_sysclk = time_us * 150u;
 	timer_sysclk->timelw = time_sysclk;
