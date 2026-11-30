@@ -9,6 +9,7 @@
 #include "smol_foc.h"
 #include "smol_bus_probe.h"
 #include "smol_usb_time.h"
+#include "smol_bin.h"
 #include "smol_servo_parameters.h"
 #include "smol_isense_cal.h"
 #include "smol_servo_usb_pd.h"
@@ -71,6 +72,11 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		}
 		smol_usb_time_print();
 	}
+	else if (0 == strcmp("binary", cmd)) {
+		// binary: the USB console is binary (smol_bin.c) until the host closes the port or sends text mode
+		if (!smol_bin_enter())
+			warn_println("binary: USB is not connected");
+	}
 	else if (0 == strcmp("usb_rx", cmd)) {
 		// usb_rx: print the arrival of the last console OUT packet (USB IRQ stamp, smol_usb_time.c)
 		smol_usb_time_print_rx();
@@ -105,8 +111,11 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		if (args[0] != 0) {
 			char* end = NULL;
 			long long v = strtoll(args, &end, 10);
-			if ((end == args) || !smol_usb_time_pulse_at((int64_t)v))
+			if ((end == args) || !smol_usb_time_pulse_at((int64_t)v)) {
 				warn_println("usage: usb_pulse_at [bus time ns], 1 ms to 2 s ahead, after the sync, usb_pulse off, one at a time");
+				return;
+			}
+			info_println("usb pulse at: armed, bus time %lld ns, in %lld us", v, (v - smol_usb_time_bus_now64()) / 1000);
 			return;
 		}
 		smol_usb_time_pulse_at_print();

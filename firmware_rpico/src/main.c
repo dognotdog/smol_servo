@@ -19,6 +19,7 @@
 #include "smol_fs.h"
 #include "smol_bus_probe.h"
 #include "smol_usb_time.h"
+#include "smol_bin.h"
 #include "smol_isense_cal.h"
 #include "smol_config.h"
 #include "smol_console.h"
@@ -186,6 +187,7 @@ int main(int argc, char const *argv[])
 		smol_drv_run();
 		smol_fs_run();
 		smol_usb_time_run();
+		smol_bin_run();
 
 		smol_servo_loop_idle_core0();
 

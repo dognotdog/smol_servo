@@ -1051,7 +1051,7 @@ static void _pulse_run(void) {
 #define AT_WIDTH_TICKS (1500u)         // 10 us
 #define AT_MIN_NS (1000000LL)          // the bus time must be at least 1 ms ahead
 #define AT_MAX_NS (2000000000LL)       // and at most 2 s ahead (32-bit bus time in the ISR)
-enum { AT_IDLE, AT_ARMED, AT_DONE, AT_LATE, AT_PAIR_BAD };
+enum { AT_IDLE = SMOL_USB_TIME_AT_IDLE, AT_ARMED = SMOL_USB_TIME_AT_ARMED, AT_DONE = SMOL_USB_TIME_AT_DONE, AT_LATE = SMOL_USB_TIME_AT_LATE, AT_PAIR_BAD = SMOL_USB_TIME_AT_PAIR_BAD };
 static const char* const _at_state_name[] = {"idle", "armed", "done", "late", "no good CYCCNT/TIMER1 pair"};
 
 static volatile uint32_t _at_state;
@@ -1118,11 +1118,12 @@ bool smol_usb_time_pulse_at(int64_t bus_ns) {
 	hw_set_bits(&timer1_hw->inte, 1u << AT_ALARM);
 	irq_set_enabled(AT_IRQ, true);
 	timer1_hw->alarm[AT_ALARM] = target - PULSE_LEAD_TICKS;
-	info_println("usb pulse at: armed, bus time %" PRId64 " ns, in %" PRId64 " us", bus_ns, dns / 1000);
+	// no log output here: the UART stdio driver blocks for approx. 7 ms per line (binary mode, smol_bin.c)
 	return true;
 }
 
-void smol_usb_time_pulse_at_print(void) {
+// the state, with the check for a lost alarm
+static uint32_t _at_state_now(void) {
 	uint32_t st = _at_state;
 	if (st == AT_ARMED) {
 		// the alarm is lost if it is more than 2 ms past (32-bit compare: TIMER1 is far past the alarm)
@@ -1131,6 +1132,20 @@ void smol_usb_time_pulse_at_print(void) {
 			_at_state = st = AT_LATE;
 		}
 	}
+	return st;
+}
+
+void smol_usb_time_pulse_at_info(smol_usb_time_pulse_at_info_t* info) {
+	info->state = _at_state_now();
+	info->bus_ns = _at_bus;
+	info->left_ns = _at_left_ns;
+	info->latency_cycles = _at_lat;
+	info->pair_cycles = _at_pair;
+	info->count = _at_count;
+}
+
+void smol_usb_time_pulse_at_print(void) {
+	uint32_t st = _at_state_now();
 	info_println("usb pulse at: %s, bus time %" PRId64 " ns, ISR start to edge %" PRId32 " ns, edge latency %" PRIu32 " cycles, pair %" PRIu32 " cycles, edge TIMER1 %" PRIu32 ", %" PRIu32 " pulses since boot",
 	             _at_state_name[st], _at_bus, _at_left_ns, _at_lat, _at_pair, _at_target, _at_count);
 }
@@ -1166,6 +1181,19 @@ static void _rx_install(void) {
 	irq_add_shared_handler(USBCTRL_IRQ, _rx_irq, PICO_SHARED_IRQ_HANDLER_HIGHEST_ORDER_PRIORITY);
 	irq_set_enabled(USBCTRL_IRQ, on);
 	_rx_installed = true;
+}
+
+bool smol_usb_time_rx_last(uint32_t* count, uint32_t* frame, uint64_t* t_timer1) {
+	uint32_t save = save_and_disable_interrupts();
+	*count = _rx_count;
+	*frame = _rx_frame;
+	*t_timer1 = _rx_t;
+	restore_interrupts(save);
+	return *count != 0;
+}
+
+int64_t smol_usb_time_bus_now64(void) {
+	return smol_usb_time_bus_ns64(_timer1_now64());
 }
 
 void smol_usb_time_print_rx(void) {

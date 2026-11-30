@@ -55,6 +55,10 @@ void smol_usb_time_print(void);
 // console: print the arrival of the last console OUT packet (stamped in the USB IRQ): SOF frame number, TIMER1 time and bus time, and the bus time now.
 // For the host sync check: the host sends "usb_rx" in one write, and the last packet is that command.
 void smol_usb_time_print_rx(void);
+// the arrival of the last console OUT packet: number of packets since boot, SOF frame number (11 bits), TIMER1 time. Returns false before the first packet.
+bool smol_usb_time_rx_last(uint32_t* count, uint32_t* frame, uint64_t* t_timer1);
+// smol_usb_time_bus_ns64() of TIMER1 now. Core 0 main loop.
+int64_t smol_usb_time_bus_now64(void);
 
 // DEBUG_USB_TIME_TEST (smol_servo_parameters.h)
 // test of smol_usb_time_bus_ns32_safe() from core 1 and from ISRs: the contexts of smol_usb_time_test_probe()
@@ -81,3 +85,18 @@ bool smol_usb_time_pulse_at(int64_t bus_ns);
 bool smol_usb_time_pulse_at_busy(void);
 // console: the state of the one-shot pulse (armed, done, late) and its edge data
 void smol_usb_time_pulse_at_print(void);
+// the state of the one-shot pulse: SMOL_USB_TIME_AT_*
+#define SMOL_USB_TIME_AT_IDLE (0u)
+#define SMOL_USB_TIME_AT_ARMED (1u)
+#define SMOL_USB_TIME_AT_DONE (2u)
+#define SMOL_USB_TIME_AT_LATE (3u)
+#define SMOL_USB_TIME_AT_PAIR_BAD (4u)
+typedef struct {
+	uint32_t state;
+	int64_t bus_ns;           // requested bus time
+	int32_t left_ns;          // ISR start to the edge
+	uint32_t latency_cycles;  // CYCCNT after the SIO write - target
+	uint32_t pair_cycles;     // width of the accepted CYCCNT/TIMER1 pair
+	uint32_t count;           // pulses done since boot
+} smol_usb_time_pulse_at_info_t;
+void smol_usb_time_pulse_at_info(smol_usb_time_pulse_at_info_t* info);

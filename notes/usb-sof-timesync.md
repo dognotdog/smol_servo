@@ -328,6 +328,36 @@ Result, 10 captures at 8 ns per sample, lead 250 ms:
 - The commands arrived 174–178 ms before the pulse. ISR start to edge: 19.66–19.85 µs. Edge latency: 12–15 cycles.
 - The pulse was 250.17–251.02 ms after the capture start. The go file adds a delay (capture start to the go detection, 1 ms polling), so this is not a check of the host time.
 
+### Binary mode of the USB console (`binary`, smol_bin.c), 2026-11-29
+
+Reason: a text console command takes approx. 75 ms (one character per main loop pass, echo redraw). Klipper uses binary blocks on a CDC port, with no echo.
+
+- The console command `binary` switches the USB CDC console to binary blocks. The host gets a hello block. The UART console stays text.
+- Back to text: the host sends text mode, or it closes the port (DTR off). Checked: after a port close, `usb_rx` works as text again.
+- Stdio in binary mode: `stdio_usb` is removed from the stdio drivers. A log driver takes all printf output into a 4 KB ring. The log is off by default (user decision), and the host turns it on with log enable. Then the main loop sends the ring as log messages.
+- Block format (as Klipper): length, sequence (0x10 | n), content, Klipper `crc16_ccitt`, 0x7E, 5–64 bytes. The device acks with the next expected sequence number in each of its blocks.
+- Integers: zigzag LEB128 with 64 bits (Klipper's integer encoding has 32 bits only). The bus time in ns is larger than 2^32.
+- Messages: identify, log enable, usb_sync, get_time (arrival stamp of the last OUT packet and the bus time now), pulse_at, pulse_at status, text mode. Device only: hello, log, error. See smol_bin.h.
+- The main loop reads all available bytes (up to 8 reads of 64 bytes per pass), not one character per pass.
+- Host block scan: a text byte can look like a block length that is longer than the rest of the stream (a space, 0x20 = 32, waited for 32 bytes). The scan therefore takes the first complete valid block at any offset.
+- Host tool: `bsync`, `bat` and `blog` (binary versions of sync and at, and a log reader).
+
+Round trips (`bsync`, 1000 per board):
+
+| board | arrival − map(send) p0 / p50 | map(reply) − now p0 / p50 | round trip p0 / p50 / p90 | epoch error window | SOF frame − map frame |
+|---|---|---|---|---|---|
+| 2 | 46.5 / 94.6 µs | 110.1 / 157.6 µs | 237 / 522 / 942 µs | −0.047..+0.110 ms | 0: 853, +1: 147 |
+| 1 | 47.2 / 96.2 µs | 99.7 / 157.3 µs | 256 / 519 / 973 µs | −0.047..+0.100 ms | 0: 849, +1: 150, +3: 1 |
+
+- Max round trip: 9–18 ms (rare).
+- One frame difference of +3 on board 1 (1 in 1000). Its cause is not known.
+
+Pulse at a host-chosen time (`bat`), lead 20 ms (the text console needed 250 ms):
+
+- 15 captures, all pulses done on both boards. Board 1 − board 2: −8..+8 ns.
+- First 10 captures: the pulse_at reply came approx. 7.6 ms after the send. Cause: `smol_usb_time_pulse_at()` wrote an info line, and the UART stdio driver blocks for approx. 7 ms per line (115200 baud). The line is now in the console command only. Then (5 captures): the reply came 0.5–1.0 ms after the send.
+- Rule: no log output in the binary message path. The UART driver blocks, also in binary mode.
+
 ### Next steps for host sync
 
 - Absolute bias of the host map (frame register change to the SOF on the wire, hub delay): not measured. It is the same for all devices on one bus.

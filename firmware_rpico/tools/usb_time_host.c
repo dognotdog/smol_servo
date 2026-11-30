@@ -19,6 +19,7 @@
 //   usb_time_host at <lead ms> <go file or -> <usb serial>:<console port> ...
 //       make the map, send usb_sync to each board, wait for the go file (for example: a scope capture runs),
 //       then send "usb_pulse_at <bus time>" to each board for one pulse at the host time go + lead, and print the state of each board after it.
+//   bsync, bat: the same as sync and at, in the binary mode of the console (firmware_rpico/src/smol_bin.h). blog: print the log of the binary mode.
 //
 // Host time: mach_absolute_time() in ns. Bus time: frame number * 1e6 ns + fraction, the same as the device.
 
@@ -734,13 +735,452 @@ static int _cmd_at(int argc, char** argv) {
 	return 0;
 }
 
+// ---- binary mode client (firmware_rpico/src/smol_bin.h)
+
+#define BIN_BLOCK_MIN (5u)
+#define BIN_BLOCK_MAX (64u)
+#define BIN_SYNC (0x7eu)
+#define BIN_SEQ_DEST (0x10u)
+#define BIN_SEQ_MASK (0x0fu)
+#define BIN_MSG_IDENTIFY (0x01u)
+#define BIN_MSG_LOG_ENABLE (0x02u)
+#define BIN_MSG_USB_SYNC (0x03u)
+#define BIN_MSG_GET_TIME (0x04u)
+#define BIN_MSG_PULSE_AT (0x05u)
+#define BIN_MSG_PULSE_AT_STATUS (0x06u)
+#define BIN_MSG_TEXT_MODE (0x07u)
+#define BIN_MSG_REPLY (0x80u)
+#define BIN_MSG_HELLO (0xc0u)
+#define BIN_MSG_LOG (0xc1u)
+#define BIN_MSG_ERROR (0xc2u)
+#define BIN_ARGS_MAX (8)
+
+typedef struct {
+	const char* name;
+	int fd;
+	uint8_t seq;         // sequence number of the next host block
+	uint8_t buf[4096];
+	size_t len;
+	uint32_t bad_bytes;  // bytes dropped by the block scan (text before the first block, errors)
+	uint32_t log_bytes;
+	char log_line[512];  // the log until the next line end
+	size_t log_len;
+} bin_t;
+
+typedef struct {
+	uint32_t id;
+	int argc;
+	int64_t arg[BIN_ARGS_MAX];
+	const uint8_t* str;  // BIN_MSG_LOG: the bytes
+	size_t str_len;
+} bin_msg_t;
+
+// Klipper crc16_ccitt
+static uint16_t _crc16(const uint8_t* b, size_t len) {
+	uint16_t crc = 0xffffu;
+	while (len--) {
+		uint8_t d = *b++;
+		d ^= (uint8_t)(crc & 0xffu);
+		d ^= (uint8_t)(d << 4);
+		crc = (uint16_t)((((uint16_t)d << 8) | (crc >> 8)) ^ (uint8_t)(d >> 4) ^ ((uint16_t)d << 3));
+	}
+	return crc;
+}
+
+static size_t _put_u(uint8_t* p, uint64_t v) {
+	size_t n = 0;
+	do {
+		uint8_t c = (uint8_t)(v & 0x7fu);
+		v >>= 7;
+		if (v)
+			c |= 0x80u;
+		p[n++] = c;
+	} while (v);
+	return n;
+}
+
+static size_t _put_s(uint8_t* p, int64_t v) {
+	return _put_u(p, ((uint64_t)v << 1) ^ (uint64_t)(v >> 63));
+}
+
+static bool _get_u(const uint8_t** p, const uint8_t* end, uint64_t* v) {
+	uint64_t r = 0;
+	for (unsigned shift = 0; (*p < end) && (shift < 64u); shift += 7u) {
+		uint8_t c = *(*p)++;
+		r |= (uint64_t)(c & 0x7fu) << shift;
+		if (!(c & 0x80u)) {
+			*v = r;
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool _get_s(const uint8_t** p, const uint8_t* end, int64_t* v) {
+	uint64_t u;
+	if (!_get_u(p, end, &u))
+		return false;
+	*v = (int64_t)(u >> 1) ^ -(int64_t)(u & 1u);
+	return true;
+}
+
+// number of signed arguments of each device message
+static int _bin_argc(uint32_t id) {
+	switch (id) {
+	case BIN_MSG_IDENTIFY | BIN_MSG_REPLY: return 3;
+	case BIN_MSG_LOG_ENABLE | BIN_MSG_REPLY: return 2;
+	case BIN_MSG_USB_SYNC | BIN_MSG_REPLY: return 2;
+	case BIN_MSG_GET_TIME | BIN_MSG_REPLY: return 5;
+	case BIN_MSG_PULSE_AT | BIN_MSG_REPLY: return 2;
+	case BIN_MSG_PULSE_AT_STATUS | BIN_MSG_REPLY: return 6;
+	case BIN_MSG_TEXT_MODE | BIN_MSG_REPLY: return 0;
+	case BIN_MSG_HELLO: return 1;
+	case BIN_MSG_ERROR: return 2;
+	default: return -1;
+	}
+}
+
+static bool _bin_send(bin_t* b, uint32_t id, int argc, const int64_t* args) {
+	uint8_t blk[BIN_BLOCK_MAX];
+	size_t n = 2;
+	n += _put_u(&blk[n], id);
+	for (int i = 0; i < argc; ++i)
+		n += _put_s(&blk[n], args[i]);
+	blk[0] = (uint8_t)(n + 3u);
+	blk[1] = (uint8_t)(BIN_SEQ_DEST | (b->seq & BIN_SEQ_MASK));
+	uint16_t crc = _crc16(blk, n);
+	blk[n] = (uint8_t)(crc >> 8);
+	blk[n + 1] = (uint8_t)crc;
+	blk[n + 2] = BIN_SYNC;
+	b->seq = (uint8_t)((b->seq + 1u) & BIN_SEQ_MASK);
+	return write(b->fd, blk, n + 3u) == (ssize_t)(n + 3u);
+}
+
+static bool _bin_valid(const uint8_t* p, size_t l) {
+	uint16_t crc = _crc16(p, l - 3u);
+	return (p[l - 1] == BIN_SYNC) && ((p[1] & ~BIN_SEQ_MASK) == BIN_SEQ_DEST) && (p[l - 3] == (uint8_t)(crc >> 8)) && (p[l - 2] == (uint8_t)crc);
+}
+
+// the next valid block from the buffer: returns its length (the block is then at the buffer start), 0 if more bytes are necessary.
+// The first complete valid block at any offset: a text byte can look like a length that is longer than the rest of the stream.
+// The bytes before that block are dropped (text before the first block, errors). The CRC makes a false block improbable.
+static size_t _bin_scan(bin_t* b) {
+	for (size_t i = 0; i + BIN_BLOCK_MIN <= b->len; ++i) {
+		size_t l = b->buf[i];
+		if ((l < BIN_BLOCK_MIN) || (l > BIN_BLOCK_MAX) || (i + l > b->len) || !_bin_valid(&b->buf[i], l))
+			continue;
+		if (i > 0) {
+			memmove(b->buf, b->buf + i, b->len - i);
+			b->len -= i;
+			b->bad_bytes += (uint32_t)i;
+		}
+		return l;
+	}
+	return 0;
+}
+
+// print the log by lines (a line can come in more blocks)
+static void _bin_print_log(bin_t* b, const uint8_t* s, size_t n) {
+	b->log_bytes += (uint32_t)n;
+	for (size_t i = 0; i < n; ++i) {
+		char c = (char)s[i];
+		if (c == '\r')
+			continue;
+		if ((c == '\n') || (b->log_len == sizeof(b->log_line) - 1u)) {
+			printf("%s log: %.*s\n", b->name, (int)b->log_len, b->log_line);
+			b->log_len = 0;
+			if (c == '\n')
+				continue;
+		}
+		b->log_line[b->log_len++] = c;
+	}
+}
+
+// wait for a message with this id (0: any non-log message). The log messages are printed. *t_rx: the host time that the block arrived.
+static bool _bin_wait(bin_t* b, uint32_t want, double timeout_s, bin_msg_t* out, uint64_t* t_rx) {
+	uint64_t end = _now_ns() + (uint64_t)(timeout_s * 1e9);
+	for (;;) {
+		size_t l;
+		while ((l = _bin_scan(b)) > 0) {
+			uint64_t t = _now_ns();
+			const uint8_t* p = &b->buf[2];
+			const uint8_t* e = &b->buf[l - 3];
+			bool found = false;
+			while (p < e) {
+				uint64_t id;
+				if (!_get_u(&p, e, &id))
+					break;
+				bin_msg_t m = {.id = (uint32_t)id};
+				if (id == BIN_MSG_LOG) {
+					uint64_t n;
+					if (!_get_u(&p, e, &n) || (n > (uint64_t)(e - p)))
+						break;
+					_bin_print_log(b, p, (size_t)n);
+					p += n;
+					continue;
+				}
+				int argc = _bin_argc((uint32_t)id);
+				if (argc < 0) {
+					fprintf(stderr, "%s: unknown device message 0x%02x\n", b->name, (unsigned)id);
+					break;
+				}
+				m.argc = argc;
+				for (int i = 0; i < argc; ++i)
+					if (!_get_s(&p, e, &m.arg[i]))
+						break;
+				if (id == BIN_MSG_ERROR)
+					fprintf(stderr, "%s: device error %" PRId64 " for message 0x%02" PRIx64 "\n", b->name, m.arg[0], m.arg[1]);
+				if (!found && ((want == 0) || (id == want))) {
+					*out = m;
+					found = true;
+				}
+			}
+			memmove(b->buf, b->buf + l, b->len - l);
+			b->len -= l;
+			if (found) {
+				if (t_rx)
+					*t_rx = t;
+				return true;
+			}
+		}
+		if (_now_ns() > end)
+			return false;
+		if (b->len == sizeof(b->buf))
+			b->len = 0;
+		ssize_t n = read(b->fd, b->buf + b->len, sizeof(b->buf) - b->len);
+		if (n > 0)
+			b->len += (size_t)n;
+		else
+			usleep(50);
+	}
+}
+
+// request and reply
+static bool _bin_req(bin_t* b, uint32_t id, int argc, const int64_t* args, bin_msg_t* reply, uint64_t* t_send, uint64_t* t_rx) {
+	uint64_t t0 = _now_ns();
+	if (!_bin_send(b, id, argc, args))
+		return false;
+	if (t_send)
+		*t_send = t0;
+	if (!_bin_wait(b, id | BIN_MSG_REPLY, 1.0, reply, t_rx)) {
+		fprintf(stderr, "%s: no reply to message 0x%02x\n", b->name, (unsigned)id);
+		return false;
+	}
+	return true;
+}
+
+// open the console port, switch to binary mode, and set the log state
+static bool _bin_open(bin_t* b, const char* name, const char* port, bool log) {
+	memset(b, 0, sizeof(*b));
+	b->name = name;
+	b->fd = _open_port(port);
+	if (b->fd < 0)
+		return false;
+	// the first command after the port opens is lost: an empty line first
+	_send(b->fd, "");
+	_read_until(b->fd, NULL, 0.3, NULL, 0, false);
+	_send(b->fd, "binary");
+	bin_msg_t m;
+	if (!_bin_wait(b, BIN_MSG_HELLO, 3.0, &m, NULL)) {
+		fprintf(stderr, "%s: no binary mode (no hello block), %u bytes dropped, %zu bytes left:", name, b->bad_bytes, b->len);
+		for (size_t i = 0; (i < b->len) && (i < 32); ++i)
+			fprintf(stderr, " %02x", b->buf[i]);
+		fprintf(stderr, "\n");
+		return false;
+	}
+	if (!_bin_req(b, BIN_MSG_IDENTIFY, 0, NULL, &m, NULL, NULL))
+		return false;
+	printf("%s: binary mode, version %" PRId64 ", pulse %s (%u text bytes before the first block)\n", name, m.arg[0], m.arg[1] ? "yes" : "no", b->bad_bytes);
+	b->bad_bytes = 0;
+	int64_t on = log;
+	if (!_bin_req(b, BIN_MSG_LOG_ENABLE, 1, &on, &m, NULL, NULL))
+		return false;
+	return true;
+}
+
+static void _bin_close(bin_t* b) {
+	bin_msg_t m;
+	_bin_req(b, BIN_MSG_TEXT_MODE, 0, NULL, &m, NULL, NULL);
+	if (b->bad_bytes)
+		printf("%s: %u bytes dropped by the block scan\n", b->name, b->bad_bytes);
+	close(b->fd);
+}
+
+static bool _bin_usb_sync(bin_t* b, dev_t300 dev) {
+	sample_t v;
+	if (!_read_api(dev, API_FRAME, &v))
+		return false;
+	int64_t a = (int64_t)v.n;
+	bin_msg_t m;
+	if (!_bin_req(b, BIN_MSG_USB_SYNC, 1, &a, &m, NULL, NULL) || !m.arg[0]) {
+		fprintf(stderr, "%s: usb_sync failed\n", b->name);
+		return false;
+	}
+	printf("%s: usb_sync %" PRId64 ", bus time now %.6f ms\n", b->name, a, (double)m.arg[1] / 1e6);
+	return true;
+}
+
+// round trips with GET_TIME: send side from the arrival stamp, reply side from the bus time "now" of the reply
+static int _cmd_bsync(int argc, char** argv) {
+	if (argc < 2)
+		return 2;
+	int rounds = (argc > 2) ? atoi(argv[2]) : 200;
+	bool log = (argc > 3) && (atoi(argv[3]) != 0);
+	if (rounds < 1)
+		return 2;
+	dev_t300 dev = _open_dev(argv[0]);
+	if (dev == NULL)
+		return 1;
+	bin_t b;
+	if (!_bin_open(&b, argv[0], argv[1], log))
+		return 1;
+	map_t m;
+	if (!_make_map(dev, &m) || !_bin_usb_sync(&b, dev))
+		return 1;
+	double* lo = malloc((size_t)rounds * sizeof(double));
+	double* hi = malloc((size_t)rounds * sizeof(double));
+	double* rtt = malloc((size_t)rounds * sizeof(double));
+	int dframe[8] = {0}, dframe_out = 0, ok = 0;
+	for (int i = 0; i < rounds; ++i) {
+		usleep(5000);
+		bin_msg_t r;
+		uint64_t t0, t1;
+		if (!_bin_req(&b, BIN_MSG_GET_TIME, 0, NULL, &r, &t0, &t1))
+			continue;
+		lo[ok] = (double)r.arg[2] - _map_bus(&m, (double)t0);
+		hi[ok] = _map_bus(&m, (double)t1) - (double)r.arg[3];
+		rtt[ok] = (double)(t1 - t0);
+		int64_t f0 = (int64_t)floor(_map_bus(&m, (double)t0) / FRAME_NS);
+		int d = (int)((r.arg[1] - f0) & 2047);
+		if (d >= 1024)
+			d -= 2048;
+		if ((d >= -2) && (d <= 5))
+			dframe[d + 2]++;
+		else
+			dframe_out++;
+		++ok;
+	}
+	if (ok == 0)
+		return 1;
+	printf("%d round trips (us)          p0         p10         p50         p90        p100\n", ok);
+	double* all[3] = {lo, hi, rtt};
+	const char* name[3] = {"rx stamp - map(send)", "map(reply) - now", "round trip"};
+	for (int k = 0; k < 3; ++k) {
+		qsort(all[k], (size_t)ok, sizeof(double), _cmp_d);
+		printf("  %-22s %11.1f %11.1f %11.1f %11.1f %11.1f\n", name[k], _percentile(all[k], (size_t)ok, 0) / 1e3, _percentile(all[k], (size_t)ok, 10) / 1e3, _percentile(all[k], (size_t)ok, 50) / 1e3,
+		       _percentile(all[k], (size_t)ok, 90) / 1e3, _percentile(all[k], (size_t)ok, 100) / 1e3);
+	}
+	printf("  the frame epoch error (host frame - device bus frame) is in [%.3f, %+.3f] ms\n", -lo[0] / 1e6, hi[0] / 1e6);
+	printf("  SOF frame at arrival - map frame at send (mod 2048):");
+	for (int k = 0; k < 8; ++k)
+		if (dframe[k])
+			printf(" %+d: %d", k - 2, dframe[k]);
+	if (dframe_out)
+		printf(", other: %d", dframe_out);
+	printf("\n");
+	_bin_close(&b);
+	(*dev)->Release(dev);
+	return 0;
+}
+
+// binary version of "at"
+static int _cmd_bat(int argc, char** argv) {
+	if (argc < 3)
+		return 2;
+	double lead_ms = atof(argv[0]);
+	const char* go = argv[1];
+	int nb = argc - 2;
+	if ((nb > AT_MAX_BOARDS) || (lead_ms < 2.0) || (lead_ms > 1900.0))
+		return 2;
+	static char serial[AT_MAX_BOARDS][64];
+	static bin_t b[AT_MAX_BOARDS];
+	for (int i = 0; i < nb; ++i) {
+		const char* c = strchr(argv[2 + i], ':');
+		if ((c == NULL) || ((size_t)(c - argv[2 + i]) >= sizeof(serial[i])))
+			return 2;
+		snprintf(serial[i], sizeof(serial[i]), "%.*s", (int)(c - argv[2 + i]), argv[2 + i]);
+		if (!_bin_open(&b[i], serial[i], c + 1, false))
+			return 1;
+	}
+	dev_t300 dev = _open_dev(serial[0]);
+	if (dev == NULL)
+		return 1;
+	map_t m;
+	if (!_make_map(dev, &m))
+		return 1;
+	for (int i = 0; i < nb; ++i)
+		if (!_bin_usb_sync(&b[i], dev))
+			return 1;
+	if (strcmp(go, "-") != 0) {
+		printf("waiting for %s\n", go);
+		fflush(stdout);
+		uint64_t end = _now_ns() + 120000000000ull;
+		while (access(go, F_OK) != 0) {
+			if (_now_ns() > end)
+				return 1;
+			usleep(1000);
+		}
+	}
+	double t_pulse = (double)_now_ns() + lead_ms * 1e6;
+	int64_t bus = (int64_t)llround(_map_bus(&m, t_pulse) / 1000.0) * 1000;
+	printf("pulse: host time %.0f ns (go + %.1f ms), bus time %" PRId64 " ns\n", t_pulse, lead_ms, bus);
+	uint64_t ts[AT_MAX_BOARDS];
+	for (int i = 0; i < nb; ++i) {
+		ts[i] = _now_ns();
+		_bin_send(&b[i], BIN_MSG_PULSE_AT, 1, &bus);
+	}
+	for (int i = 0; i < nb; ++i) {
+		bin_msg_t r;
+		uint64_t tr;
+		if (!_bin_wait(&b[i], BIN_MSG_PULSE_AT | BIN_MSG_REPLY, 1.0, &r, &tr)) {
+			printf("%s: no reply\n", serial[i]);
+			continue;
+		}
+		printf("%s: sent at pulse - %.3f ms, reply at pulse - %.3f ms: %s, device bus time now = pulse - %.3f ms\n", serial[i], (t_pulse - (double)ts[i]) / 1e6, (t_pulse - (double)tr) / 1e6,
+		       r.arg[0] ? "armed" : "NOT armed", (double)(bus - r.arg[1]) / 1e6);
+	}
+	while ((double)_now_ns() < t_pulse + 50e6)
+		usleep(1000);
+	static const char* const st[] = {"idle", "armed", "done", "late", "no good pair"};
+	for (int i = 0; i < nb; ++i) {
+		bin_msg_t r;
+		if (_bin_req(&b[i], BIN_MSG_PULSE_AT_STATUS, 0, NULL, &r, NULL, NULL))
+			printf("%s: pulse %s, bus time %" PRId64 " ns, ISR start to edge %" PRId64 " ns, edge latency %" PRId64 " cycles, pair %" PRId64 " cycles, %" PRId64 " pulses since boot\n", serial[i],
+			       ((r.arg[0] >= 0) && (r.arg[0] <= 4)) ? st[r.arg[0]] : "?", r.arg[1], r.arg[2], r.arg[3], r.arg[4], r.arg[5]);
+		_bin_close(&b[i]);
+	}
+	(*dev)->Release(dev);
+	return 0;
+}
+
+// binary mode with the log on: print the log for some seconds
+static int _cmd_blog(int argc, char** argv) {
+	if (argc < 1)
+		return 2;
+	double seconds = (argc > 1) ? atof(argv[1]) : 5.0;
+	bin_t b;
+	if (!_bin_open(&b, "board", argv[0], true))
+		return 1;
+	bin_msg_t m;
+	uint64_t end = _now_ns() + (uint64_t)(seconds * 1e9);
+	while (_now_ns() < end)
+		_bin_wait(&b, 0xffffu, 0.1, &m, NULL);
+	printf("%u log bytes\n", b.log_bytes);
+	_bin_close(&b);
+	return 0;
+}
+
 static void _usage(void) {
 	fprintf(stderr,
 	        "usage:\n"
 	        "  usb_time_host list\n"
 	        "  usb_time_host sample <usb serial> [seconds 10] [rate Hz 1000] [csv file]\n"
 	        "  usb_time_host sync <usb serial> <console port> [rounds 50] [map: withtime|frame|micro]\n"
-	        "  usb_time_host at <lead ms 2..1900> <go file or -> <usb serial>:<console port> ...\n");
+	        "  usb_time_host at <lead ms 2..1900> <go file or -> <usb serial>:<console port> ...\n"
+	        "  binary mode (console command binary):\n"
+	        "  usb_time_host bsync <usb serial> <console port> [rounds 200] [log 0|1]\n"
+	        "  usb_time_host bat <lead ms 2..1900> <go file or -> <usb serial>:<console port> ...\n"
+	        "  usb_time_host blog <console port> [seconds 5]\n");
 }
 
 int main(int argc, char** argv) {
@@ -760,6 +1200,12 @@ int main(int argc, char** argv) {
 		r = _cmd_sync(argc - 2, argv + 2);
 	else if (strcmp(argv[1], "at") == 0)
 		r = _cmd_at(argc - 2, argv + 2);
+	else if (strcmp(argv[1], "bsync") == 0)
+		r = _cmd_bsync(argc - 2, argv + 2);
+	else if (strcmp(argv[1], "bat") == 0)
+		r = _cmd_bat(argc - 2, argv + 2);
+	else if (strcmp(argv[1], "blog") == 0)
+		r = _cmd_blog(argc - 2, argv + 2);
 	if (r == 2)
 		_usage();
 	return r;

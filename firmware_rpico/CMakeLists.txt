@@ -108,6 +108,7 @@ if (TARGET tinyusb_device)
         src/smol_trig.c
         src/smol_bus_probe.c
         src/smol_usb_time.c
+        src/smol_bin.c
         src/pico_debug.c
         ${littlefs_SOURCE_DIR}/lfs.c
         ${littlefs_SOURCE_DIR}/lfs_util.c
