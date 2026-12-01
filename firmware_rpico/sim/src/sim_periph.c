@@ -291,6 +291,8 @@ bool smol_drv_is_enabled(void) {
 }
 
 void smol_drv_run(void) {}
+// no USB PD in the simulator (the coast fit calls it during the long evaluation)
+void smol_usb_pd_run(void) {}
 
 uint32_t smol_usb_pd_contract_mv(void) {
 	return (uint32_t)lround(sim_cfg.vbus * 1000.0);

@@ -20,6 +20,7 @@
 #define LOG_BLOCKS_PER_RUN (4u)
 #define RX_READS_PER_RUN (8u)
 #define VARINT_MAX (10u)
+#define TX_BUF (256u)
 
 static bool _on;
 static volatile bool _log_on;
@@ -29,6 +30,9 @@ static uint32_t _rx_len;
 static bool _rx_discard;  // after an error: drop bytes until the next sync byte
 static bool _exit_pending;
 static uint32_t _stat_blocks, _stat_crc, _stat_seq, _stat_framing;
+// reply blocks of one run, sent in one write: each write is one short USB packet, and the host gets approx. one short packet per frame
+static uint8_t _tx[TX_BUF];
+static uint32_t _tx_n;
 
 // ---- log ring: a stdio driver, enabled in binary mode instead of stdio_usb
 
@@ -120,6 +124,12 @@ static void _blk_start(_blk_t* k) {
 	k->n = 2;
 }
 
+static void _tx_flush(void) {
+	if (_tx_n > 0u)
+		stdio_usb.out_chars((const char*)_tx, (int)_tx_n);
+	_tx_n = 0;
+}
+
 static void _blk_send(_blk_t* k) {
 	k->b[0] = (uint8_t)(k->n + 3u);
 	k->b[1] = (uint8_t)(SMOL_BIN_SEQ_DEST | (_seq_rx & SMOL_BIN_SEQ_MASK));
@@ -127,7 +137,10 @@ static void _blk_send(_blk_t* k) {
 	k->b[k->n] = (uint8_t)(crc >> 8);
 	k->b[k->n + 1u] = (uint8_t)crc;
 	k->b[k->n + 2u] = SMOL_BIN_SYNC;
-	stdio_usb.out_chars((const char*)k->b, (int)(k->n + 3u));
+	if (_tx_n + k->n + 3u > TX_BUF)
+		_tx_flush();
+	memcpy(&_tx[_tx_n], k->b, k->n + 3u);
+	_tx_n += k->n + 3u;
 	_blk_start(k);
 }
 
@@ -429,6 +442,7 @@ static void _set_drivers(bool binary) {
 }
 
 static void _exit_binary(const char* why) {
+	_tx_flush();
 	_set_drivers(false);
 	_on = false;
 	_log_on = false;
@@ -453,11 +467,13 @@ bool smol_bin_enter(void) {
 	_rx_discard = false;
 	_exit_pending = false;
 	_stat_blocks = _stat_crc = _stat_seq = _stat_framing = 0;
+	_tx_n = 0;
 	_blk_t k;
 	_blk_start(&k);
 	int64_t a[1] = {SMOL_BIN_VERSION};
 	_msg(&k, BIN_MSG_HELLO, 1, a);
 	_blk_send(&k);
+	_tx_flush();
 	return true;
 }
 
@@ -487,4 +503,5 @@ void smol_bin_run(void) {
 	}
 	if (_log_on)
 		_send_log();
+	_tx_flush();
 }

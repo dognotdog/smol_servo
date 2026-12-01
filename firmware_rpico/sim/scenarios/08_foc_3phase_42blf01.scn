@@ -1,0 +1,50 @@
+#@name FOC servo, 3-phase (42BLF01)
+#@about Start values of the 42BLF01 model (no J), id_spin 1000, id_dyn, then the FOC servo: position moves, motion moves, a queue underrun, speed mode. Approx. 110 s simulated.
+#@config board.cfg bldc_42blf01.cfg
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/bldc_42blf01.cfg -s locked=0 scenarios/08_foc_3phase_42blf01.scn
+start
+wait_idle
+drv_en
+dyn_set phases 3
+dyn_set np 4
+dyn_set r 0.95
+dyn_set r_dt 0.05
+dyn_set l_mh 0.27
+dyn_set psi_mwb 6.1
+id_spin 1000
+wait_idle 60000
+id_dyn
+wait_idle 400000
+foc_start
+wait 1000
+foc_status
+foc_move 1
+wait 1500
+foc_status
+foc_move -3
+wait 2500
+foc_status
+mot_enable
+wait 100
+mot_move 2 1000
+wait 1500
+mot_status
+mot_move -2 600
+wait 1200
+mot_status
+foc_status
+mot_enable
+wait 100
+mot_push +20000000 100000000 100000000 2000000000 0 0
+wait 600
+mot_status
+mot_enable
+wait 100
+mot_disable
+wait 100
+foc_speed 6
+wait 2000
+foc_status
+foc_speed 0
+wait 1000
+stop

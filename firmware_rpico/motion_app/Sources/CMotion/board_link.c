@@ -268,13 +268,13 @@ static int _argc(uint32_t id) {
 	}
 }
 
-static bool _send(bl_t* b, uint32_t id, int argc, const int64_t* args) {
-	uint8_t blk[BLK_MAX];
+// one block with one message into blk (BLK_MAX bytes), the next sequence number. Returns the block length, 0 if the message does not fit.
+static size_t _block(bl_t* b, uint8_t* blk, uint32_t id, int argc, const int64_t* args) {
 	size_t n = 2;
 	n += _put_u(&blk[n], id);
 	for (int i = 0; i < argc; ++i) {
 		if (n + 10u + 3u > BLK_MAX)
-			return false;
+			return 0;
 		n += _put_u(&blk[n], ((uint64_t)args[i] << 1) ^ (uint64_t)(args[i] >> 63));
 	}
 	blk[0] = (uint8_t)(n + 3u);
@@ -284,7 +284,13 @@ static bool _send(bl_t* b, uint32_t id, int argc, const int64_t* args) {
 	blk[n + 1] = (uint8_t)crc;
 	blk[n + 2] = SYNC;
 	b->seq = (uint8_t)((b->seq + 1u) & SEQ_MASK);
-	return write(b->fd, blk, n + 3u) == (ssize_t)(n + 3u);
+	return n + 3u;
+}
+
+static bool _send(bl_t* b, uint32_t id, int argc, const int64_t* args) {
+	uint8_t blk[BLK_MAX];
+	const size_t n = _block(b, blk, id, argc, args);
+	return (n > 0) && (write(b->fd, blk, n) == (ssize_t)n);
 }
 
 static bool _valid(const uint8_t* p, size_t l) {
@@ -354,6 +360,31 @@ int bl_req(bl_t* b, uint32_t id, int argc, const int64_t* args, int64_t* reply, 
 	if (!b->binary || !_send(b, id, argc, args))
 		return -1;
 	return _wait(b, id | MSG_REPLY, timeout_s, reply, max_reply);
+}
+
+int bl_push_batch(bl_t* b, int n, const int64_t* segs, int64_t* results, double timeout_s) {
+	if (!b->binary || (n < 1) || (n > BL_PUSH_BATCH_MAX))
+		return -1;
+	// all blocks in one write: the device processes them in sequence order and replies to each
+	uint8_t out[BL_PUSH_BATCH_MAX * BLK_MAX];
+	size_t len = 0;
+	for (int i = 0; i < n; ++i) {
+		const size_t l = _block(b, &out[len], BL_MSG_MOT_PUSH, 6, &segs[6 * i]);
+		if (l == 0)
+			return -1;
+		len += l;
+	}
+	if (write(b->fd, out, len) != (ssize_t)len)
+		return -1;
+	for (int i = 0; i < n; ++i) {
+		int64_t r[3] = {0};
+		const int k = _wait(b, BL_MSG_MOT_PUSH | MSG_REPLY, timeout_s, r, 3);
+		if (k < 0)
+			return (k == -2) ? -2 : -1;
+		for (int j = 0; j < 3; ++j)
+			results[3 * i + j] = r[j];
+	}
+	return n;
 }
 
 int bl_binary(bl_t* b, char* err, int err_len) {

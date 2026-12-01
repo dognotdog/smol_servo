@@ -322,3 +322,63 @@ During a hold (a_ref = 0), the encoder gives no J information, and P33 must grow
 - The model rate is kf_j² = 4.0e-4 /s. The board rate with the fix agrees with it.
 - The covariance does not depend on the measurements. Thus this test checks the float arithmetic on the board, not the J accuracy.
 - The J estimates after one move were different (55.5 and 39.1 g·cm²). One move gives little J information, and the 2 runs had different stage 2 results (t_adv 176.5 and 173.7 µs).
+
+## 8. 3-phase motors (2026-11-30)
+
+The FOC servo now accepts a 3-phase motor (`dyn_set phases 3`). Before, `foc_start` refused it: the servo was written for the 17HS16 stepper of board 1 (2026-11-19), before board 2 (42BLF01) came (2026-11-24). The 3-phase parts are the same as in the stage 2 tests (`smol_motor_dyn.c`).
+
+### 8.1 Changes (`smol_foc.c`)
+
+| Part | 2-phase (as before) | 3-phase |
+|---|---|---|
+| Terminals | windings a–s and c–s, shared terminal s, `seq` swaps a and c | A, B, C (terminal 0, 1, 2), `seq` swaps B and C |
+| Currents | i1, i2 from the 3 terminals | amplitude-invariant Clarke: i_α = (2 i_A − i_B − i_C) / 3, i_β = (i_B − i_C) / √3 |
+| Output (`_out_uv`) | S = −(u1 + u2) / 2, A = S + u1, C = S + u2 | inverse Clarke of (u_α, u_β), common voltage that centers max and min on 50 % duty |
+| k_t (LQG model, feedforward) | np ψ_m | 1.5 np ψ_m |
+| \|u\| limit | 0.95 · √2 · (625 − 25) / 1250 · VBUS | 0.95 · (1225 − 25) / 1250 · VBUS / √3 |
+| Ripple model, skew correction | `three` false | `three` true |
+| Detent feedforward | harmonics 4 and 8 (double angles) | harmonics det_h and 2 det_h of the spin test (6 and 12): one more table sin and cos |
+
+- Before, the FOC servo switched the detent and ripple feedforward off if det_h was not 4. Now it uses det_h 1..32.
+- Core 1: the 2-phase path has the same arithmetic, plus a branch. `check_core1_ram.py`: no flash references.
+
+### 8.2 Sim
+
+Scenario `firmware_rpico/sim/scenarios/08_foc_3phase_42blf01.scn` (42BLF01 model, `locked=0`). Start values without J: `phases 3`, `np 4`, `r 0.95`, `r_dt 0.05`, `l_mh 0.27`, `psi_mwb 6.1`. Then `id_spin 1000`, `id_dyn`, `foc_start`.
+
+- Calibration: ψ_m 6.125 mWb (true 6.1), J from the ramps 24.69 g·cm² (true 24), coast τ_c 1.025 mN·m (true 1.0). The J pulses gave 9.54 g·cm² (sd 0.84) with a warning on the residual (38 mA). The ramps then replaced it. This J pulse error is in the stage 2 tests, not in the FOC servo. It is not examined here.
+- `foc_start`: "3-phase A B C", k_t 0.0368 N·m/A.
+- Position hold: e_x rms 0.16–0.39 counts, max 1.03 counts. `foc_move 1`, `foc_move -3`: at the target, no fault.
+- Motion mode: `mot_move 2 1000` done (error at the end 0.26 counts). `mot_move -2 600` refused (limit, 7.3 rev/s). A segment with an end speed of 2 rev/s and no next segment: queue underrun, brake, hold at 0.1199 rev.
+- Speed mode: `foc_speed 6` runs at the v_max limit 2.5 rev/s, no fault.
+- 2-phase regression (the 5 app sim tests, 17HS16): the same values as before, to the last digit.
+
+### 8.3 Board 2 (42BLF01, 2026-11-30)
+
+Log: `board2-foc-3phase-2026-11-30.log`. Start values as in the memory of board 2, no J: `phases 3`, `np 4`, `r 1.1`, `r_dt 0.1`, `l_mh 0.75`, `psi_mwb 7.0`. Then `id_spin 1000`, `id_dyn`, `foc_start`. The analog scope probes were off.
+
+Two faults stopped the first runs. Both were in the stage 2 calibration (`smol_motor_dyn.c`), not in the FOC servo:
+
+1. **Loop overrun in the J pulses.** The firmware of 272d2b4 (before the 3-phase FOC changes) had the same overrun. J pulses alone: loop end mean 44.6 µs, max 49.75 µs. The 3-phase fit uses the harmonics 1, 2, 3, 6, 9, 12, and core 1 made one rotation per harmonic step (11 rotations each loop). Changes:
+   - Core 0 (`_jw_harm`) makes a plan: each harmonic is the sum of 2 harmonics before it (2 = 1 + 1, 3 = 2 + 1, 6 = 3 + 3, ...). Core 1 makes one complex product per harmonic. A harmonic without a pair uses `_sincos` of the angle.
+   - Core 1 does not clear the window sums at the window start. `_prepare_jpulse` clears the store before each try, and each direction writes each window once per try.
+   - Sim (17HS16 and 42BLF01): the J pulse output lines are the same as before.
+   - Board 2, J pulses alone: loop end max 47.98 µs (before 49.75 µs), J 31.1 g·cm² (before 30.0, sd 1.1).
+2. **Board reset in the coast test.** The coast fit (approx. 1900 samples) takes approx. 3.7 s on core 0, and the detent phase check makes 2 more fits. The main loop does not run during the fits. The PPS Request at 5 s intervals did not come (log: no Request after 130.05 s). A PPS source removes VBUS if it gets no Request for 12 s or more. Then the board reset. Fix: `_coast_fit` calls `smol_usb_pd_run()` at each Gauss-Newton iteration. The sim has an empty stub.
+
+Results after the fixes:
+
+| Step | Result |
+|---|---|
+| `id_dyn` | done, no reset. Loop end max 47.91 µs (1.70 million loops) |
+| J pulses | 29.0 g·cm² (sd 1.3), try 2 |
+| Speed levels | ψ_m 7.069 mWb, θ0 207.30° el., τ_ci 3.659 mN·m, B_i 0.0126 mN·m·s |
+| Ramps | J 41.6 g·cm² (2026-11-24: 42.4) |
+| Coasts (3 forward, 3 back) | τ_c 4.137 mN·m, B 0.0136 mN·m·s |
+| `foc_start` | "3-phase A B C", k_t 0.0424 N·m/A, J_0 41.6 g·cm², \|u\| max 11.03 V |
+| Position hold | e_x rms 0.70 counts, max 2.40 counts |
+| `foc_move 1`, `foc_move -3` | at the target, e_x rms 0.74 and 0.90 counts, no fault |
+| Loop end, FOC servo | max 45.87 µs |
+
+- The ramps and the J pulses do not agree (41.6 against 29.0 g·cm²). `motor-id-dynamic.md` has this difference from the earlier board 2 runs. Board 2 has no ground truth.
+- Motion mode on board 2: `motion-control.md` section 8.2.

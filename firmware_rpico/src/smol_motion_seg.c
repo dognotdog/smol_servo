@@ -47,16 +47,40 @@ void smol_mot_seg_eval(const double c[8], double dur_s, double u, double out[4])
 }
 
 void smol_mot_seg_peaks(const double c[8], double dur_s, uint32_t n, double max[3]) {
-	max[0] = max[1] = max[2] = 0.0;
+	// single precision: the hardware FPU of the RP2350 (core 0 push check). The double version took approx. 1.3 ms per segment.
+	// Derivative coefficients on u, scaled by 1 / T^k: velocity, acceleration and jerk in units per second^k.
+	const double it = 1.0 / dur_s;
+	float d1[7], d2[6], d3[5];
+	for (int k = 1; k <= 7; ++k)
+		d1[k - 1] = (float)((double)k * c[k] * it);
+	for (int k = 2; k <= 7; ++k)
+		d2[k - 2] = (float)((double)(k * (k - 1)) * c[k] * it * it);
+	for (int k = 3; k <= 7; ++k)
+		d3[k - 3] = (float)((double)(k * (k - 1) * (k - 2)) * c[k] * it * it * it);
 	if (n < 1u)
 		n = 1u;
+	const float du = 1.0f / (float)n;
+	float m1 = 0.0f, m2 = 0.0f, m3 = 0.0f;
 	for (uint32_t i = 0; i <= n; ++i) {
-		double s[4];
-		smol_mot_seg_eval(c, dur_s, (double)i / (double)n, s);
-		for (int k = 0; k < 3; ++k) {
-			const double a = fabs(s[k + 1]);
-			if (a > max[k])
-				max[k] = a;
-		}
+		const float u = (float)i * du;
+		float v = d1[6], a = d2[5], j = d3[4];
+		for (int k = 5; k >= 0; --k)
+			v = v * u + d1[k];
+		for (int k = 4; k >= 0; --k)
+			a = a * u + d2[k];
+		for (int k = 3; k >= 0; --k)
+			j = j * u + d3[k];
+		v = fabsf(v);
+		a = fabsf(a);
+		j = fabsf(j);
+		if (v > m1)
+			m1 = v;
+		if (a > m2)
+			m2 = a;
+		if (j > m3)
+			m3 = j;
 	}
+	max[0] = (double)m1;
+	max[1] = (double)m2;
+	max[2] = (double)m3;
 }

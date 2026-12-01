@@ -34,6 +34,12 @@ int bl_text(bl_t* b, const char* line, double wait_s, char* out, int out_len);
 int bl_binary(bl_t* b, char* err, int err_len);
 // binary request: returns the number of reply arguments (in reply), -1 on timeout, -2 on a device error (reply[0] code, reply[1] message id).
 int bl_req(bl_t* b, uint32_t id, int argc, const int64_t* args, int64_t* reply, int max_reply, double timeout_s);
+// batch of MOT_PUSH requests: n blocks in one write (one message each), then the n replies.
+// segs: n x 6 values (start, duration, p, v, a, j as for MOT_PUSH), results: n x 3 values (result, queued, free).
+// Send a batch only if the queue has room for all n (free of the last reply), else a FULL result in the batch breaks the sequence of the segments.
+// Returns n, -1 on timeout or a write error, -2 on a device error message.
+#define BL_PUSH_BATCH_MAX (16)
+int bl_push_batch(bl_t* b, int n, const int64_t* segs, int64_t* results, double timeout_s);
 // bus time sync: the USB frame number of the host (GetBusFrameNumber of the device with the serial number of the port), then USB_SYNC. Returns 0, or -1 (err).
 int bl_usb_sync(bl_t* b, char* err, int err_len);
 // text mode (if binary), close the port, free

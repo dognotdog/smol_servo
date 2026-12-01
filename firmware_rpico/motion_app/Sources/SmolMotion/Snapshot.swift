@@ -1,22 +1,24 @@
 import AppKit
 import SwiftUI
 
-/// SmolMotion --snapshot <png> [moves|spline|lissajous]: prepare and run in the simulator, then render the window content to a PNG (a test of the views without a screen)
+/// SmolMotion --snapshot <png> [moves|spline|lissajous] [boards]: run two times in the simulator (Run only, no Connect), then render the window content to a PNG (a test of the views without a screen)
 enum Snapshot {
     @MainActor static func run(_ args: [String]) {
         let rest = Array(args.drop(while: { $0 != "--snapshot" }).dropFirst())
         let path = rest.first ?? "snapshot.png"
         let m = AppModel()
-        m.settings.target = .sim
+        // "boards" as an argument: the board view with the detected boards, no run (the ports stay closed)
+        let boardView = rest.contains("boards")
+        m.settings.target = boardView ? .boards : .sim
         if rest.count > 1, let k = ProfileKind.allCases.first(where: { $0.rawValue.lowercased().hasPrefix(rest[1].lowercased()) }) { m.profile.kind = k }
-        m.prepare()
         func pump(_ cond: () -> Bool) {
             while !cond() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         }
-        pump { !m.busy }
-        if m.prepared {
+        // Run without Connect, two times: the app connects, and the second run starts at a new origin (the end of the first run)
+        for _ in 0..<(boardView ? 0 : 2) {
             m.run()
             pump { !m.busy }
+            print("status: \(m.statusText)")
         }
         // an offscreen window: the AppKit views (split views, text fields) draw with cacheDisplay
         let host = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1400, height: 900))

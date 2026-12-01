@@ -25,9 +25,35 @@ struct TargetSettings: Codable, Equatable {
         foc_start
         wait 300
         """
-    // boards: port per axis, setup commands in text mode before the binary mode ("wait <ms>" waits in the app)
-    var ports = ["", ""]
-    var boardSetup = "# text mode commands before the binary mode, for example:\n# foc_start\n# wait 500"
+    // boards: the USB serial number of the board per axis, setup commands in text mode before the binary mode ("wait <ms>" waits in the app)
+    var boards = ["", ""]
+    var boardSetup = "# text mode commands before the binary mode, for example:\n# cal_load\n# wait 500"
+    // names of the boards (USB serial number -> name)
+    var boardNames: [String: String] = [:]
+    // drv_en and foc_start if the FOC servo does not run
+    var startFoc = true
+    // all USB serial ports in the board pickers, not only the smol-servo boards
+    var showAllPorts = false
+
+    init() {}
+
+    // the saved settings of an older version have fewer keys: the defaults for the missing keys
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let def = TargetSettings()
+        target = (try? c.decodeIfPresent(Target.self, forKey: .target)) ?? def.target
+        leadMs = (try? c.decodeIfPresent(Double.self, forKey: .leadMs)) ?? def.leadMs
+        logDec = (try? c.decodeIfPresent(Int.self, forKey: .logDec)) ?? def.logDec
+        simConfigs = (try? c.decodeIfPresent([String].self, forKey: .simConfigs)) ?? def.simConfigs
+        simSetup = (try? c.decodeIfPresent(String.self, forKey: .simSetup)) ?? def.simSetup
+        boards = (try? c.decodeIfPresent([String].self, forKey: .boards)) ?? def.boards
+        boardSetup = (try? c.decodeIfPresent(String.self, forKey: .boardSetup)) ?? def.boardSetup
+        boardNames = (try? c.decodeIfPresent([String: String].self, forKey: .boardNames)) ?? def.boardNames
+        startFoc = (try? c.decodeIfPresent(Bool.self, forKey: .startFoc)) ?? def.startFoc
+        showAllPorts = (try? c.decodeIfPresent(Bool.self, forKey: .showAllPorts)) ?? def.showAllPorts
+        while simConfigs.count < 2 { simConfigs.append(def.simConfigs[0]) }
+        while boards.count < 2 { boards.append("") }
+    }
 }
 
 struct AxisRun {
@@ -36,7 +62,7 @@ struct AxisRun {
 }
 
 final class AppModel: ObservableObject, RunnerDelegate {
-    @Published var profile: Profile { didSet { if profile != oldValue { replan(); save() } } }
+    @Published var profile: Profile { didSet { if profile != oldValue { replan(); save(); if profile.axes != oldValue.axes { autoAssign() } } } }
     @Published var settings: TargetSettings { didSet { if settings != oldValue { save() } } }
     @Published private(set) var plan = Plan()
     @Published var runs: [AxisRun] = [AxisRun(), AxisRun()]
@@ -44,10 +70,17 @@ final class AppModel: ObservableObject, RunnerDelegate {
     @Published var prepared = false
     @Published var busy = false
     @Published var running = false
-    @Published var ports: [(path: String, serial: String, name: String)] = []
+    @Published var ports: [SerialPort] = []
+    /// one line for the user: what the app does now, or why it stopped
+    @Published var statusText = "Press Run. The app connects, starts the motion mode and runs the profile."
+    @Published var statusIsError = false
 
     private let sim = SimRunner()
     private let boards = BoardRunner()
+    /// the connection settings of the prepared connection (connectionKey at the prepare)
+    private var preparedKey: String?
+    private var lastRunnerLine = ""
+    private var portTimer: Timer?
 
     let simDir: String
     let libPath: String
@@ -68,6 +101,8 @@ final class AppModel: ObservableObject, RunnerDelegate {
         boards.delegate = self
         replan()
         refreshPorts()
+        // boards come and go (USB, power cycles of the hub port): look for them again every 1.5 s
+        portTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.refreshPorts() }
     }
 
     private func save() {
@@ -80,12 +115,62 @@ final class AppModel: ObservableObject, RunnerDelegate {
         plan = Planner.plan(profile)
     }
 
-    func refreshPorts() {
-        ports = BoardRunner.listPorts()
-    }
-
     var runSettings: RunSettings {
         RunSettings(leadS: settings.leadMs * 1e-3, logDec: settings.logDec, limits: profile.limits)
+    }
+
+    // MARK: boards
+
+    var smolBoards: [SerialPort] { ports.filter(\.isSmolBoard) }
+
+    func refreshPorts() {
+        let p = BoardDetect.ports()
+        if p != ports { ports = p }
+        autoAssign()
+    }
+
+    /// an axis without a board gets a detected board that no other axis uses
+    func autoAssign() {
+        guard !busy else { return }
+        var b = settings.boards
+        for a in 0..<profile.axes where b[a].isEmpty {
+            if let free = smolBoards.first(where: { !b.prefix(profile.axes).contains($0.serial) }) { b[a] = free.serial }
+        }
+        if b != settings.boards { settings.boards = b }
+    }
+
+    func boardName(_ serial: String) -> String {
+        if let n = settings.boardNames[serial], !n.isEmpty { return n }
+        if let p = ports.first(where: { $0.serial == serial }), !p.isSmolBoard { return p.product.isEmpty ? p.shortPath : p.product }
+        return "smol-servo " + serial.suffix(6)
+    }
+
+    func isConnected(_ serial: String) -> Bool { ports.contains { $0.serial == serial } }
+
+    /// the ports in the board picker
+    var pickerPorts: [SerialPort] { settings.showAllPorts ? ports : smolBoards }
+
+    // MARK: state
+
+    /// the settings that the connection uses: a change makes the next Run connect again
+    var connectionKey: String {
+        let n = profile.axes
+        switch settings.target {
+        case .sim: return "sim|\(n)|\(settings.simConfigs.prefix(n).joined(separator: "|"))|\(settings.simSetup)"
+        case .boards: return "boards|\(n)|\(settings.boards.prefix(n).joined(separator: "|"))|\(settings.boardSetup)|\(settings.startFoc)"
+        }
+    }
+
+    /// prepared with the current connection settings
+    var isReady: Bool { prepared && preparedKey == connectionKey }
+
+    /// prepared, but with other connection settings
+    var isStale: Bool { prepared && preparedKey != connectionKey }
+
+    func setStatus(_ s: String, error: Bool = false) {
+        statusText = s
+        statusIsError = error
+        if error { log("error: " + s) }
     }
 
     // MARK: actions
@@ -95,16 +180,61 @@ final class AppModel: ObservableObject, RunnerDelegate {
         if logLines.count > 2000 { logLines.removeFirst(logLines.count - 2000) }
     }
 
-    func prepare() {
+    /// the serial port paths of the boards of the axes, or nil (status text tells why)
+    private func boardPaths() -> [String]? {
+        refreshPorts()
+        let n = profile.axes
+        let sel = Array(settings.boards.prefix(n))
+        for a in 0..<n where sel[a].isEmpty {
+            if smolBoards.isEmpty {
+                setStatus("No smol-servo board found. Connect a board by USB, or select Simulation.", error: true)
+            } else {
+                setStatus("Axis \(a + 1) has no board. \(n > smolBoards.count ? "Connect one more board, or use 1 axis." : "Select a board for axis \(a + 1).")", error: true)
+            }
+            return nil
+        }
+        if n > 1, sel[0] == sel[1] {
+            setStatus("Axis 1 and axis 2 use the same board (\(boardName(sel[0]))). Select a different board for axis 2.", error: true)
+            return nil
+        }
+        var paths: [String] = []
+        for a in 0..<n {
+            guard let p = ports.first(where: { $0.serial == sel[a] }) else {
+                setStatus("\(boardName(sel[a])) (axis \(a + 1)) is not connected. Connect it, or select a different board.", error: true)
+                return nil
+            }
+            paths.append(p.path)
+        }
+        return paths
+    }
+
+    /// connect: load the simulators or open the boards, setup commands, limits, motion mode on. Then `next` (if the connection is ready).
+    func prepare(then next: (() -> Void)? = nil) {
+        guard !busy else { return }
         disconnect()
-        busy = true
         let n = profile.axes
         let s = runSettings
+        let key = connectionKey
+        var ports: [String] = []
+        if settings.target == .boards {
+            guard let p = boardPaths() else { return }
+            ports = p
+        }
+        busy = true
+        lastRunnerLine = ""
+        setStatus(settings.target == .sim ? "Starting the simulator…" : "Connecting to the board\(n > 1 ? "s" : "")…")
         let done: (Bool) -> Void = { ok in
             DispatchQueue.main.async {
                 self.busy = false
                 self.prepared = ok
-                self.log(ok ? "prepared: motion mode on, hold" : "prepare failed")
+                self.preparedKey = ok ? key : nil
+                if ok {
+                    self.log("prepared: motion mode on, hold")
+                    self.setStatus("Ready. The motor holds its position. Press Run.")
+                    next?()
+                } else {
+                    self.setStatus("Connection failed\(self.lastRunnerLine.isEmpty ? "" : ": " + self.lastRunnerLine)", error: true)
+                }
             }
         }
         switch settings.target {
@@ -113,56 +243,72 @@ final class AppModel: ObservableObject, RunnerDelegate {
             log("simulator library: \(libPath)")
             sim.prepare(libPath: libPath, simDir: simDir, configs: cfgs, setup: settings.simSetup, settings: s, done: done)
         case .boards:
-            let p = Array(settings.ports.prefix(n))
-            if p.contains(where: { $0.isEmpty }) {
-                log("select a port for each axis")
-                busy = false
-                return
-            }
-            if Set(p).count != p.count {
-                log("the axes must use different ports")
-                busy = false
-                return
-            }
-            boards.prepare(ports: p, setup: settings.boardSetup, settings: s, done: done)
+            boards.prepare(ports: ports, setup: settings.boardSetup, startFoc: settings.startFoc, settings: s, done: done)
         }
     }
 
-    func reenable() {
+    /// clear a fault, set the limits, new origin at the current position. Connects first if necessary.
+    func reenable(then next: (() -> Void)? = nil) {
+        guard !busy else { return }
+        guard isReady else { prepare(then: next); return }
         busy = true
+        lastRunnerLine = ""
         let done: (Bool) -> Void = { ok in
             DispatchQueue.main.async {
                 self.busy = false
                 self.prepared = ok
-                self.log(ok ? "motion mode on, new origin, hold" : "enable failed")
+                if !ok { self.preparedKey = nil }
+                if ok {
+                    self.log("motion mode on, new origin, hold")
+                    if next == nil { self.setStatus("Ready. The origin is at the current position. Press Run.") }
+                    next?()
+                } else {
+                    self.setStatus("The motion mode does not start\(self.lastRunnerLine.isEmpty ? "" : ": " + self.lastRunnerLine). Press Run to connect again.", error: true)
+                }
             }
         }
         if settings.target == .sim { sim.reenable(settings: runSettings, done: done) } else { boards.reenable(settings: runSettings, done: done) }
     }
 
+    /// run the profile. The steps that are necessary before come first: connect, clear a fault, limits, new origin at the current position.
     func run() {
-        guard prepared, plan.error == nil, plan.segmentCount > 0 else { return }
+        guard !busy else { return }
+        if let e = plan.error { setStatus("The plan is not valid: \(e)", error: true); return }
+        guard plan.segmentCount > 0 else { setStatus("The plan has no motion. Add moves or waypoints.", error: true); return }
+        // the plan starts at 0: every run starts with a new origin at the current position (it also clears a fault and sets the limits)
+        reenable { self.startRun() }
+    }
+
+    private func startRun() {
+        guard isReady else { return }
         runs = [AxisRun(), AxisRun()]
         running = true
         busy = true
+        setStatus("Running…")
         if settings.target == .sim { sim.run(plan, settings: runSettings) } else { boards.run(plan, settings: runSettings) }
     }
 
     func abort() {
         sim.abort()
         boards.abort()
+        if running { setStatus("Stopping…") }
     }
 
     func disconnect() {
         sim.close()
         boards.close()
+        if prepared { log("disconnected") }
         prepared = false
+        preparedKey = nil
     }
 
     // MARK: runner callbacks (any thread)
 
     func runnerLog(_ s: String) {
-        DispatchQueue.main.async { self.log(s) }
+        DispatchQueue.main.async {
+            self.log(s)
+            if s.contains("error") || s.contains("ERR") || s.contains("fail") || s.contains("not ") || s.contains("no ") { self.lastRunnerLine = s }
+        }
     }
 
     func runnerStatus(axis: Int, _ st: MotStatus) {
@@ -178,12 +324,20 @@ final class AppModel: ObservableObject, RunnerDelegate {
             self.running = false
             self.busy = false
             self.log("run: \(msg)")
+            var summary: [String] = []
             for (i, r) in self.runs.prefix(self.plan.axes).enumerated() where !r.samples.isEmpty {
                 let e = r.samples.map { abs($0.err) }
                 let rms = (r.samples.map { $0.err * $0.err }.reduce(0, +) / Double(r.samples.count)).squareRoot()
                 self.log(String(format: "axis %d: %d log samples, following error rms %.2f counts, max %.2f counts", i + 1, r.samples.count, rms, e.max() ?? 0))
+                summary.append(String(format: "axis %d error rms %.2f, max %.2f counts", i + 1, rms, e.max() ?? 0))
             }
-            if !ok { self.log("the motion queue is in a fault state: use Enable to clear it (new origin at the current position)") }
+            if ok {
+                self.setStatus("Done" + (summary.isEmpty ? "." : ": " + summary.joined(separator: ", ") + "."))
+            } else if msg == "aborted" {
+                self.setStatus("Stopped. Press Run to start again from the current position.")
+            } else {
+                self.setStatus("The run stopped: \(msg). Press Run to start again from the current position.", error: true)
+            }
         }
     }
 

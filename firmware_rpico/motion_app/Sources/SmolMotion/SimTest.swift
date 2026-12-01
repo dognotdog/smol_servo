@@ -30,7 +30,9 @@ final class SimTest: RunnerDelegate {
         if kinds.isEmpty { kinds = ["moves", "spline", "lissajous", "underrun", "limit"] }
         let model = TargetSettings()
         let simDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../sim").standardizedFileURL.path
-        let lib = simDir + "/build/libsmol_sim_api.dylib"
+        // the signed copy in the bundle first: a signed app (hardened runtime) cannot load the unsigned library of sim/build
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/libsmol_sim_api.dylib").path
+        let lib = FileManager.default.fileExists(atPath: bundled) ? bundled : simDir + "/build/libsmol_sim_api.dylib"
         let t = SimTest()
         let r = SimRunner()
         r.delegate = t

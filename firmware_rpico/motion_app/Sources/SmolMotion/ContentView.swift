@@ -332,25 +332,51 @@ struct ExecutionPanel: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 220)
-                    .disabled(m.prepared || m.busy)
                     NumField(label: "Start lead, ms", value: $m.settings.leadMs).frame(width: 190)
                 }
+                .disabled(m.busy)
                 if m.settings.target == .sim { simSettings } else { boardSettings }
                 HStack {
-                    Button(m.prepared ? "Prepare again" : "Prepare") { m.prepare() }.disabled(m.busy)
-                    Button("Enable") { m.reenable() }.disabled(m.busy || !m.prepared)
-                        .help("Clear a motion fault: motion mode on, the origin at the current position")
-                    Button("Run") { m.run() }.keyboardShortcut("r").disabled(m.busy || !m.prepared || m.plan.error != nil)
-                    Button("Abort") { m.abort() }.disabled(!m.running)
-                    Button("Disconnect") { m.disconnect() }.disabled(m.busy || !m.prepared)
-                    if m.busy { ProgressView().controlSize(.small) }
+                    Button("Run") { m.run() }
+                        .keyboardShortcut("r")
+                        .buttonStyle(.borderedProminent)
+                        .disabled(m.busy || m.plan.error != nil)
+                        .help("Connect if necessary, clear a fault, set the limits, set the origin at the current position, then run the profile")
+                    Button("Stop") { m.abort() }
+                        .keyboardShortcut(".")
+                        .disabled(!m.running)
+                        .help("Brake to a stop now")
+                    Divider().frame(height: 16)
+                    Button(m.isReady ? "Reconnect" : "Connect") { m.prepare() }
+                        .disabled(m.busy)
+                        .help("Connect and start the motion mode without a run. The motor then holds its position.")
+                    Button("Set origin") { m.reenable() }
+                        .disabled(m.busy)
+                        .help("Clear a fault and set the origin at the current position (connects if necessary)")
+                    Button("Disconnect") { m.disconnect() }
+                        .disabled(m.busy || !m.prepared)
                 }
-                ForEach(0..<m.plan.axes, id: \.self) { a in
-                    let s = m.runs[a].status
-                    Text(String(format: "Axis %d: %@%@, queue %d, done %d, pushed %d, ref %.4f rev, error %.2f counts", a + 1, s.stateName,
-                                s.fault != 0 ? " (\(s.faultName))" : "", s.queued, s.done, s.pushed, Double(s.refNrev) * 1e-9, s.errCounts))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(s.isFault && m.prepared ? .red : .primary)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if m.busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: m.statusIsError ? "exclamationmark.triangle.fill" : (m.isReady ? "checkmark.circle.fill" : "circle"))
+                            .foregroundStyle(m.statusIsError ? .red : (m.isReady ? .green : .secondary))
+                    }
+                    Text(m.isStale && !m.busy && !m.statusIsError ? "The connection settings changed. Run connects again." : m.statusText)
+                        .foregroundStyle(m.statusIsError ? .red : .primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                .font(.callout)
+                if m.prepared {
+                    ForEach(0..<m.plan.axes, id: \.self) { a in
+                        let s = m.runs[a].status
+                        Text(String(format: "Axis %d: %@%@, queue %d, done %d, pushed %d, ref %.4f rev, error %.2f counts", a + 1, s.stateName,
+                                    s.fault != 0 ? " (\(s.faultName))" : "", s.queued, s.done, s.pushed, Double(s.refNrev) * 1e-9, s.errCounts))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(s.isFault ? .red : .primary)
+                    }
                 }
             }
             .frame(width: 470, alignment: .leading)
@@ -366,27 +392,80 @@ struct ExecutionPanel: View {
                     TextField("", text: $m.settings.simConfigs[a]).font(.caption.monospaced())
                 }
             }
-            Text("Setup commands (sim syntax), then the app sets the limits and sends mot_enable:").font(.caption).foregroundStyle(.secondary)
+            Text("Setup commands (sim syntax). Then the app sets the limits and sends mot_enable.").font(.caption).foregroundStyle(.secondary)
             TextEditor(text: $m.settings.simSetup).font(.caption.monospaced()).frame(height: 70)
         }
-        .disabled(m.prepared || m.busy)
+        .disabled(m.busy)
     }
 
     private var boardSettings: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(0..<m.plan.axes, id: \.self) { a in
-                HStack {
-                    Picker("Axis \(a + 1) port", selection: $m.settings.ports[a]) {
-                        Text("–").tag("")
-                        ForEach(m.ports, id: \.path) { p in Text("\(p.path) (\(p.serial))").tag(p.path) }
-                    }
-                    if a == 0 { Button("Refresh") { m.refreshPorts() } }
+                BoardRow(axis: a)
+            }
+            if m.smolBoards.isEmpty {
+                Text("No smol-servo board found. Connect a board by USB. The list updates automatically.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            HStack {
+                Toggle("Start the FOC servo (drv_en, foc_start)", isOn: $m.settings.startFoc)
+                    .help("If the FOC servo does not run, the app starts it. The motor must be calibrated (id_dyn).")
+                Toggle("All serial ports", isOn: $m.settings.showAllPorts)
+            }
+            .font(.caption)
+            Text("Text mode commands before the binary mode (\"wait <ms>\" waits):").font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: $m.settings.boardSetup).font(.caption.monospaced()).frame(height: 56)
+        }
+        .disabled(m.busy)
+    }
+}
+
+/// the board of one axis: picker (detected boards by name), connection state, name
+struct BoardRow: View {
+    @EnvironmentObject var m: AppModel
+    let axis: Int
+    @State private var editing = false
+    @State private var name = ""
+
+    var body: some View {
+        let sel = m.settings.boards[axis]
+        HStack {
+            Picker("Axis \(axis + 1)", selection: $m.settings.boards[axis]) {
+                Text("No board").tag("")
+                ForEach(m.pickerPorts) { p in
+                    Text(m.settings.boardNames[p.serial] != nil ? "\(m.boardName(p.serial))  ·  …\(p.serial.suffix(6))" : m.boardName(p.serial)).tag(p.serial)
+                }
+                if !sel.isEmpty && !m.pickerPorts.contains(where: { $0.serial == sel }) {
+                    Text("\(m.boardName(sel))  ·  not connected").tag(sel)
                 }
             }
-            Text("Text mode commands before the binary mode (\"wait <ms>\" waits). The FOC servo must run (foc_start) before Enable.").font(.caption).foregroundStyle(.secondary)
-            TextEditor(text: $m.settings.boardSetup).font(.caption.monospaced()).frame(height: 70)
+            .frame(maxWidth: 330)
+            Image(systemName: sel.isEmpty ? "circle.dashed" : (m.isConnected(sel) ? "cable.connector" : "cable.connector.slash"))
+                .foregroundStyle(sel.isEmpty ? Color.secondary : (m.isConnected(sel) ? Color.green : Color.orange))
+                .help(sel.isEmpty ? "No board" : "USB serial \(sel), " + (m.isConnected(sel) ? (m.ports.first { $0.serial == sel }?.path ?? "") : "not connected"))
+            Button {
+                name = m.settings.boardNames[sel] ?? ""
+                editing = true
+            } label: { Image(systemName: "pencil") }
+            .buttonStyle(.borderless)
+            .disabled(sel.isEmpty)
+            .help("Name this board (for example: board 2)")
+            .popover(isPresented: $editing) {
+                HStack {
+                    TextField("Name of \(sel)", text: $name)
+                        .frame(width: 180)
+                        .onSubmit { commit(sel) }
+                    Button("OK") { commit(sel) }.keyboardShortcut(.defaultAction)
+                }
+                .padding(10)
+            }
         }
-        .disabled(m.prepared || m.busy)
+    }
+
+    private func commit(_ serial: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        m.settings.boardNames[serial] = n.isEmpty ? nil : n
+        editing = false
     }
 }
 

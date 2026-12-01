@@ -199,7 +199,9 @@ static struct {
 // derived values for core 1 (core 0 writes them before the CONTROL request)
 static struct {
 	bool ready;
-	uint32_t ta, ts, tc;
+	// 3-phase (terminals ta, tb, tc, amplitude-invariant Clarke), else 2-phase (windings ta-ts and tc-ts, shared terminal ts)
+	bool three;
+	uint32_t ta, tb, ts, tc;
 	uint32_t np;
 	float theta0;
 	float inl[SMOL_INL_N];
@@ -236,8 +238,10 @@ static struct {
 	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s)
 	bool drag_on;
 	float drag_c, drag_b, drag_ws;
-	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, 4, 8 (zero if off)
+	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h (zero if off). det_h 4: double angles of harmonic 2.
 	bool det_on;
+	bool det_h4;
+	float det_h;
 	float h_a[4], h_b[4];
 	float det_th0_rev;
 } _k;
@@ -618,10 +622,16 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref) {
 static float __not_in_flash_func(_det_y)(float adv_s) {
 	if (!_k.det_on)
 		return 0.0f;
-	float s1, c1;
-	_sincos(_el_phase(adv_s, _k.det_th0_rev), &s1, &c1);
+	float s1, c1, s4, c4;
+	const float ph = _el_phase(adv_s, _k.det_th0_rev);
+	_sincos(ph, &s1, &c1);
 	const float s2 = 2.0f * s1 * c1, c2 = c1 * c1 - s1 * s1;
-	const float s4 = 2.0f * s2 * c2, c4 = c2 * c2 - s2 * s2;
+	if (_k.det_h4) {
+		s4 = 2.0f * s2 * c2;
+		c4 = c2 * c2 - s2 * s2;
+	}
+	else
+		_sincos(_k.det_h * ph, &s4, &c4);
 	const float s8 = 2.0f * s4 * c4, c8 = c4 * c4 - s4 * s4;
 	return _k.h_a[0] * s1 + _k.h_b[0] * c1 + _k.h_a[1] * s2 + _k.h_b[1] * c2 + _k.h_a[2] * s4 + _k.h_b[2] * c4 + _k.h_a[3] * s8 + _k.h_b[3] * c8;
 }
@@ -641,8 +651,14 @@ static __force_inline float _clamp_duty(float d) {
 }
 
 // terminal voltages v0, v1, v2 of terminals t0, t1, t2 to the duties of PWM period k (g: duty per V)
-static __force_inline void _out_k(smol_bridge_out_t* out, size_t k, size_t t0, size_t t1, size_t t2, float v0, float v1, float v2, float g) {
+static __force_inline void _out_k(smol_bridge_out_t* out, size_t k, size_t t0, size_t t1, size_t t2, float v0, float v1, float v2, float g, bool three) {
 	float base = 0.5f;
+	if (three) {
+		// 3-phase: the middle of the terminal voltages at the PWM zero (fmaxf, fminf: VMAXNM, VMINNM, no library call)
+		const float mx = __builtin_fmaxf(__builtin_fmaxf(v0, v1), v2);
+		const float mn = __builtin_fminf(__builtin_fminf(v0, v1), v2);
+		base -= 0.5f * g * (mx + mn);
+	}
 	out->duty[k][t0] = _clamp_duty(base + v0 * g);
 	out->duty[k][t1] = _clamp_duty(base + v1 * g);
 	out->duty[k][t2] = _clamp_duty(base + v2 * g);
@@ -664,6 +680,21 @@ static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float
 	const float s = d * (1.0f - d2 * (1.0f / 6.0f));
 	const float c = 1.0f - 0.5f * d2;
 	const float g = _k.cc_per_v * (1.0f / FOC_CC_FULL);
+	if (_k.three) {
+		// terminals A, B, C: Clarke of (u1, u2) and of the vector turned by +90 deg el. (-u2, u1)
+		const float x0 = u1;
+		const float x1 = -0.5f * u1 + 0.86602540f * u2;
+		const float x2 = -0.5f * u1 - 0.86602540f * u2;
+		const float sy0 = s * -u2;
+		const float sy1 = s * (0.5f * u2 + 0.86602540f * u1);
+		const float sy2 = s * (0.5f * u2 - 0.86602540f * u1);
+		const size_t t0 = _k.ta, t1 = _k.tb, t2 = _k.tc;
+		const float cx0 = c * x0, cx1 = c * x1, cx2 = c * x2;
+		_out_k(out, 0, t0, t1, t2, cx0 - sy0, cx1 - sy1, cx2 - sy2, g, true);
+		_out_k(out, 1, t0, t1, t2, x0, x1, x2, g, true);
+		_out_k(out, 2, t0, t1, t2, cx0 + sy0, cx1 + sy1, cx2 + sy2, g, true);
+		return;
+	}
 	// terminals S (shared), A, C: S = -(u1 + u2) / 2, A = S + u1 = (u1 - u2) / 2, C = S + u2 = -A.
 	// The vector turned by +90 deg el. (-u2, u1) gives S = -A, A = S (of the k1 values).
 	const float x0 = -0.5f * (u1 + u2);
@@ -673,9 +704,9 @@ static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float
 	const float sy0 = -s * x1, sy1 = s * x0;
 	const float a0 = cx0 - sy0, a1 = cx1 - sy1;
 	const float b0 = cx0 + sy0, b1 = cx1 + sy1;
-	_out_k(out, 0, t0, t1, t2, a0, a1, -a1, g);
-	_out_k(out, 1, t0, t1, t2, x0, x1, -x1, g);
-	_out_k(out, 2, t0, t1, t2, b0, b1, -b1, g);
+	_out_k(out, 0, t0, t1, t2, a0, a1, -a1, g, false);
+	_out_k(out, 1, t0, t1, t2, x0, x1, -x1, g, false);
+	_out_k(out, 2, t0, t1, t2, b0, b1, -b1, g, false);
 }
 
 static void __not_in_flash_func(_fault)(foc_fault_t f, float v, smol_bridge_out_t* out) {
@@ -919,8 +950,16 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 			return;
 		}
 	}
-	const float i1m = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
-	const float i2m = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+	// 3-phase: amplitude-invariant Clarke. 2-phase: the winding currents, the mean of the 3 terminals (shared terminal ts)
+	float i1m, i2m;
+	if (_k.three) {
+		i1m = (2.0f * a[_k.ta] - a[_k.tb] - a[_k.tc]) * (1.0f / 3.0f);
+		i2m = (a[_k.tb] - a[_k.tc]) * 0.57735027f;
+	}
+	else {
+		i1m = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
+		i2m = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
+	}
 	// the terminal currents at the mean sample time (first order in w_e times the sample skew, with the sample times of the selected samples of this loop)
 	const float we_m = (float)_k.np * _s.w;
 	const float i1 = i1m - we_m * (_s.ske[0] * i1m + _s.ske[1] * i2m);
@@ -1091,7 +1130,8 @@ static void _print_cfg(void) {
 static int _design(const smol_motor_param_t* m, foc_gain_t* g, bool verbose) {
 	const double t = 1.0 / (double)SMOL_SERVO_LOOP_FREQ_HZ;
 	const double r = m->r, l = m->l, j = m->j;
-	const double kt = (double)m->np * (double)m->psi;
+	// torque constant: np psi (2-phase), 1.5 np psi (3-phase, amplitude-invariant Clarke)
+	const double kt = ((m->phases == 3u) ? 1.5 : 1.0) * (double)m->np * (double)m->psi;
 	const double c2r = 2.0 * M_PI / (double)FOC_CPT;
 	// the encoder delay from the loop timing: encoder age plus the state time (output time - 1.5 loops)
 	smol_loop_timing_t lt;
@@ -1227,18 +1267,18 @@ static int _prepare(void) {
 		err_println("foc: J is not known: run id_dyn (J pulses or speed ramps) or dyn_set j_gcm2");
 		return -1;
 	}
-	if (m.phases != 2u) {
-		err_println("foc: %" PRIu32 "-phase motor: the FOC servo supports 2-phase motors only", m.phases);
+	if ((m.phases != 2u) && (m.phases != 3u)) {
+		err_println("foc: %" PRIu32 "-phase motor not possible (2 or 3)", m.phases);
 		return -1;
 	}
-	if (m.shared > 2u) {
+	if ((m.phases == 2u) && (m.shared > 2u)) {
 		err_println("foc: shared terminal %" PRIu32 " not possible", m.shared);
 		return -1;
 	}
 	if (!psi_ok)
 		warn_println("foc: psi_m is not measured (no id_speed): the default %.3f mWb is used", 1e3f * m.psi);
-	if (m.det_valid && (m.det_h != 4u)) {
-		warn_println("foc: the detent of the spin test has the harmonic %" PRIu32 " (the FOC servo uses 4): no detent and ripple feedforward", m.det_h);
+	if (m.det_valid && ((m.det_h < 1u) || (m.det_h > 32u))) {
+		warn_println("foc: the detent of the spin test has the harmonic %" PRIu32 " (1..32): no detent and ripple feedforward", m.det_h);
 		m.det_valid = false;
 	}
 	if (!m.det_valid)
@@ -1251,14 +1291,25 @@ static int _prepare(void) {
 	_sin_init();
 	_k.ready = false;
 	__dmb();
-	_k.ts = m.shared;
-	_k.ta = (m.shared == 0u) ? 1u : 0u;
-	_k.tc = (m.shared == 2u) ? 1u : 2u;
-	if (m.seq) {
-		// the phase sequence of stage 2 (dyn_set seq): terminals a and c swapped
-		const uint32_t t = _k.ta;
-		_k.ta = _k.tc;
-		_k.tc = t;
+	// the terminals of stage 2 (smol_motor_dyn.c, _prepare_common), with its phase sequence (dyn_set seq)
+	_k.three = (m.phases == 3u);
+	if (_k.three) {
+		_k.ta = 0u;
+		_k.tb = m.seq ? 2u : 1u;
+		_k.tc = m.seq ? 1u : 2u;
+		_k.ts = _k.tb;
+	}
+	else {
+		_k.ts = m.shared;
+		_k.ta = (m.shared == 0u) ? 1u : 0u;
+		_k.tc = (m.shared == 2u) ? 1u : 2u;
+		if (m.seq) {
+			// terminals a and c swapped
+			const uint32_t t = _k.ta;
+			_k.ta = _k.tc;
+			_k.tc = t;
+		}
+		_k.tb = _k.ts;
 	}
 	_k.np = m.np;
 	_k.theta0 = m.theta0;
@@ -1266,17 +1317,21 @@ static int _prepare(void) {
 		_k.inl[i] = m.inl[i];
 	_k.t_adv = m.t_adv;
 	_k.l = m.l;
-	// PWM ripple of the current samples (2-phase, shared terminal ts): model L, VBUS
+	// PWM ripple of the current samples: model L (2-phase: winding, 3-phase: per phase), VBUS
 	{
 		smol_edge_delay_t ed;
 		smol_servo_edge_delay(&ed);
-		smol_isense_rip_init(&_k.rip, _cfg.pwm_rip, false, _k.ta, _k.ts, _k.tc, vb, m.l, ed.mean_ns);
+		smol_isense_rip_init(&_k.rip, _cfg.pwm_rip, _k.three, _k.ta, _k.tb, _k.tc, vb, m.l, ed.mean_ns);
 	}
 	_k.psi = m.psi;
 	_k.cc_per_v = FOC_CC_FULL / vb;
 	// all 3 terminals in cc 25..1225 (FOC_CC_MIN..MAX): |u| <= sqrt(2) (625 - 25) / 1250 VBUS, with a margin (0.64 VBUS)
-	_k.ulim = 0.95f * 1.41421356f * (FOC_CC_ZERO - FOC_CC_MIN) / FOC_CC_FULL * vb;
-	_k.kt = (float)m.np * m.psi;
+	// 3-phase: |u_alpha beta| <= (cc range) / sqrt 3 with the middle offset (the same as stage 2), with a margin
+	if (_k.three)
+		_k.ulim = 0.95f * 0.57735027f * (FOC_CC_MAX - FOC_CC_MIN) / FOC_CC_FULL * vb;
+	else
+		_k.ulim = 0.95f * 1.41421356f * (FOC_CC_ZERO - FOC_CC_MIN) / FOC_CC_FULL * vb;
+	_k.kt = (_k.three ? 1.5f : 1.0f) * (float)m.np * m.psi;
 	_k.k_w = FOC_TWO_PI * FOC_FLOOP / (float)FOC_CPT;
 	_k.c2r = FOC_TWO_PI / (float)FOC_CPT;
 	_k.r2c = (float)FOC_CPT / FOC_TWO_PI;
@@ -1294,8 +1349,8 @@ static int _prepare(void) {
 		const double i_age = ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
 		_k.t_ci = _cfg.i_delay ? (float)(t_s + 1e-9 * i_age) : 0.0f;
 		if (_cfg.skew) {
-			smol_servo_loop_skew_matrix(false, _k.ta, _k.ts, _k.tc, i_age, _k.ske);
-			smol_servo_loop_skew_terms(false, _k.ta, _k.ts, _k.tc, _k.ske_p);
+			smol_servo_loop_skew_matrix(_k.three, _k.ta, _k.tb, _k.tc, i_age, _k.ske);
+			smol_servo_loop_skew_terms(_k.three, _k.ta, _k.tb, _k.tc, _k.ske_p);
 		}
 		else {
 			_k.ske[0] = _k.ske[1] = _k.ske[2] = _k.ske[3] = 0.0f;
@@ -1325,6 +1380,8 @@ static int _prepare(void) {
 		_k.h_b[h + 2] = _cfg.det_ff ? m.det_b[h] : 0.0f;
 	}
 	_k.det_th0_rev = m.det_th0 / FOC_TWO_PI;
+	_k.det_h = (float)m.det_h;
+	_k.det_h4 = (m.det_h == 4u);
 	memset(&_s, 0, sizeof(_s));
 	_s.cmd_seen = _cmd_seq;
 	_win_loops = _cfg.win_loops;
@@ -1336,8 +1393,13 @@ static int _prepare(void) {
 	__dmb();
 	_k.ready = true;
 	__dmb();
-	info_println("foc: motor: shared %c, np %" PRIu32 ", R %.3f Ohm, L %.3f mH, psi_m %.4f mWb (k_t %.4f N m/A), theta0 %.2f deg el., t_adv %.1f us, J %.4g kg m^2, tau_ci %.3f mN m, B_i %.4f mN m s",
-		"ABC"[m.shared], m.np, m.r, 1e3f * m.l, 1e3f * m.psi, _k.kt, 360.0f * m.theta0, 1e6f * m.t_adv, m.j, 1e3f * m.tau_ci, 1e3f * m.b_i);
+	char mstr[24];
+	if (_k.three)
+		snprintf(mstr, sizeof(mstr), "3-phase A %c %c", "ABC"[_k.tb], "ABC"[_k.tc]);
+	else
+		snprintf(mstr, sizeof(mstr), "shared %c", "ABC"[m.shared]);
+	info_println("foc: motor: %s, np %" PRIu32 ", R %.3f Ohm, L %.3f mH, psi_m %.4f mWb (k_t %.4f N m/A), theta0 %.2f deg el., t_adv %.1f us, J %.4g kg m^2, tau_ci %.3f mN m, B_i %.4f mN m s",
+		mstr, m.np, m.r, 1e3f * m.l, 1e3f * m.psi, _k.kt, 360.0f * m.theta0, 1e6f * m.t_adv, m.j, 1e3f * m.tau_ci, 1e3f * m.b_i);
 	info_println("foc: |u| max %.2f V", _k.ulim);
 	_print_cfg();
 	return 0;

@@ -369,6 +369,8 @@ static struct {
 	// J pulse fit: harmonics per electrical period of the position terms (ascending), their number
 	uint32_t jw_h[DYN_JW_NH];
 	uint32_t jw_nh;
+	// core 1 plan of the harmonics: jw_h[j] = jw_h[jw_pa[j]] + jw_h[jw_pb[j]] (a complex product of 2 harmonics before j), or jw_pa[j] = 0xff: sin, cos of the angle
+	uint8_t jw_pa[DYN_JW_NH], jw_pb[DYN_JW_NH];
 } _c;
 
 static dyn_seg_t _seg[DYN_SEG_MAX];
@@ -1324,16 +1326,9 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 		_d.jw_full = true;
 	else {
 		dyn_jw_t* a = &_jw[wi + ((sg->jp_dir < 0) ? DYN_JW_N / 2u : 0u)];
-		if (kw == 0u) {
-			for (uint32_t j = 0; j < 2u; ++j) {
-				a->i[j] = 0.0f;
-				a->rev[0][j] = 0.0f;
-				a->rev[1][j] = 0.0f;
-				for (uint32_t h = 0; h < DYN_JW_NPOS; ++h)
-					a->det[h][j] = 0.0f;
-			}
+		// the sums start at 0: _prepare_jpulse clears the store, and each direction writes each window once per try
+		if (kw == 0u)
 			a->flags = (uint8_t)(DYN_JW_CYC | ((sg->jp_dir < 0) ? DYN_JW_NEG : 0u));
-		}
 		if ((sg->jp_type != 1u) && (sg->jp_type != 2u))
 			a->flags &= (uint8_t)~DYN_JW_CYC;
 		if (!(a->flags & DYN_JW_VALID) && _d.valid) {
@@ -1346,22 +1341,17 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 		a->i[0] += u * iq_net;
 		a->i[1] += v * iq_net;
 		const uint32_t mi = (uint32_t)_d.est_i & 0x3fffu;
-		float es, ec;
-		_sincos((float)((_p.np * mi) & 0x3fffu) * (1.0f / (float)DYN_CPT), &es, &ec);
-		// harmonics n of the electrical angle by rotation (n = 1 .. the largest of _c.jw_h), sin and cos of the harmonics in _c.jw_h
+		// sin and cos of the harmonics in _c.jw_h: the plan of _jw_harm (complex products of 2 harmonics before, or sin and cos of the angle)
 		float pt[DYN_JW_NPOS];
-		{
-			float sn = es, cn = ec;
-			uint32_t j = 0;
-			for (uint32_t n = 1u; j < _c.jw_nh; ++n) {
-				if (n == _c.jw_h[j]) {
-					pt[2u * j] = sn;
-					pt[2u * j + 1u] = cn;
-					j += 1u;
-				}
-				const float t = sn * ec + cn * es;
-				cn = cn * ec - sn * es;
-				sn = t;
+		for (uint32_t j = 0; j < _c.jw_nh; ++j) {
+			const uint32_t pa = _c.jw_pa[j];
+			if (pa == 0xffu)
+				_sincos((float)((_c.jw_h[j] * _p.np * mi) & 0x3fffu) * (1.0f / (float)DYN_CPT), &pt[2u * j], &pt[2u * j + 1u]);
+			else {
+				const uint32_t pb = _c.jw_pb[j];
+				const float sa = pt[2u * pa], ca = pt[2u * pa + 1u], sb = pt[2u * pb], cb = pt[2u * pb + 1u];
+				pt[2u * j] = sa * cb + ca * sb;
+				pt[2u * j + 1u] = ca * cb - sa * sb;
 			}
 		}
 		for (uint32_t h = 0; h < 2u * _c.jw_nh; ++h) {
@@ -2195,6 +2185,18 @@ static void _jw_harm(void) {
 		if ((best == UINT32_MAX) || (_c.jw_nh >= DYN_JW_NH))
 			break;
 		_c.jw_h[_c.jw_nh++] = best;
+	}
+	// plan for core 1: each harmonic as the sum of 2 harmonics before it (fewer operations than a rotation per harmonic step)
+	for (uint32_t j = 0; j < _c.jw_nh; ++j) {
+		_c.jw_pa[j] = 0xffu;
+		_c.jw_pb[j] = 0xffu;
+		for (uint32_t a = 0; (a < j) && (_c.jw_pa[j] == 0xffu); ++a)
+			for (uint32_t b = 0; b <= a; ++b)
+				if (_c.jw_h[a] + _c.jw_h[b] == _c.jw_h[j]) {
+					_c.jw_pa[j] = (uint8_t)a;
+					_c.jw_pb[j] = (uint8_t)b;
+					break;
+				}
 	}
 }
 
@@ -3514,6 +3516,9 @@ static double _coast_fit(const coast_model_t* m, uint32_t i0, uint32_t i1, doubl
 	static const double min_step[6] = {1e-5, 1e-3, 1e-6, 1e-7, 1e-3, 1e-9};
 	double rms = -1.0;
 	for (int it = 0; it < 12; ++it) {
+		// one iteration takes up to approx. 0.4 s on core 0 (board 2: 1908 samples, 3 fits of approx. 3.7 s). The main loop does not run during the fit:
+		// a PPS contract needs a Request at least every 10 s, else the source removes VBUS (board reset). The evaluation runs from smol_servo_loop_idle_core0(), not from the PD code.
+		smol_usb_pd_run();
 		double q[7][6];
 		double dp[6];
 		float x[7], w[7];

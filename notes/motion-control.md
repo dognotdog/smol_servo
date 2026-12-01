@@ -117,7 +117,7 @@ Binary mode tests (`board_link.c` of the app, from a script: `MOT_SET`, `MOT_ENA
 | ±2 rev in 2 s, 1000 segments of 2 ms | Queue underrun after 192 and 193 segments, brake, fault | 2.3 / 2.6 ms | 1.27–1.80 / 6.65 |
 | ±0.5 rev in 0.3 s, 300 segments of 1 ms | Queue underrun after 54 segments, brake, fault | 0.4 / 2.5 ms | 1.07–1.12 / 3.69 |
 
-- With one request at a time, the host pushes one segment in approx. 2.3 ms or more. Thus segments shorter than approx. 2.5 ms run out. The firmware detected each underrun and braked.
+- With one request at a time, the host pushes one segment in approx. 2.3 ms or more. Thus segments shorter than approx. 2.5 ms run out. The firmware detected each underrun and braked. Section 8.1 has the cause and the fix.
 - No FOC fault and no loop overrun in all tests.
 
 **Loop end after the PWM wrap** (`loop_end_delay`). The loop must end before the next wrap, 50 µs after its wrap (`timing-review.md` 16.3).
@@ -132,11 +132,70 @@ Binary mode tests (`board_link.c` of the app, from a script: `MOT_SET`, `MOT_ENA
 
 - Motion mode adds approx. 1.0 µs to the mean loop end in hold. The max loop end in motion mode is 47.65 µs in all cases, also with a segment change each 20 loops (1 ms segments). Thus the segment changes do not increase the max.
 
+### 8.1 Batches of short segments (2026-11-30)
+
+**Host: `bl_push_batch`** (`board_link.c`). It writes up to 16 MOT_PUSH blocks (one message each, one sequence number each) in one write, then reads the replies in order. One MOT_PUSH needs approx. 30 bytes, so one block (64 bytes) holds only one. The device already processed several blocks that arrive together. The host sends a batch only if the queue has room for all of it (`free` of the last reply). A FULL result in a batch would remove one segment from the sequence.
+
+**First test with batches** (firmware 968a535): 8 blocks took 10.9 ms and 16 blocks took 21.5 ms, approx. 1.35 ms per block. 2 ms segments in batches of 8 ran without a fault. 1 ms segments ran out (queue underrun after 54 to 84 segments).
+
+**Cause:** the push check on core 0. 16 MOT_STATUS blocks in one write got all replies in 1.5 ms (raw protocol script). Thus the USB link is not the limit. `smol_mot_seg_peaks` (the limit check of each push, 65 points) evaluated the polynomial and its 3 derivatives in double precision. The RP2350 has no double-precision FPU. Approx. 70 double operations per point give approx. 1.2 ms per segment.
+
+**Changes:**
+- `smol_mot_seg_peaks`: the derivative coefficients are calculated once, scaled by 1 / T^k. The 65 points use single-precision float (Horner sums on the hardware FPU). In 100 000 random segments, the peaks agree with the double version to 9e-5 (relative). The app uses the same function for its preview check.
+- `smol_bin.c`: the reply blocks of one run go out in one write (`_tx_flush`), not in one write each. Before the push fix, this changed the batch time only from 21.5 ms to 20.5 ms (16 blocks). It is not measured separately after the push fix.
+- `SimTest.swift`: `--sim-test` in the signed app bundle loads the signed library of the bundle (the unsigned library of `sim/build` is rejected by the hardened runtime). All 5 sim tests give the same results as before.
+
+**Board 1 test after the changes** (log `board1-motion-batch-2026-11-30.log`, new `id_dyn` after the flash: J pulses 47.17 g·cm², ramps 49.60 g·cm² set):
+
+| Case | Batch | Batch round trip, median / max | Result | Following error rms / max, counts |
+|---|---|---|---|---|
+| ±2 rev in 2 s, 1000 segments of 2 ms | 1 | 0.8 / 2.2 ms | Done, both directions | 2.18–3.10 / 9.41 |
+| ±2 rev in 2 s, 2000 segments of 1 ms | 8 | 2.2 / 8.3 ms | +2 rev: queue underrun after 1624 segments, brake, fault. −2 rev: done | 1.96–3.16 / 9.15 |
+| ±2 rev in 2 s, 2000 segments of 1 ms | 16 | 3.8 / 5.2 ms | Done, both directions | 2.55–2.58 / 7.90 |
+| 0.5 rev in 0.3 s, 300 segments of 1 ms | 8 | 2.2 / 2.7 ms | Done | 1.82 / 5.93 |
+
+- One push alone now takes 0.8 ms round trip (before 2.3 ms). A batch of 16 takes 3.8 ms, thus 0.24 ms per segment.
+- The underrun in the batch 8 case: the queue holds 24 to 32 ms of 1 ms segments. Thus the host did not push for more than approx. 24 ms. The slowest batch took 8.3 ms. The time of the status requests while the script waited for room is not recorded. The cause is not known.
+- Loop end after the wrap: mean 44.4–45.2 µs, max 47.89 µs. No FOC fault and no loop overrun.
+- `check_core1_ram.py`: no flash references.
+
+### 8.2 Board 2 (42BLF01, 3-phase, 2026-11-30)
+
+Log: `board2-motion-2026-11-30.log` (and the CSV files of the text console tests). Calibration with `id_dyn` (J 41.6 g·cm² from the ramps), then `foc_start` (`foc-servo.md` section 8.3). Limits: the defaults (v_max 5 rev/s).
+
+Text console:
+
+| Test | Result |
+|---|---|
+| `mot_move 2 1000` | done, error rms 6.58 counts, max 33.75 counts, \|i_q\| max 0.40 A |
+| `mot_move -2 1000` | done, error rms 4.27 counts, max 21.28 counts |
+| `mot_move 0.25 150` | done, error rms 2.22 counts, max 23.70 counts |
+| `mot_move -2 600` | refused (limit: 7.3 rev/s) |
+| 10 ms segments over the text console | queue underrun after 8 segments, brake, fault (as on board 1) |
+| One segment to an end speed of 2 rev/s | queue underrun, brake to rest, hold |
+| `mot_abort` during `mot_move 2 1000` | brake to rest, fault ABORT |
+
+- `mot_move` is relative. `mot_push` positions are absolute from the origin of `mot_enable`. The first test runs pushed from 0 while the reference was at 2 rev. The limit check refused them correctly. The table has the repeats from the correct start.
+
+Binary mode (`bl_push_batch`):
+
+| Case | Result |
+|---|---|
+| 1 rev, 500 ms, 10 ms segments | done, error rms 3.08 counts, max 10.87 counts |
+| −1 rev, 500 ms, 10 ms segments | done, error rms 4.00 counts, max 11.99 counts |
+| 1 rev, 500 ms, 2 ms segments, batch 8 | done, error rms 3.01 counts, max 9.50 counts |
+| −1 rev, 500 ms, 1 ms segments, batch 16 | done, error rms 3.97 counts, max 12.27 counts |
+| 0.5 rev, 200 ms, 1 ms segments, batch 16 | push 83 refused (limit: peak 5.5 rev/s), then queue underrun, brake, fault |
+
+- Loop end in motion mode: max 49.00 µs (text and binary tests). Board 1: max 47.9 µs. The limit is 50 µs. No overrun.
+
 ## 9. Not done, open points
 
 - **2-board run with the app:** not done.
-- **Shortest segment from the host:** the binary push is one request at a time (section 8). Segments below approx. 2.5 ms need more than one request in flight, or more segments in one message.
+- **App board runner:** it pushes one request at a time (`bl_req`). It does not use `bl_push_batch` yet. This is sufficient for segments of 2 ms or more (section 8.1).
+- **Underrun with 1 ms segments, batch 8:** one of 3 runs, cause not known (section 8.1).
 - **RAM:** the queue (32 × 152 bytes) and the log (512 × 16 bytes) use approx. 13 KB. The free RAM after `.bss` (heap) is now 6.6 KB, before approx. 19.7 KB. A queue of 64 and a log of 2048 do not fit.
-- **FOC servo phases:** the FOC servo supports 2-phase motors only. Thus board 2 (42BLF01, 3-phase) cannot run the motion mode.
+- **FOC servo phases:** since 2026-11-30 the FOC servo also supports 3-phase motors (`foc-servo.md` section 8). Board 2 test: section 8.2.
+- **Loop end on board 2:** max 49.00 µs in motion mode (3-phase), against the limit of 50 µs.
 - **Log rate on boards:** `MOT_LOG_GET` gives 2 samples per round trip. At 1 kHz (log_dec 20) the app must make 500 round trips per second for each board. If the ring of 512 samples overflows, the app skips the lost samples. Use log_dec 40 or more if this occurs.
 - **Bus time:** the sync uses one `GetBusFrameNumber` read for each board. Both boards must be on the same USB host bus.

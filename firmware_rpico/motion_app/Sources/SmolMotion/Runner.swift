@@ -283,7 +283,7 @@ final class BoardRunner {
 
     private func enable(_ i: Int, _ bd: Board) -> Bool {
         guard let r = bd.req(UInt32(BL_MSG_MOT_ENABLE), [1]), r.count == 2 else { log("axis \(i + 1): no reply to MOT_ENABLE"); return false }
-        if r[0] != 0 { log("axis \(i + 1): MOT_ENABLE: \(motErrNames[Int(r[0]) % motErrNames.count]) (the FOC servo must run: foc_start)"); return false }
+        if r[0] != 0 { log("axis \(i + 1): MOT_ENABLE: \(motErrNames[Int(r[0]) % motErrNames.count]) (the FOC servo must run: foc_start, or select \"Start the FOC servo\")"); return false }
         for _ in 0..<50 {
             usleep(10000)
             if let s = bd.status() {
@@ -296,8 +296,36 @@ final class BoardRunner {
         return false
     }
 
-    /// open the ports, send the setup commands in text mode ("wait <ms>" waits), binary mode, bus time sync, limits, motion mode
-    func prepare(ports: [String], setup: String, settings: RunSettings, done: @escaping (Bool) -> Void) {
+    /// text mode: one command, the reply lines (also to the log)
+    private func text(_ i: Int, _ b: OpaquePointer, _ line: String, wait: Double = 0.3) -> [String] {
+        var out = [CChar](repeating: 0, count: 8192)
+        bl_text(b, line, wait, &out, 8192)
+        log("axis \(i + 1) > \(line)")
+        let lines = String(cString: out).split(whereSeparator: { $0 == "\n" || $0 == "\r" }).map(String.init).filter { !$0.isEmpty }
+        for l in lines { log("axis \(i + 1) < \(l)") }
+        return lines
+    }
+
+    /// text mode: if the FOC servo does not run, drv_en and foc_start, then wait for the position hold (at most 5 s)
+    private func ensureFoc(_ i: Int, _ b: OpaquePointer) -> Bool {
+        let st = text(i, b, "foc_status")
+        if !st.contains(where: { $0.contains("foc: not running") }) { return true }
+        log("axis \(i + 1): the FOC servo does not run: drv_en, foc_start")
+        _ = text(i, b, "drv_en")
+        let out = text(i, b, "foc_start", wait: 0.5)
+        for _ in 0..<25 {
+            let s = text(i, b, "foc_status", wait: 0.2)
+            if s.contains(where: { $0.contains("foc: not running") }) { break }
+            if !s.contains(where: { $0.contains("foc: settle") }) && !s.isEmpty { return true }
+        }
+        // the first error line of foc_start tells why (for example: J or theta0 not known, VBUS too low)
+        let why = out.first(where: { $0.contains("foc:") && ($0.contains("ERR") || $0.contains("not") || $0.contains("low")) }) ?? "no reason in the reply"
+        log("axis \(i + 1): the FOC servo does not start (\(why)). If the motor is not calibrated: drv_en, id_dyn in the console.")
+        return false
+    }
+
+    /// open the ports, send the setup commands in text mode ("wait <ms>" waits), FOC start (startFoc), binary mode, bus time sync, limits, motion mode
+    func prepare(ports: [String], setup: String, startFoc: Bool = false, settings: RunSettings, done: @escaping (Bool) -> Void) {
         queue.async { [self] in
             boards = []
             var ok = true
@@ -311,11 +339,9 @@ final class BoardRunner {
                         usleep(useconds_t((Double(line.dropFirst(5)) ?? 0) * 1000))
                         continue
                     }
-                    var out = [CChar](repeating: 0, count: 8192)
-                    bl_text(b, line, 0.3, &out, 8192)
-                    log("axis \(i + 1) > \(line)")
-                    for l in String(cString: out).split(whereSeparator: { $0 == "\n" || $0 == "\r" }) where !l.isEmpty { log("axis \(i + 1) < \(l)") }
+                    _ = text(i, b, line)
                 }
+                if startFoc && !ensureFoc(i, b) { ok = false; break }
                 let v = bl_binary(b, &err, 256)
                 if v < 0 { log("axis \(i + 1): \(String(cString: err))"); ok = false; break }
                 if v < 2 { log("axis \(i + 1): binary protocol version \(v): no motion messages (flash the new firmware)"); ok = false; break }
