@@ -356,6 +356,14 @@ int smol_drv_enable(void) {
 		err_println("TMC6200 enable: init not complete");
 		return -1;
 	}
+	/**
+	 * Already enabled (for example after id_dyn: the loop goes to OFF, the driver stays enabled): do nothing.
+	 * Before 2026-11-30 the configuration check below compared the enabled GCONF (disable = 0) with _config (disable = 1). It reported "configuration lost" and wrote _config again, and GCONF.disable = 1 then switched the bridges off for a short time while DRV_EN was high.
+	 */
+	if (_drv_enabled) {
+		info_println("TMC6200 already enabled");
+		return 0;
+	}
 	// the config sets the current sense gain. On the first boot, the config load waits for the deferred FS format.
 	if (!smol_config_is_loaded()) {
 		err_println("TMC6200 enable: config not loaded");
