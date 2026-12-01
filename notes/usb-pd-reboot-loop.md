@@ -62,3 +62,49 @@ The first fix had only the Soft_Reset at the SinkWaitCapTimer timeout. It passed
 - SinkTxOk for the startup Soft_Reset: closed, no change. PD 3.2 6.3.13: "A Soft_Reset Message Shall be sent regardless of the Rp value". The Protocol Layer state PRL_Tx_Snk_Pending (6.12.2.2.3.2) also sends a Soft_Reset without a wait for SinkTxOk.
 - After startup, `picobug_process_core1_queue()` prints all core 1 lines with blocking writes in the main loop. This can still delay a PD response (for example EPR_KeepAlive or a PPS Request).
 - The I2C bus to the FUSB302 runs at 100 kHz. A faster bus can make the attach faster than 12 ms. First, check the pull-up resistors on the board.
+
+# PD reboot loop with two boards on the hub (2026-11-30)
+
+## Symptom
+
+Board 1 on hub port 2 went into a reboot loop when its port came on while board 2 on port 1 had a contract. VBUS went on for approximately 60 ms, then off for approximately 0.7 s, again and again.
+
+## Causes and fixes
+
+1. **Late Reject.** The hub shares its power budget. With one board it advertises 20 V 4.5 A. With two boards each one gets 20 V 2.25 A, but the second board still sees 4.5 A in the Source_Capabilities. The hub sent Reject for the 4.5 A Request only after approximately 356 ms. The sink sent Hard Reset at tSenderResponse (30 ms), and the Hard Reset removed VBUS.
+   - Fix: for the first Request without a contract, the sink waits up to tPSTransition for the reply, then sends Soft_Reset. Hard Reset only if the Soft_Reset gets no reply.
+   - Fix: on a Reject without a contract, the sink halves its current limit (min. 500 mA), sends Soft_Reset, and requests again. A Get_Source_Cap after the Reject and a new Request from the old capabilities got no reply from the hub.
+2. **Hub Hard Reset after a Hard Reset.** After a Hard Reset, the hub sends Hard Reset again 7–15 ms after the RP2350 start, with no message before it. This also occurs when the sink sends nothing. Only a startup Soft_Reset that the hub accepts stops it.
+   - Fix: I2C to the FUSB302 at 400 kHz (pull-ups R54/R55 4K7). The startup Soft_Reset went from 12.8 ms to 4.9 ms.
+   - Fix: `main()` now runs the PD init first (before `stdio_init_all()`, SPI and TMC6200 init). The Soft_Reset goes out at approximately 3.4 ms (before: 4.6 ms on board 2).
+   - Fix: the sink sends the startup Soft_Reset again after I_RETRYFAIL, at most 8 times.
+   - A wait for Source_Capabilities after a power-on (instead of the immediate Soft_Reset) did not help: the hub sent Hard Reset in each boot. It is removed.
+3. **TX FIFO write NACK at 400 kHz.** With 400 kHz the reply to Get_Sink_Cap started approximately 1 ms after the RX read. The first FIFO write then failed in 11 of 12 replies, because the FUSB302 was still sending the GoodCRC.
+   - Fix: the message goes to the TX FIFO in one I2C burst, at the earliest 900 µs after the RX read start. On a write error, the sink flushes the TX FIFO and writes again (3 tries). After this, 12 of 12 replies went out at the first try.
+4. **I2C bus recovery.** A warm reboot resets the RP2350 but not the FUSB302. `i2c_fusb_init()` now clocks SCL until SDA is high (max. 9 clocks), then sends a STOP. One of 5 traced warm boots needed 1 clock.
+5. The PPS coast fit (J pulses) now calls `smol_usb_pd_run()` in its loop (the PPS 10 s rule).
+
+## Diagnostics
+
+- PD boot trace in flash: build option `SMOL_PD_TRACE` (default 0). It writes the PD log lines of each boot to flash at 0x170000 (256 lines), at a Hard Reset, at I_RETRYFAIL, and at the end of the startup. Console: `pd_trace` and `pd_trace clear`. Send a first command (for example `help`) after a connect: the first command after a connect gets lost.
+- A diagnostic build read the FUSB302 STATUS0 ACTIVITY bit for 20 ms after the attach. There was only one CC burst of 200–400 µs before I_HARDRST. That is the Hard Reset itself. A Source_Capabilities message with 7 PDOs takes approximately 1.4 ms.
+- Board start times (µs after reset, before the reorder): main 131, stdio/LED/SPI/TMC6200 1226, `fusb302_init` 2050, CC check 3300, attach 4180. After the reorder: attach at approximately 2960.
+- Test scripts: `pd-test-matrix.py` (in this folder), `pd-warm-reboot.py`. Each test ends when VBUS > 15 V and the USB device is present, then holds 1 s. The full matrix takes approximately 1 min.
+
+## Test results (final build, both boards)
+
+| Test | Board 1 (port 2) | Board 2 (port 1) |
+|---|---|---|
+| A: power-on, other port on | 3 of 3 | — |
+| B: power-on, other port off | 2 of 2 | — |
+| C: power-on, other port on | — | 2 of 2 |
+| E: hub Hard Reset, other port on | 3 of 3 | 2 of 3 |
+| E: hub Hard Reset, other port off | 3 of 3 | 2 of 3 (trace build: 4 of 8) |
+
+Contract approximately 300 ms after VBUS on, USB device after approximately 0.8 s.
+
+## Open items
+
+- Board 2 after a hub Hard Reset (`hub.pd[1].request(0)`) still loops in some tests. The loop ends by itself after some seconds, or at the next Hard Reset. Trace of the failed boots: I_HARDRST at 5.0 ms, I_HARDRST at 15.6 ms, or I_RETRYFAIL at 15.1 ms with each resend also failing after approximately 11 ms. In good boots the Accept comes at 16.2 ms. The hub's PD side after its own Hard Reset is slow and not the same each time. A sink Hard Reset is not in this sequence.
+- Warm reboot with `picotool reboot -f`: sometimes USB does not come back, and `picotool` can hang. The PD trace of such a boot shows a normal contract (337 ms), so the firmware runs and only USB fails. The build before the init reorder also had this fault (1 of 3). The board recovers after a port power cycle.
+- The hub PD logger (BrainStem) returns error 12 (permission). With it, the hub side of the Hard Reset sequence would be visible.

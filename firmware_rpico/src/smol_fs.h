@@ -3,6 +3,7 @@
 #include "lfs.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 lfs_t* smol_lfs(void);
@@ -12,6 +13,10 @@ void smol_fs_init(void);
 // core 0 main loop: the deferred format, after the PD contract and the core 1 init
 void smol_fs_run(void);
 bool smol_fs_is_mounted(void);
+// raw flash access outside the file system (for example the PD boot trace). offs: offset from the flash start. Program: page aligned, up to one page. Erase: sector aligned, n a multiple of the sector size.
+// flash_safe_execute (interrupts off on core 0, core 1 must run from RAM or not run). Returns 0, or the flash_safe_execute error.
+int smol_fs_raw_program(uint32_t offs, const uint8_t* data, size_t n);
+int smol_fs_raw_erase(uint32_t offs, size_t n);
 
 /**
  * For core 1 (ADC IRQ period check, smol_servo_adc.c): the flash erase or program (flash_safe_execute) that core 0 runs now, and a sequence number.

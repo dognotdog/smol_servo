@@ -362,6 +362,13 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		else
 			warn_println("usage: amp_off 0|1");
 	}
+	else if (0 == strcmp("pd_trace", cmd)) {
+		// pd_trace: print the PD boot trace in flash. pd_trace clear: erase it (the next boots record again)
+		if (0 == strcmp("clear", args))
+			smol_usb_pd_trace_clear();
+		else
+			smol_usb_pd_trace_print();
+	}
 	else if (0 == strcmp("pd_req", cmd)) {
 		// pd_req: print the source capabilities and the contract. pd_req <mV>: new contract at this voltage (9000 mV or more). pd_req max: boot default (highest voltage).
 		if (args[0] == 0) {

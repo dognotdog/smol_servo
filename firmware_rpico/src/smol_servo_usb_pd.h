@@ -35,3 +35,7 @@ uint32_t smol_usb_pd_target_mv(void);
 
 // Print the source capabilities, the present contract and the target to the log.
 void smol_usb_pd_print_status(void);
+
+// PD boot trace in flash (the PD log lines of the PD startup of each boot, see smol_servo_usb_pd.c): print, erase (the next boots record again)
+void smol_usb_pd_trace_print(void);
+int smol_usb_pd_trace_clear(void);

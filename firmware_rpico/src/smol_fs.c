@@ -190,6 +190,33 @@ static int _flash_erase(const struct lfs_config *c, lfs_block_t block) {
 	return LFS_ERR_OK;
 }
 
+typedef struct {
+	uint32_t offs;
+	size_t n;
+} _raw_erase_t;
+
+static void _safe_raw_erase(void* context) {
+	const _raw_erase_t* e = context;
+	for (size_t o = 0; o < e->n; o += FLASH_SECTOR_SIZE)
+		_rom_flash_op(true, e->offs + o, NULL, FLASH_SECTOR_SIZE);
+}
+
+int smol_fs_raw_program(uint32_t offs, const uint8_t* data, size_t n) {
+	_program_params_t param = {.offs = offs, .buffer = data, .size = n};
+	_op_begin(SMOL_FS_OP_PROGRAM);
+	const int r = flash_safe_execute(_safe_prog, &param, FS_TIMEOUT_MS);
+	_op_end();
+	return r;
+}
+
+int smol_fs_raw_erase(uint32_t offs, size_t n) {
+	_raw_erase_t e = {.offs = offs, .n = n};
+	_op_begin(SMOL_FS_OP_ERASE);
+	const int r = flash_safe_execute(_safe_raw_erase, &e, FS_TIMEOUT_MS * (uint32_t)(n / FLASH_SECTOR_SIZE));
+	_op_end();
+	return r;
+}
+
 static int _flash_sync(const struct lfs_config *c) {
 	return LFS_ERR_OK;
 }

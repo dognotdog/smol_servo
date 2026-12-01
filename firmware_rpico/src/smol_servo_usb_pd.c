@@ -4,7 +4,10 @@
 
 #include "fusb302.h"
 #include "hardware/structs/watchdog.h"
+#include "hardware/structs/powman.h"
 #include "pico_debug.h"
+#include "smol_fs.h"
+#include "hardware/flash.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -32,6 +35,8 @@
  * - After a power-on, the RP2350 starts approximately 40 ms after VBUS is on. The Source sends its first Source_Capabilities before the FUSB302 is ready. After a Hard Reset, the Source then sends Hard Reset again, VBUS goes off, and the board starts again: a reboot loop.
  * For both cases, smol_usb_pd_init() sends Soft_Reset just after attach. The Source accepts and sends Source_Capabilities. VBUS stays on.
  * If there is no Accept, the sink waits for Source_Capabilities. At the SinkWaitCapTimer timeout, the sink sends Hard Reset.
+ * Bench 2026-11-30 (Acroname USBHub3c, board 2, attach approx. 3 ms after the RP2350 start): after a Hard Reset, the hub sent Hard Reset again 7..15 ms after the RP2350 start, with no message before it, also when the sink sent nothing. Only a Soft_Reset before this time stopped it.
+ * The Soft_Reset at approx. 5 ms got no GoodCRC (I_RETRYFAIL) in some boots: the hub was not ready to receive. Thus the sink sends the startup Soft_Reset again after I_RETRYFAIL, at most PD_STARTUP_SOFT_RESET_TRIES times.
  * main() starts the PD sink before all other init and log output, and smol_usb_pd_run_startup() runs only the PD sink until the contract is complete.
  *
  * Source that stopped sending Source_Capabilities: after nCapsCount Source_Capabilities without GoodCRC, a Source stops PD until a detach (for example while the RP2350 is in BOOTSEL, or after a long reset). Bench 2026-11-24 (Acroname USBHub3c): this Source also ignores Hard Reset, thus VBUS stays at 5 V.
@@ -70,6 +75,58 @@ static void _pd_log_queue(dbg_level_t level, const char* fmt, ...) {
 	va_end(args);
 	_pd_log.level[i] = level;
 	_pd_log.head++;
+}
+
+/**
+ * PD boot trace in flash (build option SMOL_PD_TRACE, default 0): the PD log lines of the PD startup of each boot, one flash page per line (append only).
+ * The lines stay in the log queue (RAM). _pd_trace_flush() writes the new lines at a Hard Reset (sent or received), at I_RETRYFAIL and at the end of the startup.
+ * VBUS stays on for some ms after a Hard Reset, thus the trace also shows boots that end before USB or the log output works.
+ * One page program is approx. 0.5 ms with the interrupts off on core 0 (core 1 does not run yet). The startup is not delayed before these events.
+ * The trace starts at the first erased page of the area. A full area records nothing. `pd_trace` prints it, `pd_trace clear` erases it.
+ */
+#ifndef SMOL_PD_TRACE
+#define SMOL_PD_TRACE (0)
+#endif
+#define PD_TRACE_OFFS (0x170000u)
+#define PD_TRACE_SIZE (0x10000u)
+static bool _pd_trace_on = false;
+static uint32_t _pd_trace_next = PD_TRACE_OFFS + PD_TRACE_SIZE;
+// index of the next log line (_pd_log.head) to write
+static uint32_t _pd_trace_done = 0;
+
+static const uint8_t* _pd_trace_page(uint32_t offs) {
+	return (const uint8_t*)(XIP_BASE + offs);
+}
+
+static void _pd_trace_start(void) {
+	if (!SMOL_PD_TRACE)
+		return;
+	_pd_trace_next = PD_TRACE_OFFS + PD_TRACE_SIZE;
+	for (uint32_t o = PD_TRACE_OFFS; o < PD_TRACE_OFFS + PD_TRACE_SIZE; o += FLASH_PAGE_SIZE)
+		if (_pd_trace_page(o)[0] == 0xffu) {
+			_pd_trace_next = o;
+			break;
+		}
+	_pd_trace_on = SMOL_PD_TRACE && (_pd_trace_next < PD_TRACE_OFFS + PD_TRACE_SIZE);
+}
+
+static void _pd_trace_flush(void) {
+	if (!_pd_trace_on)
+		return;
+	// lines older than the queue length are overwritten
+	if (_pd_log.head - _pd_trace_done > PD_LOG_LINES)
+		_pd_trace_done = _pd_log.head - PD_LOG_LINES;
+	static uint8_t page[FLASH_PAGE_SIZE];
+	while ((_pd_trace_done != _pd_log.head) && (_pd_trace_next < PD_TRACE_OFFS + PD_TRACE_SIZE)) {
+		memset(page, 0, sizeof(page));
+		strncpy((char*)page, _pd_log.text[_pd_trace_done % PD_LOG_LINES], sizeof(page) - 1u);
+		if (smol_fs_raw_program(_pd_trace_next, page, sizeof(page)) != 0) {
+			_pd_trace_on = false;
+			return;
+		}
+		_pd_trace_next += FLASH_PAGE_SIZE;
+		_pd_trace_done += 1u;
+	}
 }
 
 static void _pd_log_print_one(void) {
@@ -140,6 +197,8 @@ static void _pd_log_print_one(void) {
 #define PD_STARTUP_MAX_US (2000000)
 // tTypeCSinkWaitCap (max)
 #define PD_SINK_WAIT_CAP_US (620000)
+// startup Soft_Reset: max. number of transmissions after I_RETRYFAIL (see above)
+#define PD_STARTUP_SOFT_RESET_TRIES (8)
 // after a Hard Reset: tSafe0V + tSrcRecover + tSrcTurnOn + tTypeCSinkWaitCap (max)
 #define PD_HARD_RESET_WAIT_CAP_US (2600000)
 // nHardResetCount
@@ -350,10 +409,17 @@ static uint64_t _wait_until_us = 0;
 // SinkWaitCapTimer value for the current WAIT_CAPS state. 0 = no timeout.
 static uint32_t _wait_caps_timeout_us = 0;
 static uint32_t _hard_reset_counter = 0;
+// the late reply of the first Request is logged once
+static bool _request_late_logged = false;
+// current limit of the Request (mA): halved after a Reject without a contract (the Source advertises more current than it has free), reset at the attach
+#define PD_REQUEST_MA_MIN (500u)
+static uint32_t _request_ma_limit = UINT32_MAX;
 // the Soft_Reset in SMOL_USB_PD_SOFT_RESET_SENT is the startup Soft_Reset of smol_usb_pd_init()
 static bool _startup_soft_reset = false;
 // this boot is not a power-on (see the recovery above)
 static bool _warm_boot = false;
+// number of startup Soft_Reset transmissions
+static uint32_t _startup_soft_reset_tries = 0;
 // the sink did its Type-C detach in this boot
 static bool _self_detach_done = false;
 // response timeout of the Soft_Reset in SMOL_USB_PD_SOFT_RESET_SENT
@@ -463,6 +529,7 @@ static void _pd_attach(uint32_t wait_caps_timeout_us) {
 	_spec_rev = PD_SPEC_REV_30;
 	_cc_low_since_us = 0;
 	_pd_reset_contract();
+	_request_ma_limit = UINT32_MAX;
 	_pd_wait_for_caps(wait_caps_timeout_us);
 }
 
@@ -470,7 +537,7 @@ static void _pd_attach(uint32_t wait_caps_timeout_us) {
 void smol_usb_pd_init(void) {
 	_warm_boot = (watchdog_hw->reason != 0) || (watchdog_hw->scratch[0] == PD_WARM_BOOT_MAGIC);
 	watchdog_hw->scratch[0] = PD_WARM_BOOT_MAGIC;
-
+	// no log output and no flash read before the attach: the Source can send Source_Capabilities a few ms after VBUS is on (see main())
 	uint8_t bc_lvl1 = 0;
 	fusb302_check_cc1(&bc_lvl1);
 
@@ -491,8 +558,12 @@ void smol_usb_pd_init(void) {
 		// It is sent without a check for SinkTxOk: a Soft_Reset Message is sent regardless of the Rp value (PD 3.2 6.3.13, PRL_Tx_Snk_Pending 6.12.2.2.3.2). It can have an Explicit Contract (reset of the RP2350 only), or it sent Source_Capabilities before the FUSB302 was ready (power-on).
 		_pd_soft_reset();
 		_startup_soft_reset = true;
+		_startup_soft_reset_tries = 1;
 	}
 
+	_pd_trace_start();
+	extern int g_fusb_i2c_recovery;
+	info_println("PD trace: boot, CHIP_RESET 0x%08x, WATCHDOG REASON 0x%x, warm boot %d, I2C recovery clocks %d", (unsigned)powman_hw->chip_reset, (unsigned)watchdog_hw->reason, (int)_warm_boot, g_fusb_i2c_recovery);
 	info_println("FUSB302 device_id 0x%02X, VBUSOK %u, BC_LVL1 = %u, BC_LVL2 = %u", fusb302_device_id(), fusb302_init_vbus_ok(), bc_lvl1, bc_lvl2);
 	if (cc_index == 0)
 		warn_println("No USB PD source detected!");
@@ -500,11 +571,37 @@ void smol_usb_pd_init(void) {
 		info_println("USB PD source detected on CC%u!", cc_index);
 }
 
+/**
+ * TX: the message goes into _txb, then _pd_tx_send() writes it to the TX FIFO in one I2C burst.
+ * Bench 2026-11-30, I2C at 400 kHz: some replies to Get_Sink_Cap got I_RETRYFAIL. A TX FIFO write got NACK after 1 data byte (fusb302_tx failed, 2 of 6 bytes).
+ * In these cases the Source sent the Get_Sink_Cap again during the FIFO writes (duplicate), and the FUSB302 sent its GoodCRC. The message in the FIFO was then incomplete.
+ * Thus: on a write error, clear the TX FIFO and write the full message again.
+ */
+#define PD_TX_MAX (64u)
+#define PD_TX_TRIES (3)
+/**
+ * The FUSB302 sends the GoodCRC of a received message (AUTO_CRC), approx. 0.7 ms on the CC line. A TX FIFO write during this time gets NACK.
+ * With I2C at 400 kHz, the reply to a short message (for example Get_Sink_Cap) came approx. 1 ms after the read start, and the first FIFO write failed almost each time.
+ * Thus the first write waits until PD_TX_AFTER_RX_US after the read start of the last received message.
+ */
+#define PD_TX_AFTER_RX_US (900u)
+static uint8_t _txb[PD_TX_MAX];
+static size_t _txn = 0;
+static uint64_t _rx_read_us = 0;
+
+static void _pd_tx_bytes(const void* data, size_t n) {
+	if (_txn + n > PD_TX_MAX)
+		return;
+	memcpy(_txb + _txn, data, n);
+	_txn += n;
+}
+
 static void _pd_tx_header(uint32_t type, size_t num_objects, bool extended) {
+	_txn = 0;
 	uint8_t sop[4] = {FUSB_FIFO_TX_SYNC1, FUSB_FIFO_TX_SYNC1, FUSB_FIFO_TX_SYNC1, FUSB_FIFO_TX_SYNC2};
-	fusb302_tx(sop, sizeof(sop));
+	_pd_tx_bytes(sop, sizeof(sop));
 	uint8_t packsym = FUSB_FIFO_TX_PACKSYM | (2 + 4*num_objects);
-	fusb302_tx(&packsym, 1);
+	_pd_tx_bytes(&packsym, 1);
 	// Port Data Role (bit 5) = UFP and Port Power Role (bit 8) = Sink stay 0
 	uint16_t header = 0;
 	header |= (extended ? 1u : 0u) << 15;
@@ -512,23 +609,35 @@ static void _pd_tx_header(uint32_t type, size_t num_objects, bool extended) {
 	header |= ((_msg_counter++) & 0x7) << 9;
 	header |= num_objects << 12;
 	header |= type << 0;
-	fusb302_tx(&header, 2);
+	_pd_tx_bytes(&header, 2);
 	_last_traffic_us = smol_time64(timer0_hw);
 }
 
 static void _pd_tx_object(uint32_t object) {
-	fusb302_tx(&object, sizeof(object));
+	_pd_tx_bytes(&object, sizeof(object));
 }
 
 static void _pd_tx_send(void) {
-	uint8_t jam_crc = FUSB_FIFO_TX_JAM_CRC;
-	fusb302_tx(&jam_crc, 1);
-	uint8_t eop = FUSB_FIFO_TX_EOP;
-	fusb302_tx(&eop, 1);
-	uint8_t off = FUSB_FIFO_TX_OFF;
-	fusb302_tx(&off, 1);
-	uint8_t on = FUSB_FIFO_TX_ON;
-	fusb302_tx(&on, 1);
+	const uint8_t tail[4] = {FUSB_FIFO_TX_JAM_CRC, FUSB_FIFO_TX_EOP, FUSB_FIFO_TX_OFF, FUSB_FIFO_TX_ON};
+	_pd_tx_bytes(tail, sizeof(tail));
+	const uint64_t t_ok = _rx_read_us + PD_TX_AFTER_RX_US;
+	const uint64_t now = smol_time64(timer0_hw);
+	if (now < t_ok)
+		busy_wait_us((uint32_t)(t_ok - now));
+	for (int k = 0; k < PD_TX_TRIES; ++k) {
+		if (k > 0) {
+			// the GoodCRC of the FUSB302 (approx. 0.3 ms on the CC line) can block the FIFO: wait, then clear the FIFO
+			busy_wait_us(500);
+			fusb302_flush_tx();
+		}
+		if (fusb302_tx(_txb, _txn) == 0) {
+			if (k > 0)
+				warn_println("PD TX: FIFO write failed, done at try %d", k + 1);
+			return;
+		}
+	}
+	warn_println("PD TX: FIFO write failed %d times, message not sent", PD_TX_TRIES);
+	fusb302_flush_tx();
 }
 
 static void _pd_send_control(uint32_t cmd) {
@@ -572,7 +681,7 @@ static void _pd_send_ext_chunk(void) {
 	memcpy(buf + 2, _ext_tx.data + offset, n);
 
 	_pd_tx_header(_ext_tx.type, num_objects, true);
-	fusb302_tx(buf, 4*num_objects);
+	_pd_tx_bytes(buf, 4*num_objects);
 	_pd_tx_send();
 
 	_ext_tx.next_chunk++;
@@ -596,7 +705,7 @@ static void _pd_send_chunk_request(uint8_t type, size_t chunk_number) {
 	buf[0] = ext_header & 0xFF;
 	buf[1] = ext_header >> 8;
 	_pd_tx_header(type, 1, true);
-	fusb302_tx(buf, sizeof(buf));
+	_pd_tx_bytes(buf, sizeof(buf));
 	_pd_tx_send();
 }
 
@@ -623,6 +732,7 @@ static bool _pd_check_vbus(void) {
 }
 
 static void _pd_hard_reset(void) {
+	_pd_trace_flush();
 	// reset PD machinery. The chip re-init clears SWITCHES0/1, so attach again to restore the CC setup.
 	fusb302_hard_reset();
 	if (_cc_index != 0) {
@@ -875,6 +985,8 @@ static void _pd_respond_to_src_caps(void) {
 	// SPR AVS: the 9..15V range has its own current. _parse_pdo() gives the 15..20V current when the PDO has one.
 	if (cap->is_spr_avs && (voltage <= 15000))
 		current = 10 * ((_src_pdos[pdo_index] >> 10) & 0x3FF);
+	if (current > _request_ma_limit)
+		current = _request_ma_limit;
 
 	uint32_t request_obj = 0;
 	request_obj |= (pdo_index + 1) << 28;  // PD object positions are 1-based; array index 0 = PDO position 1
@@ -929,6 +1041,7 @@ static void _pd_respond_to_src_caps(void) {
 	}
 
 	_pd_set_state(SMOL_USB_PD_REQUEST_SENT);
+	_request_late_logged = false;
 
 	dbg_println("PD %sRequest 0x%08x: PDO %u%s, %umV, %umA, target %umV", _epr_mode ? "EPR_" : "", request_obj, pdo_index + 1,
 		cap->is_pps ? " PPS" : (cap->is_apdo ? " AVS" : ""), voltage, current, _target_mv);
@@ -1092,8 +1205,22 @@ static void _parse_pd_command(uint32_t cmd) {
 				// keep the existing Explicit Contract, else wait for new capabilities
 				if (_have_contract)
 					_pd_set_state(SMOL_USB_PD_READY);
-				else
-					_pd_wait_for_caps(PD_SINK_WAIT_CAP_US);
+				else {
+					/**
+					 * No contract: request again with half the current, after Get_Source_Cap. Bench 2026-11-30 (Acroname USBHub3c, a second port attaches while the other port has a contract):
+					 * the Source advertised 20 V 4.5 A, rejected the Request for 4.5 A after approx. 350 ms, and then sent no Source_Capabilities. The SinkWaitCapTimer then sent Hard Reset (reboot loop).
+					 * Get_Source_Cap and a new Request from the same Source_Capabilities got no reply. A Soft_Reset did: the new Source_Capabilities had 20 V 2.25 A, and the Source accepted that Request.
+					 * Thus: Soft_Reset, and request at most half the current (if the new Source_Capabilities have the same current).
+					 */
+					if (!_requested_is_pps && !_epr_mode && (_requested_ma > PD_REQUEST_MA_MIN)) {
+						_request_ma_limit = (_requested_ma / 2u > PD_REQUEST_MA_MIN) ? _requested_ma / 2u : PD_REQUEST_MA_MIN;
+						warn_println("PD request rejected without a contract: Soft_Reset, then request at most %u mA", _request_ma_limit);
+						_pd_soft_reset();
+						_soft_reset_timeout_us = PD_PS_TRANSITION_US;
+					}
+					else
+						_pd_wait_for_caps(PD_SINK_WAIT_CAP_US);
+				}
 			}
 			break;
 		case PD_CMD_WAIT:
@@ -1532,8 +1659,19 @@ static void _pd_run_timers(uint64_t now_us) {
 					// the Source can be in its power transition (Accept sent, PS_RDY not yet sent). Give it the time of tPSTransition for the reply.
 					_soft_reset_timeout_us = _epr_mode ? PD_PS_TRANSITION_EPR_US : PD_PS_TRANSITION_US;
 				}
-				else {
-					_pd_send_hard_reset("no response to Request");
+				/**
+				 * Deviation also without a contract (the first Request after the attach): wait up to tPSTransition for the reply, then Soft_Reset. Hard Reset only if the Soft_Reset gets no reply.
+				 * Bench 2026-11-30 (Acroname USBHub3c, a second port attaches while the other port has a contract): the Source did not reply to the Request within tSenderResponse.
+				 * The Hard Reset of the spec then removed VBUS, and after it the Source sent Hard Reset again at each boot (reboot loop, notes/usb-pd-reboot-loop.md).
+				 */
+				else if (in_state_us > (_epr_mode ? PD_PS_TRANSITION_EPR_US : PD_PS_TRANSITION_US)) {
+					warn_println("PD no response to the first Request after %u us, send Soft_Reset", (uint32_t)in_state_us);
+					_pd_soft_reset();
+					_soft_reset_timeout_us = _epr_mode ? PD_PS_TRANSITION_EPR_US : PD_PS_TRANSITION_US;
+				}
+				else if (!_request_late_logged) {
+					_request_late_logged = true;
+					warn_println("PD no response to the first Request after %u us (tSenderResponse), wait up to %u ms", (uint32_t)in_state_us, (_epr_mode ? PD_PS_TRANSITION_EPR_US : PD_PS_TRANSITION_US) / 1000u);
 				}
 			}
 			break;
@@ -1674,8 +1812,17 @@ void smol_usb_pd_run(void) {
 			PD_IRQ_DBG("USB PD I_TOGDONE");
 		if (soft_fail)
 			dbg_println("USB PD I_SOFTFAIL");
-		if (retry_fail)
+		if (retry_fail) {
 			dbg_println("USB PD I_RETRYFAIL");
+			// startup Soft_Reset without GoodCRC: the Source can be not ready to receive yet (see above). Send it again.
+			if (_startup_soft_reset && (m_usb_pd_state == SMOL_USB_PD_SOFT_RESET_SENT) && (_startup_soft_reset_tries < PD_STARTUP_SOFT_RESET_TRIES)) {
+				_pd_soft_reset();
+				_startup_soft_reset = true;
+				_startup_soft_reset_tries += 1;
+				dbg_println("PD startup Soft_Reset again, try %u", (unsigned)_startup_soft_reset_tries);
+			}
+			_pd_trace_flush();
+		}
 		if (hard_sent)
 			dbg_println("USB PD I_HARDSENT");
 		if (tx_sent)
@@ -1706,6 +1853,7 @@ void smol_usb_pd_run(void) {
 
 		// start reading token
 		uint64_t rx_start_us = smol_time64(timer0_hw);
+		_rx_read_us = rx_start_us;
 		if (rx_count == 1)
 			rx_first_us = rx_start_us;
 		uint8_t rx_token = 0;
@@ -1819,6 +1967,26 @@ void smol_usb_pd_run_startup(void) {
 			break;
 		}
 	}
+	_pd_trace_flush();
+	_pd_trace_on = false;
+}
+
+void smol_usb_pd_trace_print(void) {
+	uint32_t n = 0;
+	for (uint32_t o = PD_TRACE_OFFS; o < PD_TRACE_OFFS + PD_TRACE_SIZE; o += FLASH_PAGE_SIZE) {
+		const char* t = (const char*)_pd_trace_page(o);
+		if ((uint8_t)t[0] == 0xffu)
+			break;
+		picobug_printf(PICOBUG_ID, DEBUG_LEVEL_INF, "T %.*s%s", (int)strnlen(t, FLASH_PAGE_SIZE), t, (strchr(t, '\n') != NULL) ? "" : "\r\n");
+		n += 1u;
+	}
+	info_println("PD trace: %u lines (of %u)", (unsigned)n, (unsigned)(PD_TRACE_SIZE / FLASH_PAGE_SIZE));
+}
+
+int smol_usb_pd_trace_clear(void) {
+	const int r = smol_fs_raw_erase(PD_TRACE_OFFS, PD_TRACE_SIZE);
+	info_println("PD trace: erase %s", (r == 0) ? "done" : "failed");
+	return r;
 }
 
 smol_usb_pd_req_result_t smol_usb_pd_request_mv(uint32_t target_mv) {

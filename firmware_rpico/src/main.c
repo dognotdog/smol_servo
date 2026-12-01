@@ -29,8 +29,53 @@
 #include "tmc6200.h"
 
 
+// open-drain output: low = output 0, high = input (the pull-up sets the level)
+static void _od_set(uint pin, bool high) {
+	gpio_set_dir(pin, high ? GPIO_IN : GPIO_OUT);
+}
+
+/**
+ * I2C bus recovery: a watchdog reboot (for example picotool reboot) resets the RP2350 but not the FUSB302. The reset can come during a read, and the FUSB302 then holds SDA low until it gets the remaining clocks.
+ * Bench 2026-11-30: after a warm reboot, the board sometimes did not start USB (1 of 3 tests, every test after the PD init came first in main()).
+ * Thus: clock SCL until SDA is high (at most 9 clocks), then send a STOP. Approx. 50 us.
+ * Returns the number of SCL clocks, -1 if SDA stays low.
+ */
+int g_fusb_i2c_recovery = 0;
+static int _i2c_bus_recover(uint sda, uint scl) {
+	gpio_init(sda);
+	gpio_init(scl);
+	gpio_pull_up(sda);
+	gpio_pull_up(scl);
+	gpio_put(sda, false);
+	gpio_put(scl, false);
+	_od_set(sda, true);
+	_od_set(scl, true);
+	busy_wait_us(5);
+	int clocks = 0;
+	while (!gpio_get(sda) && (clocks < 9)) {
+		_od_set(scl, false);
+		busy_wait_us(3);
+		_od_set(scl, true);
+		busy_wait_us(3);
+		++clocks;
+	}
+	if (!gpio_get(sda))
+		return -1;
+	// STOP: SDA low while SCL is high, then SDA high
+	_od_set(scl, false);
+	busy_wait_us(3);
+	_od_set(sda, false);
+	busy_wait_us(3);
+	_od_set(scl, true);
+	busy_wait_us(3);
+	_od_set(sda, true);
+	busy_wait_us(3);
+	return clocks;
+}
+
 void i2c_fusb_init(void) {
-    i2c_init(FUSB_I2C, 100 * 1000);
+	g_fusb_i2c_recovery = _i2c_bus_recover(FUSB_I2C_SDA_PIN, FUSB_I2C_SCL_PIN);
+    i2c_init(FUSB_I2C, 400 * 1000);
     gpio_set_function(FUSB_I2C_SDA_PIN, GPIO_FUNC_I2C);
     gpio_set_function(FUSB_I2C_SCL_PIN, GPIO_FUNC_I2C);
     gpio_pull_up(FUSB_I2C_SDA_PIN);
@@ -182,6 +227,18 @@ int main(int argc, char const *argv[])
 {
 	smol_hires_time_init();
 
+	/**
+	 * USB PD first, before all other init and log output: VBUS is the only power supply.
+	 * After a Hard Reset, the Source (Acroname USBHub3c) sent Hard Reset again 7..15 ms after the RP2350 start, unless the startup Soft_Reset came before (bench 2026-11-30, board 2). With this init order the Soft_Reset goes out approx. 3 ms after the start (before: approx. 4.6 ms, and a reboot loop in 4 of 6 tests).
+	 * smol_usb_pd_init() sets AUTO_CRC. The init below takes approx. 1 ms, and the FUSB302 keeps the received messages in its RX FIFO. smol_usb_pd_run_startup() then replies.
+	 */
+#ifdef DEBUG_PD_BOOT_SILENT_MS
+	busy_wait_ms(DEBUG_PD_BOOT_SILENT_MS);
+#endif
+	i2c_fusb_init();
+	fusb302_init(FUSB_I2C, FUSB_INT_PIN);
+	smol_usb_pd_init();
+
     stdio_init_all();
     pico_led_init();
 
@@ -193,18 +250,12 @@ int main(int argc, char const *argv[])
     tmc6200_spi_init(DRV_SPI, DRV_MOSI_PIN, DRV_NSS_PIN, DRV_SLCK_PIN, DRV_MISO_PIN);
 	// TMC6200 registers with DRV_EN low, no log output (approx. 0.5ms). The enable waits for the PD contract.
 	smol_drv_init();
-
-	// USB PD before all log output and slow init: VBUS is the only power supply. If the sink does not reply to Source_Capabilities in time, the Source sends Hard Reset and removes VBUS, and the board starts again.
-#ifdef DEBUG_PD_BOOT_SILENT_MS
-	busy_wait_ms(DEBUG_PD_BOOT_SILENT_MS);
-#endif
-	i2c_fusb_init();
-	fusb302_init(FUSB_I2C, FUSB_INT_PIN);
-	smol_usb_pd_init();
 	smol_usb_pd_run_startup();
 
 	// reset cause of this boot: POWMAN CHIP_RESET has the HAD_* flags (HAD_POR = power-on reset), WATCHDOG REASON tells a watchdog reset
 	info_println("reset cause: CHIP_RESET 0x%08x, WATCHDOG REASON 0x%x", powman_hw->chip_reset, watchdog_hw->reason);
+	if (g_fusb_i2c_recovery != 0)
+		warn_println("FUSB302 I2C bus recovery at boot: %d SCL clocks (-1: SDA stayed low)", g_fusb_i2c_recovery);
 	smol_drv_log_status();
 
 	// mount only: a format erases flash, and core 0 then cannot answer PD messages. smol_fs_run() does a necessary format later.

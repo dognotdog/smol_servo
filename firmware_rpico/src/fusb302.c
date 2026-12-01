@@ -296,10 +296,19 @@ int fusb302_tx(const void* tx_data, size_t tx_len) {
     absolute_time_t timeout = make_timeout_time_ms(100);
     int result = i2c_write_blocking_until(m_fusb_i2c_bus, FUSB302_I2C_ADDR, bytes, 1 + tx_len, false, timeout);
     if (result != (int)(1 + tx_len)) {
-        err_println("fusb302_tx failed: i2c_write_blocking_until()=%i.", result);
-        return result;
+        // no log output here: a blocking log line delays the PD reply by several ms. The caller (smol_servo_usb_pd.c) logs the error through its queue.
+        return (result < 0) ? result : -1;
     }
     return 0;
+}
+
+int fusb302_flush_tx(void) {
+    // CONTROL0 TX_FLUSH clears the TX FIFO (the bit clears itself)
+    uint8_t control0 = 0;
+    int result = fusb302_read_reg(FUSB_REG_CONTROL0, &control0);
+    if (result != 0)
+        return result;
+    return fusb302_write_reg(FUSB_REG_CONTROL0, control0 | FUSB_CONTROL0_TX_FLUSH_MASK);
 }
 
 int fusb302_set_pd_cc(size_t cc_index) {

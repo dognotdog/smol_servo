@@ -90,6 +90,8 @@ int fusb302_read_reg(fusb302_reg_addr_t reg, uint8_t* value);
 
 int fusb302_rx(void* rx_data, size_t rx_len);
 int fusb302_tx(const void* tx_data, size_t tx_len);
+// clear the TX FIFO (bytes of a message that was not sent)
+int fusb302_flush_tx(void);
 int fusb302_set_pd_cc(size_t cc_index);
 int fusb302_software_reset(void);
 int fusb302_hard_reset(void);
