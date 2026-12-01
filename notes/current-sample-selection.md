@@ -53,7 +53,8 @@ One method for all states that switch the bridge. The loop calculates the valid 
 **Output range:** cc 25..1225, the range of the offset table (`SMOL_ISENSE_OUT_CC_MIN/MAX`).
 - 2-phase: |u| ≤ √2·600/1250·VBUS = 0.68·VBUS (13.6 V at 20 V, 14.3 V at 21 V).
 - 3-phase: |u| ≤ (1/√3)·1200/1250·VBUS = 0.55·VBUS (11.1 V at 20 V).
-- Until 2026-12-01 both limits had a factor 0.95 (0.64·VBUS and 0.53·VBUS). The 3-phase offset compared with the design doc figure 12: `three-phase-offset.png` (`three-phase-offset-plot.py`).
+- Until 2026-12-01 both limits had a factor 0.95 (0.64·VBUS and 0.53·VBUS).
+- 3-phase common voltage (`_out_k` in `smol_foc.c` and `smol_motor_dyn.c`), since 2026-12-01 the one of the design doc figure 12: with h = √3/2·|(u_α, u_β)|, N = h − max if max + min ≥ 0, else −h − min. The phase with the largest |u| is at ±h from cc 625. At the |u| limit, that terminal is at cc 1225 or 25 for 60° el. Before, N = −(max + min)/2 (max and min centered on cc 625). The limit is the same for both. Plot: `three-phase-offset.png` (`three-phase-offset-plot.py`).
 - The stage 2 test speeds come from this limit (`_w_emf`: the EMF at 75 % of the limit, at most 30 rev/s). Thus the speed levels and the L_q ramps are now faster:
   - 17HS16 at 20 V: up to approx. 7 rev/s (before 2.5 rev/s). On board 1 at 21 V: approx. 8 rev/s (calculated).
   - 42BLF01: up to 30 rev/s (before 16.7 rev/s).

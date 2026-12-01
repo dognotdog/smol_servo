@@ -29,6 +29,8 @@ void smol_foc_step(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel
 void smol_foc_core0_run(void);
 // core 0: true from foc_start until the servo stops (fault, stop)
 bool smol_foc_is_running(void);
+// reference position (counts: xi + xf, the frame of smol_ctl_s.est_i) for tests (sim plant_pos)
+void smol_foc_ref(int32_t* xi, float* xf);
 // core 0: motion mode on or off (smol_motion.c). Returns false if the servo is not in RUN. Core 1 answers with smol_motion_core1_enter() (on).
 bool smol_foc_motion_request(bool on);
 

@@ -12,12 +12,23 @@
 #include "smol_motor_id.h"
 #include "smol_motor_dyn.h"
 #include "smol_foc.h"
+#include "smol_ctl.h"
+
+// debug: the FOC reference position in counts (plant_ja)
+static double _ja_ref(void) {
+	int32_t xi;
+	float xf;
+	smol_foc_ref(&xi, &xf);
+	return (double)xi + (double)xf;
+}
 #include "smol_motion.h"
 #include "smol_isense_cal.h"
+#include "smol_motor_jstore.h"
 #include "smol_fs.h"
 #include "pico_debug.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,6 +50,7 @@ void sim_boot(void) {
 	sim_engine_init();
 	smol_fs_init();
 	smol_isense_cal_load();
+	smol_motor_jstore_load();
 	// smol_servo_loop_init() runs on core 1 on the board (main.c, _core1_init)
 	sim_core_num = 1;
 	smol_servo_loop_init();
@@ -327,6 +339,36 @@ int sim_command(char* line) {
 		double tt, id, iq, w;
 		sim_plant_iq_stats(&tt, &id, &iq, &w);
 		info_println("sim: plant_iq: %.3f s, i_d %.3f mA, i_q %.3f mA, speed %.4f rev/s", tt, 1e3 * id, 1e3 * iq, w / 6.283185307179586);
+	}
+	else if (0 == strcmp(cmd, "plant_ja")) {
+		// debug: regression on the FOC reference acceleration a_ref since the last plant_ja (1 ms windows). Slopes per rev/s^2 of a_ref: the true acceleration,
+		// the true i_q, the filter current (mean of kq_post, kq) and i_l. The filter J error is about (filter - i_l) / true i_q - 1. The first call starts the sums.
+		double n, rr, ra, ri, rk, rl, rm;
+		sim_plant_ja_stats(&n, &rr, &ra, &ri, &rk, &rl, &rm);
+		sim_plant_dbg_kq = &smol_ctl_s.kq;
+		sim_plant_dbg_kqp = &smol_ctl_s.kq_post;
+		sim_plant_dbg_kl = &smol_ctl_s.kl;
+		sim_plant_dbg_ref = _ja_ref;
+		if (rr > 0.0)
+			info_println("sim: plant_ja: %.0f windows, rms a_ref %.1f rev/s^2, slopes: a %.4f, true i_q %.4f mA, measured %.4f mA, filter %.4f mA, i_l %.4f mA per rev/s^2, measured / true - 1 = %.4f (0 slope: no measured value), (filter - i_l) / true - 1 = %.4f", n, sqrt(rr / n),
+				ra / rr, 1e3 * ri / rr, 1e3 * rm / rr, 1e3 * rk / rr, 1e3 * rl / rr, rm / ri - 1.0, (rk - rl) / ri - 1.0);
+	}
+	else if (0 == strcmp(cmd, "plant_pos")) {
+		// debug: the true hold error (FOC reference - plant angle, the encoder frame without noise and INL, minus the mean truncation), e_x (reference - filter angle) and the filter error, counts
+		sim_plant_state_t ps;
+		sim_plant_state(&ps);
+		// the encoder truncates the count: with noise the mean reading is 0.5 counts below the angle
+		const double ct = ps.theta_m / (2.0 * M_PI) * 16384.0 + sim_cfg.mag_offset_deg / 360.0 * 16384.0 - 0.5;
+		int32_t xi;
+		float xf;
+		smol_foc_ref(&xi, &xf);
+		const double ref = (double)xi + (double)xf;
+		const double est = (double)smol_ctl_s.est_i + (double)smol_ctl_s.est_f;
+		double et = ref - ct, ex = ref - est;
+		et -= 16384.0 * floor(et / 16384.0 + 0.5);
+		ex -= 16384.0 * floor(ex / 16384.0 + 0.5);
+		info_println("sim: plant_pos: e_true %.3f counts, e_x %.3f counts, filter error %.3f counts, speed %.4f rev/s, J/J_0 %.3f, i_l %.1f mA, %s", et, ex, et - ex, ps.omega_m / (2.0 * M_PI),
+			1.0 + (double)smol_ctl_s.dj, 1e3 * (double)smol_ctl_s.kl, smol_ctl_s.stk ? "stick" : "slip");
 	}
 	else if (0 == strcmp(cmd, "echo")) {
 		info_println("%s", args);

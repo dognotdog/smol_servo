@@ -1283,6 +1283,23 @@ static void _node_out(double t0, double t1, const double gs[SIM_TERMINALS], cons
 static struct {
 	double t, id, iq, w;
 } _iq_acc;
+// debug: regression on the reference acceleration (sim_plant_ja_stats). Pointers to the FOC filter state and the reference function, NULL: off.
+const volatile float* sim_plant_dbg_kq = NULL;
+const volatile float* sim_plant_dbg_kqp = NULL;
+const volatile float* sim_plant_dbg_kl = NULL;
+// optional: the measured i_q of the FOC loop (a debug store in the firmware, not in the code base), NULL: the measured slope is 0
+const volatile float* sim_plant_dbg_im = NULL;
+double (*sim_plant_dbg_ref)(void) = NULL;
+static struct {
+	double n, rr, ri, rk, rl, ra, rm;
+} _ja_acc;
+// 1 ms windows: the time means of this window and the last window, the references at the ends of the last two windows
+static struct {
+	double t, a, iq, k, l, im;
+	double p[5];
+	double r0, r1;
+	int n;
+} _ja_w;
 
 static double _step(double h_clk, bool allow_split) {
 	const double t0 = _s.t;
@@ -1463,6 +1480,40 @@ static double _step(double h_clk, bool allow_split) {
 			tq -= copysign(fw, _s.omega);
 		}
 		double w_new = _s.omega + h * tq / sim_cfg.inertia;
+		if (sim_plant_dbg_kq && sim_plant_dbg_ref && (nw == 2)) {
+			const double te = sim_cfg.pole_pairs * _s.theta;
+			const double iq = -_s.i[0] * sin(te - _s.w[0].phi) + _s.i[1] * cos(te - _s.w[0].phi);
+			_ja_w.t += h;
+			_ja_w.a += h * tq / sim_cfg.inertia;
+			_ja_w.iq += h * iq;
+			_ja_w.k += h * 0.5 * ((double)*sim_plant_dbg_kq + (double)*sim_plant_dbg_kqp);
+			_ja_w.l += h * (double)*sim_plant_dbg_kl;
+			if (sim_plant_dbg_im)
+				_ja_w.im += h * (double)*sim_plant_dbg_im;
+			if (_ja_w.t >= 1e-3) {
+				const double T = _ja_w.t;
+				const double m[5] = { _ja_w.a / T, _ja_w.iq / T, _ja_w.k / T, _ja_w.l / T, _ja_w.im / T };
+				const double r2 = sim_plant_dbg_ref();
+				if (_ja_w.n >= 2) {
+					// a_ref over the last window and this window (rev/s^2), paired with the means of the two windows
+					double d = r2 - 2.0 * _ja_w.r1 + _ja_w.r0;
+					const double ar = d / 16384.0 / (T * T);
+					_ja_acc.n += 1.0;
+					_ja_acc.rr += ar * ar;
+					_ja_acc.ra += ar * 0.5 * (m[0] + _ja_w.p[0]);
+					_ja_acc.ri += ar * 0.5 * (m[1] + _ja_w.p[1]);
+					_ja_acc.rk += ar * 0.5 * (m[2] + _ja_w.p[2]);
+					_ja_acc.rl += ar * 0.5 * (m[3] + _ja_w.p[3]);
+					_ja_acc.rm += ar * 0.5 * (m[4] + _ja_w.p[4]);
+				}
+				for (int j = 0; j < 5; ++j)
+					_ja_w.p[j] = m[j];
+				_ja_w.r0 = _ja_w.r1;
+				_ja_w.r1 = r2;
+				_ja_w.n += 1;
+				_ja_w.t = _ja_w.a = _ja_w.iq = _ja_w.k = _ja_w.l = _ja_w.im = 0.0;
+			}
+		}
 		// Coulomb friction stops the rotor, it does not reverse it
 		if ((_s.omega != 0.0) && (w_new * _s.omega < 0.0) && (fabs(_s.torque - load) <= f0))
 			w_new = 0.0;
@@ -1509,6 +1560,17 @@ void sim_plant_iq_stats(double* t, double* id, double* iq, double* w) {
 	*iq = (_iq_acc.t > 0.0) ? _iq_acc.iq / _iq_acc.t : 0.0;
 	*w = (_iq_acc.t > 0.0) ? _iq_acc.w / _iq_acc.t : 0.0;
 	_iq_acc.t = _iq_acc.id = _iq_acc.iq = _iq_acc.w = 0.0;
+}
+
+void sim_plant_ja_stats(double* n, double* rr, double* ra, double* ri, double* rk, double* rl, double* rm) {
+	*n = _ja_acc.n;
+	*rm = _ja_acc.rm;
+	*rr = _ja_acc.rr;
+	*ra = _ja_acc.ra;
+	*ri = _ja_acc.ri;
+	*rk = _ja_acc.rk;
+	*rl = _ja_acc.rl;
+	memset(&_ja_acc, 0, sizeof(_ja_acc));
 }
 
 void sim_plant_advance(double t_end) {

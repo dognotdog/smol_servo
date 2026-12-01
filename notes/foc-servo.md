@@ -14,7 +14,7 @@ Code: `firmware_rpico/src/smol_foc.c`, `smol_foc.h`, `smol_motor_param.h`. The s
 | `stop` | Loop state OFF (the servo stops) |
 | `foc_status` | The last status window |
 | `foc_log [ms]` | Prints each status window (0: off) |
-| `foc_trace [loops] [now]` | Records 2048 samples (x_ref, x, w, i_q ref, i_q) from the next setpoint, or at once |
+| `foc_trace [loops] [now]` | Records 1536 samples (x_ref, x, w, i_q ref, i_q, J / J_0) from the next setpoint, or at once |
 | `foc_dump [step]` | Prints the trace |
 | `foc_param`, `foc_set <name> <value>` | Configuration (only while the servo does not run) |
 
@@ -333,7 +333,7 @@ The FOC servo now accepts a 3-phase motor (`dyn_set phases 3`). Before, `foc_sta
 |---|---|---|
 | Terminals | windings a–s and c–s, shared terminal s, `seq` swaps a and c | A, B, C (terminal 0, 1, 2), `seq` swaps B and C |
 | Currents | i1, i2 from the 3 terminals | amplitude-invariant Clarke: i_α = (2 i_A − i_B − i_C) / 3, i_β = (i_B − i_C) / √3 |
-| Output (`_out_uv`) | S = −(u1 + u2) / 2, A = S + u1, C = S + u2 | inverse Clarke of (u_α, u_β), common voltage that centers max and min on 50 % duty |
+| Output (`_out_uv`) | S = −(u1 + u2) / 2, A = S + u1, C = S + u2 | inverse Clarke of (u_α, u_β), common voltage of the design doc figure 12 (since 2026-12-01, before: max and min centered on 50 % duty) |
 | k_t (LQG model, feedforward) | np ψ_m | 1.5 np ψ_m |
 | \|u\| limit (no margin since 2026-12-01) | √2 · (625 − 25) / 1250 · VBUS | (1225 − 25) / 1250 · VBUS / √3 |
 | Ripple model, skew correction | `three` false | `three` true |
@@ -382,3 +382,45 @@ Results after the fixes:
 
 - The ramps and the J pulses do not agree (41.6 against 29.0 g·cm²). `motor-id-dynamic.md` has this difference from the earlier board 2 runs. Board 2 has no ground truth.
 - Motion mode on board 2: `motion-control.md` section 8.2.
+
+### 8.4 Board test: figure 12 modulation, no |u| margin (2026-12-01)
+
+Firmware: the working tree after 1d77044 (3-phase common voltage of the design doc figure 12, `um` to `_out_uv`). One board powered for each test.
+
+**Board 2 (42BLF01, 3-phase).** Log `board2-fig12-2026-12-01.log` (the J pulse lines are missing: the console script did not read during that time). Start values as in 8.3, `id_spin 1000`, `id_dyn`, `foc_set v_max 25`, `foc_set w_trip 30`, `foc_start`.
+
+| Step | Result |
+|---|---|
+| Speed levels | ψ_m 7.081 mWb, θ0 207.33° el., 0 loops at the voltage limit |
+| Ramps | J 41.94 g·cm² (sd of one ramp 1.09), 0 loops at the voltage limit |
+| Coasts | τ_c 3.985 mN·m, B 0.0139 mN·m·s |
+| `foc_start` | \|u\| max 11.65 V (VBUS 21 V) |
+| Hold, `foc_move 1`, `foc_move -3` | e_x rms 0.60, 0.72, 0.82 counts, no fault |
+| `foc_speed` 10, 20, −20, 0 rev/s | at the speed, \|u\| 1.90 and 3.69 V, sat 0 |
+| Loop end max | 48.55 µs (`id_dyn` and FOC) |
+
+**Board 1 (17HS16, 2-phase).** Log `board1-fig12-2026-12-01.log` (runs 1 to 3), comparison with d30bafb `board1-d30bafb-2026-12-01.log`. For 2-phase, only the \|u\| limit changed (12.94 → 13.65 V).
+
+| Run | Firmware | Ramps J (sd of one ramp) | FOC |
+|---|---|---|---|
+| 1 | new | 59.10 g·cm² (22.93), ramps alternate approx. 40 / 85 | `foc_move 1` (v_max 8, w_trip 12): fault "speed above the limit" |
+| 2 | new, same calibration | – | `foc_move 1` (defaults v_max 2.5, w_trip 8): fault "speed above the limit" |
+| – | d30bafb | 46.79 g·cm² (7.39) | hold, moves, 2 rev/s: no fault |
+| 3 | new, flashed again | 39.75 g·cm² (10.54), one ramp −1 | hold, moves, 2 rev/s: no fault |
+
+- J pulses: 46.0, 47.35, 43.83 g·cm². ψ_m and θ0 agree in all runs.
+- The FOC fault came with J_0 59.1 g·cm² (approx. 1.3 times the J pulses). With J_0 39.75 and 46.79 the servo ran. Thus a J_0 that is approx. 30 % too high can make the board 1 servo unstable.
+- The ramps J of board 1 had a larger spread with the new firmware (sd 22.9 and 10.5, before 7.4 and 7.7 on 2026-11-30). Two runs are not sufficient to show that the \|u\| limit is the cause. Not explained.
+
+**Board 1 ramps repeat test** (log `board1-ramps-ab-2026-12-01.log`): for each firmware one `id_dyn`, then `id_ramps` several times. The ramp band is up to 0.8 of the EMF speed at the \|u\| limit, thus the new firmware ramps up to 6.5 rev/s (before 6.2 rev/s). d30bafb refused the band of the new firmware (w_hi max 6.22), so that part did not run.
+
+| Firmware, band | Ramps J (g·cm²) | Mean, range | sd of one ramp |
+|---|---|---|---|
+| new, 1.6 ↔ 6.5 rev/s (default), 7 runs | 40.97 39.77 49.57 36.77 48.88 43.67 47.73 | 43.9, 36.8–49.6 | 9.1–14.8 |
+| new, 1.6 ↔ 6.2 rev/s (`id_ramps 1.6 6.2 1557`), 6 runs | 39.50 39.51 38.23 39.10 37.87 37.94 | 38.7, 37.9–39.5 | 11.1–13.9 |
+| d30bafb, 1.6 ↔ 6.2 rev/s (default), 7 runs | 40.69 40.30 38.30 38.25 39.02 39.48 40.48 | 39.5, 38.3–40.7 | 11.7–20.0 |
+
+- With the same band, the new firmware and d30bafb give the same J. Thus the output and the \|u\| limit do not change the ramps.
+- The higher band (6.5 rev/s) gives a much larger spread from run to run. The 59.1 g·cm² of run 1 is an outlier of this band. The cause in the motor or the current sense at 6.2–6.5 rev/s is not known. All ramps had 0 loops at the voltage limit.
+- The sd of one ramp was also large (11–20 g·cm²) with d30bafb on this day, thus the ramp-to-ramp noise is not new.
+- J pulses: 43.56 (new), 44.99 g·cm² (d30bafb).

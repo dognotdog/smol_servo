@@ -33,8 +33,9 @@ typedef struct {
 	// friction that the measured current shows at constant speed (speed levels): tau_ci + b_i w (N m, N m s)
 	float tau_ci;
 	float b_i;
-	// rotor inertia, kg m^2
+	// rotor inertia, kg m^2. j_sd: its sd from the calibration (statistical and the systematic differences of the test, kg m^2), 0: not known (dyn_set j_gcm2)
 	float j;
+	float j_sd;
 	// detent from the spin test: needed torque current (A) det_a[h] sin(4 (h + 1) phi) + det_b[h] cos(4 (h + 1) phi), phi = np theta_m - det_th0 (rad)
 	bool det_valid;
 	float det_a[2];

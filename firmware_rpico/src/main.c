@@ -22,6 +22,7 @@
 #include "smol_bin.h"
 #include "smol_isense_cal.h"
 #include "smol_config.h"
+#include "smol_motor_jstore.h"
 #include "smol_console.h"
 #include "pico_debug.h"
 
@@ -265,6 +266,8 @@ int main(int argc, char const *argv[])
 	if (smol_fs_is_mounted()) {
 		smol_config_load();
 		smol_isense_cal_load();
+		// stored J results of the calibration (start J of id_dyn)
+		smol_motor_jstore_load();
 	}
 
 	multicore_reset_core1();

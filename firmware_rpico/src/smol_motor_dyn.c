@@ -2,6 +2,7 @@
 
 #include "smol_config.h"
 #include "smol_motor_id.h"
+#include "smol_motor_jstore.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_servo_loop.h"
@@ -31,7 +32,7 @@
  * Frames (3-phase wye motor, phases A, B, C on the terminals ta, tb, tc, dyn_set phases 3):
  *  - Clarke (amplitude invariant): i1 = i_alpha = (2 i_a - i_b - i_c) / 3, i2 = i_beta = (i_b - i_c) / sqrt(3). theta_e = 0 is the axis of phase A, B is at +120 deg el.
  *  - R, L and psi_m are per-phase values (R = R_line / 2, L = L_line / 2 for the synchronous inductance). The motor torque is k_t i_q with k_t = 1.5 np psi_m. The power is 1.5 (u_d i_d + u_q i_q).
- *  - Output: u_a = u1, u_b = -u1 / 2 + sqrt(3) / 2 u2, u_c = -u1 / 2 - sqrt(3) / 2 u2, plus a common voltage that centers max and min on the zero duty.
+ *  - Output: u_a = u1, u_b = -u1 / 2 + sqrt(3) / 2 u2, u_c = -u1 / 2 - sqrt(3) / 2 u2, plus the common voltage of the design doc figure 12 (_out_k): the phase with the largest |u| is at +-sqrt(3) / 2 |(u1, u2)| from the zero duty.
  *  - seq 1 swaps B and C (ta = A, tb = C, tc = B).
  *
  * Detent: the harmonics det_h and 2 det_h per electrical period (default 4 for 2-phase, 6 for 3-phase: 12 slots, 8 poles).
@@ -171,6 +172,8 @@ typedef struct {
 	float tau_ci;
 	float b_i;
 	float j;
+	// sd of j from the J pulses or the ramps (kg m^2): the statistical sd and the systematic differences (forward and back, up and down, against the J before). 0: not known.
+	float j_sd;
 	float i_max;
 	float f_i;
 	float f_w;
@@ -663,14 +666,19 @@ static __force_inline float _clamp_duty(float d) {
 	return d;
 }
 
-// terminal voltages v0, v1, v2 of terminals t0, t1, t2 to the duties of PWM period k (g: duty per V)
-static __force_inline void _out_k(smol_bridge_out_t* out, size_t k, size_t t0, size_t t1, size_t t2, float v0, float v1, float v2, float g, bool three) {
+// terminal voltages v0, v1, v2 of terminals t0, t1, t2 to the duties of PWM period k (g: duty per V).
+// 3-phase: h = sqrt(3) / 2 * a (V), a the amplitude of the phase voltages. 2-phase: h is not used.
+static __force_inline void _out_k(smol_bridge_out_t* out, size_t k, size_t t0, size_t t1, size_t t2, float v0, float v1, float v2, float g, bool three, float h) {
 	float base = 0.5f;
 	if (three) {
-		// 3-phase: the middle of the terminal voltages at the PWM zero (fmaxf, fminf: VMAXNM, VMINNM, no library call)
+		// 3-phase common voltage N of the design doc (n17-servo-design, figure 12): the terminals use the span 2 h around the zero duty.
+		// max + min >= 0 (60 deg segments around the positive peaks): the largest phase is at +h, N = h - max.
+		// max + min < 0 (segments around the negative peaks): the smallest phase is at -h, N = -h - min.
+		// At the |u| limit, the terminal on +h or -h is at cc 1225 or 25. N is continuous: at max = -min both give 0.
+		// (fmaxf, fminf: VMAXNM, VMINNM, no library call)
 		const float mx = __builtin_fmaxf(__builtin_fmaxf(v0, v1), v2);
 		const float mn = __builtin_fminf(__builtin_fminf(v0, v1), v2);
-		base -= 0.5f * g * (mx + mn);
+		base += g * ((mx + mn >= 0.0f) ? (h - mx) : (-h - mn));
 	}
 	out->duty[k][t0] = _clamp_duty(base + v0 * g);
 	out->duty[k][t1] = _clamp_duty(base + v1 * g);
@@ -722,9 +730,11 @@ static void __not_in_flash_func(_out_uv)(smol_bridge_out_t* out, float u1, float
 	}
 	const float cx0 = c * x0, cx1 = c * x1, cx2 = c * x2;
 	const float sy0 = s * y0, sy1 = s * y1, sy2 = s * y2;
-	_out_k(out, 0, t0, t1, t2, cx0 - sy0, cx1 - sy1, cx2 - sy2, g, three);
-	_out_k(out, 1, t0, t1, t2, x0, x1, x2, g, three);
-	_out_k(out, 2, t0, t1, t2, cx0 + sy0, cx1 + sy1, cx2 + sy2, g, three);
+	// 3-phase: amplitude of the phase voltages |(u1, u2)| (amplitude-invariant Clarke). The turned vectors of k0 and k2 have the same length (c^2 + s^2 = 1 - d^4 / 12).
+	const float h = three ? 0.86602540f * _sqrt(u1 * u1 + u2 * u2) : 0.0f;
+	_out_k(out, 0, t0, t1, t2, cx0 - sy0, cx1 - sy1, cx2 - sy2, g, three, h);
+	_out_k(out, 1, t0, t1, t2, x0, x1, x2, g, three, h);
+	_out_k(out, 2, t0, t1, t2, cx0 + sy0, cx1 + sy1, cx2 + sy2, g, three, h);
 }
 
 typedef struct {
@@ -1501,12 +1511,26 @@ static struct {
 	float spin_fric;
 	// k_t (N m/A) of the J measurement (J pulses, speed ramps): a new psi_m scales J (J / k_t is the measured value). 0: J from dyn_set (kg m^2)
 	float j_kt;
+	// source of J (dyn_j_src_t)
+	uint32_t j_src;
 	// coast results since the start of the sequence
 	uint32_t coast_n;
 	double coast_tau[2];
 	double coast_b[2];
 	uint32_t coast_nd[2];
 } _res;
+
+// source of J (_res.j_src): not known, dyn_set, a result of this boot, or a stored result (smol_motor_jstore, the start value of id_dyn)
+typedef enum {
+	J_SRC_NONE = 0,
+	J_SRC_SET,
+	J_SRC_PULSES,
+	J_SRC_RAMPS,
+	J_SRC_ST_PULSES,
+	J_SRC_ST_RAMPS,
+} dyn_j_src_t;
+
+static const char* const _j_src_names[] = {"not known", "dyn_set", "J pulses", "ramps", "stored J pulses result", "stored ramps result"};
 
 typedef enum {
 	ST_SPIN = 0,
@@ -1827,9 +1851,39 @@ static int _prepare_common(dyn_mode_t mode) {
 	return 0;
 }
 
-// the speed loop of the speed levels, the ramps and the coast need J (the gain J w_w / k_t, the acceleration feedforward)
-static bool _need_j(const char* what) {
+/**
+ * Start J from the store (smol_motor_jstore): the ramps record, else the J pulses record, of the same motor model (np, phases). J / k_t is the measured value:
+ * J scales with the k_t of the present psi_m. Only if J is not known (_p.j <= 0). Returns true if J is now set from the store.
+ */
+static bool _j_from_store(void) {
 	if (_p.j > 0.0f)
+		return false;
+	static const smol_jstore_kind_t order[2] = {SMOL_JSTORE_RAMPS, SMOL_JSTORE_PULSES};
+	for (int i = 0; i < 2; ++i) {
+		const smol_jstore_rec_t* r = smol_motor_jstore_get(order[i]);
+		if (!r)
+			continue;
+		if ((r->np != _p.np) || (r->phases != _p.phases) || !(r->kt > 0.0f) || !(r->j > 0.0f)) {
+			info_println("motor dyn: stored %s result not used: motor model np %" PRIu32 ", %" PRIu32 "-phase (now np %" PRIu32 ", %" PRIu32 "-phase)",
+				smol_motor_jstore_name(order[i]), r->np, r->phases, _p.np, _p.phases);
+			continue;
+		}
+		const float kt = (float)_kt_d((double)_p.psi);
+		const float sc = kt / r->kt;
+		_p.j = r->j * sc;
+		_p.j_sd = r->sd * sc;
+		_res.j_kt = kt;
+		_res.j_src = (order[i] == SMOL_JSTORE_RAMPS) ? J_SRC_ST_RAMPS : J_SRC_ST_PULSES;
+		info_println("motor dyn: J start value %.2f g cm^2, sd %.2f g cm^2, from the stored %s result (J %.2f g cm^2 at k_t %.4f N m/A, now k_t %.4f N m/A, %" PRIu32 " results)",
+			1e7 * (double)_p.j, 1e7 * (double)_p.j_sd, smol_motor_jstore_name(order[i]), 1e7 * (double)r->j, (double)r->kt, (double)kt, r->count);
+		return true;
+	}
+	return false;
+}
+
+// the speed loop of the speed levels, the ramps and the coast need J (the gain J w_w / k_t, the acceleration feedforward). Without J: the stored J (start value).
+static bool _need_j(const char* what) {
+	if ((_p.j > 0.0f) || _j_from_store())
 		return true;
 	err_println("motor dyn: %s: J is not known: run id_jpulse (J pulses, in id_dyn) or dyn_set j_gcm2", what);
 	return false;
@@ -1849,7 +1903,9 @@ static void _set_psi(float psi) {
 	if (_res.j_kt > 0.0f) {
 		const float kt = (float)_kt_d((double)psi);
 		const float j0 = _p.j;
-		_p.j *= kt / _res.j_kt;
+		const float sc = kt / _res.j_kt;
+		_p.j *= sc;
+		_p.j_sd *= sc;
 		_res.j_kt = kt;
 		if (_absf(_p.j - j0) > 1e-4f * j0)
 			info_println("motor dyn: J %.4g -> %.4g kg m^2 (k_t %.4f N m/A from psi_m %.4f mWb)", (double)j0, (double)_p.j, (double)kt, 1e3 * (double)psi);
@@ -3300,8 +3356,13 @@ static bool _eval_jpulse(void) {
 				1e3 * f.rms_a, 100.0 * DYN_JP_RES_WARN);
 		if (c_j && c_fb) {
 			_p.j = (float)j;
+			// sd for the model: the statistical sd (HAC) and half the difference forward and back (a systematic error of the test)
+			_p.j_sd = (float)sqrt(sdj * sdj + 0.25 * dfb * dfb);
 			_res.j_kt = (float)kt;
-			info_println("motor dyn: J pulses: parameter set: J %.4g kg m^2 (k_t %.4f N m/A: J scales with a new psi_m)", (double)_p.j, kt);
+			_res.j_src = J_SRC_PULSES;
+			info_println("motor dyn: J pulses: parameter set: J %.4g kg m^2, sd %.2f g cm^2 (statistical %.2f, (forward - back) / 2 %.2f) (k_t %.4f N m/A: J scales with a new psi_m)",
+				(double)_p.j, 1e7 * (double)_p.j_sd, 1e7 * sdj, 0.5e7 * dfb, kt);
+			smol_motor_jstore_put(SMOL_JSTORE_PULSES, _p.j, _p.j_sd, (float)kt, _p.np, _p.phases);
 			return true;
 		}
 		why = !c_n ? "the encoder noise is too large against the speed change per window pair"
@@ -3402,9 +3463,17 @@ static bool _eval_ramps(void) {
 			1e7 * j, 1e7 * sd_m, 100.0 * DYN_J_SD_MAX, 1e7 * (double)_p.j);
 		return true;
 	}
+	// sd for the model: the sd of the mean, half the difference up and down (friction error or a speed-dependent torque), half the difference against the J before (J pulses or the last ramps)
+	const double j_prev = (double)_p.j;
+	const uint32_t src_prev = _res.j_src;
+	const double d_ud = 0.5 * (j_up - j_dn), d_pr = (j_prev > 0.0) ? 0.5 * (j - j_prev) : 0.0;
 	_p.j = (float)j;
+	_p.j_sd = (float)sqrt(sd_m * sd_m + d_ud * d_ud + d_pr * d_pr);
 	_res.j_kt = (float)kt;
-	info_println("motor dyn: ramps: parameter set: J %.4g kg m^2", (double)_p.j);
+	_res.j_src = J_SRC_RAMPS;
+	info_println("motor dyn: ramps: parameter set: J %.4g kg m^2, sd %.2f g cm^2 (sd of the mean %.2f, (up - down) / 2 %.2f, (J - J before) / 2 %.2f, J before %.2f g cm^2 from: %s)",
+		(double)_p.j, 1e7 * (double)_p.j_sd, 1e7 * sd_m, 1e7 * d_ud, 1e7 * d_pr, 1e7 * j_prev, _j_src_names[src_prev]);
+	smol_motor_jstore_put(SMOL_JSTORE_RAMPS, _p.j, _p.j_sd, (float)kt, _p.np, _p.phases);
 	return true;
 }
 
@@ -3819,8 +3888,11 @@ bool smol_motor_dyn_sequence_active(void) {
 }
 
 void smol_motor_dyn_core0_run(void) {
-	if (!_seq.active)
+	if (!_seq.active) {
+		// stored J results: the file write when no test runs
+		smol_motor_jstore_core0_run(!smol_motor_id_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF));
 		return;
+	}
 	const smol_loop_state_t st = smol_servo_loop_state();
 	if ((st == SMOL_LOOP_MOTOR_ID) || (st == SMOL_LOOP_MOTOR_ID_DONE)) {
 		_seq.seen_running = true;
@@ -3871,6 +3943,7 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 	m->tau_ci = _p.tau_ci;
 	m->b_i = _p.b_i;
 	m->j = _p.j;
+	m->j_sd = _p.j_sd;
 	m->det_valid = _res.spin_valid;
 	for (int h = 0; h < 2; ++h) {
 		m->det_a[h] = _res.det_a[h];
@@ -3887,8 +3960,8 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 static void _print_param(void) {
 	info_println("motor dyn: parameters: %s (phases %" PRIu32 ", seq %" PRIu32 ", shared %c), np %" PRIu32 ", R %.3f Ohm (R_dt %.3f), L %.3f mH, psi_m %.4f mWb (k_t %.4f N m/A), theta0 %.2f deg el., t_adv %.1f us (%s), current advance %.1f us, det_h %" PRIu32,
 		_motor_str(), _p.phases, _p.seq, _tn[_p.shared % 3u], _p.np, _p.r, _p.r_dt, 1e3f * _p.l, 1e3f * _p.psi, (float)_kt_d((double)_p.psi), 360.0f * _p.theta0, 1e6f * _t_adv(), (_p.t_adv > 0.0f) ? "dyn_set" : "timing", 1e6 * _t_cur_timing(), _p.det_h);
-	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2, i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz, id_run %.3f A, skew %s, PWM ripple correction %s, current estimate %s (kf %" PRIu32 ")",
-		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _p.i_max, _p.f_i, _p.f_w, _p.id_run, _p.skew ? "on" : "off", _p.pwm_rip ? "on" : "off", _p.kf ? "sample-wise Kalman" : "sample mean", _p.kf);
+	info_println("motor dyn: parameters: INL %.2f %.2f %.2f %.2f %.2f %.2f counts, tau_c %.3f mN m, B %.4f mN m s (coast), tau_ci %.3f mN m, B_i %.4f mN m s (current), J %.4g kg m^2 (%s), i_max %.2f A, f_i %.0f Hz, f_w %.0f Hz, id_run %.3f A, skew %s, PWM ripple correction %s, current estimate %s (kf %" PRIu32 ")",
+		_p.inl[0], _p.inl[1], _p.inl[2], _p.inl[3], _p.inl[4], _p.inl[5], 1e3f * _p.tau_c, 1e3f * _p.b, 1e3f * _p.tau_ci, 1e3f * _p.b_i, _p.j, _j_src_names[_res.j_src], _p.i_max, _p.f_i, _p.f_w, _p.id_run, _p.skew ? "on" : "off", _p.pwm_rip ? "on" : "off", _p.kf ? "sample-wise Kalman" : "sample mean", _p.kf);
 }
 
 // up to n numbers into v (the missing ones keep their value). Returns -1 on a syntax error.
@@ -3946,7 +4019,9 @@ static int _set_param(const char* args) {
 	else if (!strcmp(name, "b_i_mnms")) _p.b_i = (float)(1e-3 * v);
 	else if (!strcmp(name, "j_gcm2")) {
 		_p.j = (float)(1e-7 * v);
+		_p.j_sd = 0.0f;
 		_res.j_kt = 0.0f;
+		_res.j_src = (v > 0.0) ? J_SRC_SET : J_SRC_NONE;
 	}
 	else if (!strcmp(name, "i_max")) _p.i_max = (float)v;
 	else if (!strcmp(name, "f_i")) _p.f_i = (float)v;
@@ -4155,18 +4230,55 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		_seq_start(l, 1);
 	}
 	else if (!strcmp(cmd, "id_dyn")) {
-		// id_dyn: spin test, J pulses, speed levels, speed ramps, coasts
+		// id_dyn [full]: spin test, J pulses, speed levels, speed ramps, coasts.
+		// The J pulses only give the start J (bootstrap). Without "full" they do not run if a measured J is known: a result of this boot, or a stored result (smol_motor_jstore).
+		const bool full = (args != NULL) && (0 == strcmp(args, "full"));
+		if ((args != NULL) && (args[0] != '\0') && !full) {
+			warn_println("usage: id_dyn [full] (full: also the J pulses when a measured J is known)");
+			return true;
+		}
+		bool jp = true;
+		if (!full) {
+			if ((_p.j > 0.0f) && (_res.j_src >= J_SRC_PULSES))
+				jp = false;
+			else if ((_p.j <= 0.0f) && _j_from_store())
+				jp = false;
+			if (!jp)
+				info_println("motor dyn: id_dyn: no J pulses, start J %.2f g cm^2 from: %s (id_dyn full: with the J pulses)", 1e7 * (double)_p.j, _j_src_names[_res.j_src]);
+		}
 		dyn_stage_t l[16] = {ST_SPIN, ST_JPULSE, ST_SPEED, ST_RAMPS};
+		uint32_t n = 4;
+		if (!jp) {
+			l[1] = ST_SPEED;
+			l[2] = ST_RAMPS;
+			n = 3;
+		}
 		_seq.jp_band[0] = _seq.jp_band[1] = 0.0f;
 		_seq.rp_band[0] = _seq.rp_band[1] = 0.0f;
 		_seq.jp_i0[0] = _seq.jp_i0[1] = 0.0f;
 		_seq.rp_rate = 0.0f;
-		uint32_t n = 4;
 		for (uint32_t i = 0; i < _seq.coast_reps; ++i) {
 			l[n++] = ST_COAST_F;
 			l[n++] = ST_COAST_B;
 		}
 		_seq_start(l, n);
+	}
+	else if (!strcmp(cmd, "dyn_jstore")) {
+		// dyn_jstore: print the stored J results. dyn_jstore clear <pulses|ramps|all>: delete records (the file write follows when the loop is off).
+		// dyn_jstore load: read the file again (the J in use does not change)
+		if ((args == NULL) || (args[0] == '\0'))
+			smol_motor_jstore_print();
+		else if (!strcmp(args, "clear pulses"))
+			smol_motor_jstore_clear(SMOL_JSTORE_PULSES);
+		else if (!strcmp(args, "clear ramps"))
+			smol_motor_jstore_clear(SMOL_JSTORE_RAMPS);
+		else if (!strcmp(args, "clear all"))
+			smol_motor_jstore_clear(-1);
+		else if (!strcmp(args, "load"))
+			smol_motor_jstore_load();
+		else
+			warn_println("usage: dyn_jstore [clear pulses|clear ramps|clear all|load]");
+		info_println("motor dyn: J in use %.2f g cm^2 (sd %.2f), from: %s", 1e7 * (double)_p.j, 1e7 * (double)_p.j_sd, _j_src_names[_res.j_src]);
 	}
 	else if (!strcmp(cmd, "dyn_dump")) {
 		// dyn_dump [step] [count]: the angle samples of the last coast (counts, INL removed), each step-th sample, the first count samples (default all)

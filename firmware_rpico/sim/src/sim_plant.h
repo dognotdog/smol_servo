@@ -159,6 +159,13 @@ void sim_plant_period(double t, const uint32_t cc_a[SIM_TERMINALS], const uint32
 void sim_plant_set_driver(bool enabled);
 // debug: time means of the true winding currents in the rotor frame (2-phase motor, axis of winding 0) and of the speed since the last call, then clear
 void sim_plant_iq_stats(double* t, double* id, double* iq, double* w);
+// debug: regression on the reference acceleration a_ref since the last call (sums over 1 ms window pairs: n, a_ref^2, a_ref a, a_ref i_q, a_ref i_filter, a_ref i_l)
+extern const volatile float* sim_plant_dbg_kq;
+extern const volatile float* sim_plant_dbg_kqp;
+extern const volatile float* sim_plant_dbg_kl;
+extern const volatile float* sim_plant_dbg_im;
+extern double (*sim_plant_dbg_ref)(void);
+void sim_plant_ja_stats(double* n, double* rr, double* ra, double* ri, double* rk, double* rl, double* rm);
 
 /**
  * Sample of current sense channel p at the time of the plant (call sim_plant_advance(t) first).

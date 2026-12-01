@@ -1,0 +1,566 @@
+# Stage 2 with the LQG controller: plan (2026-12-01)
+
+Request (user, 2026-12-01): "the whole controller should be an LQG design". Stage 2 (`smol_motor_dyn.c`) now has a PI current loop (`f_i` 400 Hz) and a PI speed loop (`f_w` 30 Hz). The FOC servo (`smol_foc.c`) has the LQG (Kalman filters and LQR, `smol_lqg.c` for the gains).
+
+Decisions (user, 2026-12-01):
+- One shared core 1 LQG module for the FOC servo and stage 2.
+- The initial calibration uses the raw values (measured currents and encoder angles). After that, all estimates go through the same model (the LQG filter).
+- J in stage 2: decide from the implications (section 2).
+
+## 1. Steps
+
+1. **Shared module** (name for example `smol_ctl.c` / `.h`). Move from `smol_foc.c` without a change of the behaviour:
+   - core 1: encoder update and INL, current transform (sample mean with the skew correction, option: the sample-wise Kalman filter of stage 2), current filters [i, v_e] on d and q, mechanical filter [θ, ω, i_l, δ], LQR law, decoupling and EMF, \|u\| limit, `_out_uv` (figure 12 output).
+   - core 0: the gain design (`_design`) and the noise values.
+   - Modes: current (i_q reference), speed (ω reference and acceleration feedforward), position (trajectory). Mechanical filter: off, J fixed, J estimate.
+2. **FOC servo on the module.** Regression: sim scenario 08, then the FOC tests of `foc-servo.md` 8.3/8.4 on both boards. The results must be the same as before.
+3. **Stage 2 on the module:**
+   - Spin test: open loop as now (θ0 and ψ_m are not known yet).
+   - J pulses: current mode, mechanical filter off (J is not known yet).
+   - Speed levels, ramps, L_q ramps, torque map: speed mode. J: section 2.
+   - Coasts: the start speed in speed mode, then bridge off as now.
+   - Fits: the raw values, as now (the accumulators do not change).
+4. **Loop time.** Today the stage 2 loop end max is 46.7 µs (board 1) and 48.6 µs (board 2), the FOC servo 45.9 µs, of 50 µs. The servo work stays in the servo loop on core 1 (user, 2026-12-01: do not move servo work to core 0). The module must be designed for the loop time from the start: count the operations of each part, and measure the loop end of each step. If a part does not fit, a split of that work over N loops is possible, but discuss it with the user first. A weaker overrun check is not an option.
+5. **Regression of stage 2:** sim scenarios 06 and 08, then `id_dyn` and repeated `id_ramps` on both boards. Compare with `foc-servo.md` 8.4: board 1 ramps J 38.7–39.5 g·cm² (band 6.2 rev/s), board 2 41.9 g·cm².
+6. **After the initial calibration** (later step, define first): the parameter updates through the model, for example the J estimate of the FOC servo and the R tracking of `servo-motor-model.md`.
+
+## 1.1 Step 1 status (2026-12-01)
+
+New module `firmware_rpico/src/smol_ctl.c` / `.h`. The FOC servo (`smol_foc.c`) uses it. Stage 2 does not use it yet.
+
+- Module, core 1: `smol_ctl_enc_update`, `smol_ctl_kf_init`, `smol_ctl_measure` (terminal currents, Clarke, skew, Park, Kalman update), `smol_ctl_det_y`, `smol_ctl_control` (LQR law: current or motion, decoupling, |u| limit, output, Kalman prediction), `smol_ctl_out_uv`.
+- Module, core 0: `smol_ctl_prepare` (terminals, timing, ripple model, |u| limit, LQG design, feedforward), `smol_ctl_reset`, `smol_ctl_j_est`, `smol_ctl_sin_init`.
+- One copy of the parameters, gains and state (`smol_ctl_k`, `smol_ctl_g`, `smol_ctl_s`): only one user at a time (CONTROL or MOTOR_ID).
+- LQG tuning: `smol_ctl_cfg_t`, defaults `SMOL_CTL_CFG_DEFAULT`. `foc_set` and `foc_param` are the same as before.
+- The FOC servo keeps the mode logic: settle and baseline, setpoints, trajectory, motion queue, feedforward selection (friction not in the torque mode), faults, windows, trace.
+
+Checks:
+
+| Check | Result |
+|---|---|
+| Sim scenario 08 (3-phase, 42BLF01) | log identical to the log before the change |
+| Sim, 2-phase FOC scenario (17HS16: id_spin, id_dyn, moves, speed 2 rev/s) | log identical |
+| `check_core1_ram.py` | no flash references |
+| Core 1 code size of the FOC path | step 4600 bytes before, now step + module approx. 4690 bytes |
+| Loop time | see the board test below. 4 more calls per loop (`smol_ctl_control` saves d8–d15), approx. 68 more instructions in the FOC path. |
+
+Board test (2026-12-01, one board powered, logs `board1-ctl-ab-2026-12-01.log`, `board2-ctl-ab-2026-12-01.log`). For each firmware: flash, calibration (`id_dyn`, board 2 also the start values and `id_spin`), `loop_end_delay 0` (statistics reset), then the FOC servo only: hold, `foc_move 1`, `foc_move -3`, speeds, then `loop_end_delay`.
+
+| Board | Firmware | Ramps J (g·cm²) | FOC result | Loop end mean / max (µs) |
+|---|---|---|---|---|
+| 2 | before (new.uf2) | 41.53 | pass (moves, ±20 rev/s) | 44.07 / 46.04 |
+| 2 | module (ctl1.uf2) | 41.80 | pass (moves, ±20 rev/s) | 44.76 / 46.77 |
+| 1 | before (new.uf2) | 55.20 (sd of one ramp 28.8) | pass (moves, 2 rev/s) | 43.10 / 45.10 |
+| 1 | module, run 1 | 42.87 | fault on `foc_move 1`: speed 51.5 rad/s | – |
+| 1 | module, run 2 | 38.98 | pass | 43.87 / 45.73 |
+| 1 | module, run 3 | 41.98 | fault on `foc_move 1`: speed 51.2 rad/s | – |
+
+- Loop time: +0.7 µs mean and max on board 2, +0.6–0.8 µs on board 1. More than the estimate.
+- Board 1 fault: the firmware before the change had the same fault on `foc_move 1` two times on the same day (`board1-fig12-2026-12-01.log`: 75.6 and 50.8 rad/s, J_0 59.1). It passed two times (J_0 39.75 and 55.2). Thus the fault is not only in the module firmware. The sim logs are identical. Cause not known. A possible difference on the board: the compiler can contract other a·b + c into FMA instructions after the change (the sim on the host has no FMA), thus small numeric differences.
+
+## 2. J during the speed tests: implications
+
+| Item | J fixed (J_0 from the last result, δ = 0) | J estimate on (δ state, as the FOC servo) |
+|---|---|---|
+| Ramps feedforward | Error = J_0 error. The board 1 ramps at 6.5 rev/s depend on it (2026-12-01: slope −0.64 of the result against J_0, results alternate 36.8–49.6 g·cm²). | The feedforward error gets smaller while δ converges. The ramps give much J information (40 ramps at approx. 1600 rev/s²), thus δ converges in a few ramps. The start value dependence then mostly goes away. |
+| Stability | The LQR is designed at J_0. Model (`lqg_proto.py`, `foc-servo.md`): stable for J ×0.7…1.4. The board 1 runaway of 2026-12-01 had J_0 59.1 against approx. 40–46 g·cm² (×1.3–1.5). Thus a bad J_0 can make a speed test unstable. | The law scales the gains with Ĵ / J_0, so a converged δ keeps the J_0 design. But δ can also go the wrong way (limits −0.75…3), for example if the load state i_l and δ trade (`foc-servo.md`: with kf_t 1, kf_l 5 no J information). |
+| Speed levels (a_ref = 0) | No difference. | No J information, P33 grows to its limit. No effect on the levels. |
+| J pulses | Current mode: no mechanical filter in both cases (J is not known yet). | Same. |
+| Fit results | Raw fit, no dependence on the filter. The closed-loop path is fixed for one run. | Raw fit. The closed-loop path changes during the run (each ramp has a different feedforward). The filter J is a second value, a check against the ramps J. |
+| Agreement with the decisions | "Raw values in the initial calibration": yes. | The filter J must not set the parameter in the initial calibration (only a check value). |
+| Repeatability | Depends on J_0, thus on the run before (seen at 6.5 rev/s). | Less dependence on the start value, but the result depends on the filter tuning (kf_j, kf_l, kf_t). |
+
+Proposal: J estimate on in the ramps, L_q ramps and torque map, with the filter J only as a check value (printed with the ramps J). The ramps J (raw fit) stays the result. Reason: it removes the start value dependence and the instability with a bad J_0. Open: one board test with both settings on the same day, after step 3.
+
+## 1.2 Board 1 FOC fault on `foc_move 1`: the J estimate (2026-12-01)
+
+Fault: "speed above the limit" (approx. 51 rad/s, w_trip 8 rev/s) during `foc_move 1` (v_max 2.5 rev/s, a_max 50 rev/s²). Old and new firmware, not each time. Logs: `board1-foc-fault-2026-12-01.log`, `board1-foc-jfix-2026-12-01.log`, `board1-foc-jtrace-2026-12-01.log`.
+
+- Same calibration, 5 moves: 4 pass, 1 fault. Thus not a bad calibration value. The trace of the fault: a growing oscillation of the speed and the current at approx. 90–115 Hz, from the start of the move.
+- All moves with the J estimate on have this oscillation (speed error 1–4 rad/s rms, position error 4–27 counts). The sim does not (0.5–0.6 rad/s, 1.6–2.6 counts, also with the board 1 friction of 16 mN·m).
+- J estimate off (`foc_set j_adapt 0`), 6 moves: no fault, speed error 0.6–1.2 rad/s rms, position error 1.9–4.1 counts (near the sim).
+- Trace with J / J_0 (new trace column, 6 moves, 2 faults): J / J_0 starts at 0.91–1.02. In the first 50 samples of the acceleration (10 ms) it drops to 0.46–0.67. At the end of the acceleration (a_ref 50 → 0 rev/s², approx. sample 250–300) it changes again: to 0.32–0.38 in the 2 faults, to 0.40–0.67 in the passes (0.40: speed error 3.4 rad/s rms).
+- The ramps J of the same calibration is 47 g·cm² (J_0), thus J / J_0 should stay near 1.
+
+Cause: the J estimate jumps at the steps of a_ref (start and end of the acceleration). The model uses the reference acceleration as the true acceleration in the J sensitivity (−a_ref / (1 + δ)). At a step of a_ref, the true acceleration follows only with the closed-loop delay, so the encoder innovation goes into δ. The start sd of δ is 1 (j_sd), thus the gain is large and one step moves δ by −0.3…−0.6. The law multiplies the motion gains by Ĵ / J_0 = 1 + δ. At 0.33–0.4 the loop is far below its design gain (the stable range of the J_0 design is J ×0.7…1.4), and it oscillates.
+
+Possible fixes (not decided):
+1. J sensitivity with the acceleration that the model expects (a_ref through the closed-loop response), not the step of a_ref.
+2. A smaller start sd j_sd and random walk kf_j: smaller jumps, slower J learning.
+3. The motion gains without the factor Ĵ / J_0 (Ĵ only in the acceleration feedforward): a J error then changes only the feedforward.
+4. `j_adapt 0` as the default, with J_0 from the ramps.
+
+This also applies to the plan proposal "J estimate on in the speed tests" (section 2): first fix the J estimate.
+
+## 1.3 EKF form of the J sensitivity: sim test (2026-12-01)
+
+**Correction (section 1.4):** these runs had no `id_cal`, thus no offset table, and the measured currents had errors of up to 17 mA. The J values of this table are not valid. Section 1.4 has the valid results.
+
+Option `foc_set j_ekf 1` (`smol_ctl_cfg_t.j_ekf`, default 0): the J sensitivity uses the model acceleration α̂ = (k_t/Ĵ)·(ī_q − i_known − î_l), not a_ref. This is the derivative of the model (EKF form): ∂(dω/dt)/∂δ = −α̂/(1 + δ̂). Core 1: one select more. The model script `lqg_proto.py` does not exist any more (old scratchpad), thus the test is in the sim (the firmware code with the plant model).
+
+Sim: 17HS16 (plant J 54 g·cm²), calibration (`id_spin`, `id_dyn`), then 12 moves to new positions (foc-servo.md 7.3), then one traced move of 1.18 rev. J estimate after the 12 moves and the traced move:
+
+| Encoder noise (counts) | Friction tau_coulomb | Ramps J (J_0) | a_ref form: J (sd) | EKF form: J (sd) |
+|---|---|---|---|---|
+| 0 | 2 mN·m | 61.7 | 82.6 (21.0) | 79.1 (2.9) |
+| 1 | 2 mN·m | 64.1 | 80.2 (21.0) | 81.6 (3.0) |
+| 3 | 2 mN·m | 64.0 | 64.7 (21.0) | 79.6 (3.0) |
+| 3 | 16 mN·m | 68.8 | 96.6 (21.5) | 73.6 (3.0) |
+
+- Encoder noise: the EKF form gives the same J with 0, 1 and 3 counts. Thus the encoder noise does not cause a bias in the current code. The old finding (foc-servo.md 7.1: 114–129 g·cm² from the feedback on the encoder noise) does not apply to the current code.
+- Both forms converge to approx. 80 g·cm² without noise, approx. 1.5 times the plant J. The ramps give 62–69 g·cm². Thus the sim stepper has a model difference that both forms see (not known: cogging, saliency, k_t). Open point, also for the ramps.
+- The EKF form gets J information from all current changes, not only from a_ref: sd 3 g·cm² after 12 moves, against 21 g·cm² with the a_ref form. If the effective J of the sim is not 80, this sd is too small.
+- Friction 16 mN·m: the a_ref form goes to 96.6 g·cm² (1.4 J_0), the EKF form to 73.6 g·cm².
+- Edges of a_ref: in the sim, J / J_0 changes by only approx. 0.02 at the steps of a_ref (both forms), and the speed error is 0.6–0.8 rad/s rms. The board 1 jumps (0.3–0.6) do not occur in the sim. Thus only a board test can show whether the EKF form removes them.
+
+## 1.4 Sim J: the cause of the J error, and the valid form test (2026-12-01)
+
+**Cause of the J error in the sim (section 1.3):** the scenarios had no `id_cal`. The sim sense model (`sense_mode 1`) has offsets that depend on the duty, and without the offset table the firmware does not correct them. At speed, the duties change with the electrical angle, thus the offset gives a DC error in the dq currents that changes with the speed. Test: plant without cogging, l_2 and friction, true i_q approx. 0 at constant speed (`plant_iq`):
+
+| Speed (rev/s) | +1 | +2 | +4 | +6 | −2 | −6 |
+|---|---|---|---|---|---|---|
+| i_d, i_q error without `id_cal` (mA) | +5.0, −7.7 | +8.0, −15.6 | +4.2, −2.0 | −2.9, +13.2 | −8.6, +14.7 | +1.3, −13.9 |
+| i_d, i_q error with `id_cal` (mA) | −0.0, +1.4 | +0.2, +1.6 | −1.4, +1.8 | +0.3, +1.9 | +0.1, −1.7 | +1.4, −2.7 |
+
+- The firmware options `pwm_rip`, `skew`, `i_delay` and the encoder sampling (`mag_sample_us 0`) do not change this error. `sense_mode 0` (ideal) breaks the stage 2 calibration (J pulses sd above the limit).
+- Stage 2 with `id_cal` (plant J 54 g·cm²): ramps 50.2 (up 50.3, down 50.2), J pulses 53.1. Without `id_cal`: ramps 64.4 (up 58.6, down 70.2), J pulses 58.1.
+- Scenario 08 and the other FOC scenarios have no `id_cal`. Their J values have this error.
+
+**Form test with `id_cal`** (17HS16, 12 moves, J after the moves):
+
+| Plant | Encoder noise | Ramps J | a_ref form: J (sd) | EKF form: J (sd) |
+|---|---|---|---|---|
+| no cogging, l_2, friction | 0 | 50.2 | 57.5 (20.1) | 142.6 (8.8) |
+| no cogging, l_2, friction | 3 counts | 51.1 | 54.0 (20.2) | 111.2 (4.3) |
+| default, tau_coulomb 16 mN·m (board 1) | 3 counts | 55.6 | 35.4 (31.0), then fault "speed above the limit (51.2)" | 125.3 (4.2) |
+| default (cogging 10 mN·m, 2 mN·m friction) | 3 counts | – | stage 2 settle failed ("the rotor did not stop") | – |
+
+- **a_ref form:** correct in the sim without friction (54.0 for 54). With the board 1 friction it has the board fault: J too low, then a speed trip at 51 rad/s.
+- **EKF form:** J 2–2.6 times too high, with a sd that is much too small. The bias is larger without encoder noise (142.6) than with noise (111.2). Thus the encoder noise is not the cause (foc-servo.md 7.1 says that it is: not correct). Cause not known. Not usable in this form.
+
+**Traced move with 16 mN·m friction** (sim, `foc_pos 1`, a_ref edges: start, sample 250):
+- a_ref form: J / J_0 1.01 → 0.86 (2 ms) → 0.70 (5 ms) → 0.68, then 0.65–0.69 at the end of the acceleration. Same as board 1 (0.46–0.67 in 10 ms).
+- EKF form: J / J_0 is at the limit 4.0 already at the hold before the move.
+
+**Mechanism (a_ref form, with friction):** at the move start, the Coulomb friction of the plant changes from the static value to −sign(ω) tau_c. The model has the friction only in the feedforward i_known on w_ref (full value at 0.05 rev/s). This friction difference starts at the same time as the a_ref step, thus the filter puts it into δ. Without friction the a_ref form is correct.
+
+## 1.5 Friction on the estimated speed in the filter: sim test (2026-12-01)
+
+Option `foc_set fric_w 1` (`smol_ctl_cfg_t.fric_w`, default 0). The mechanical filter uses the friction at the estimated speed ω̂: i_model = i_det + drag(ω̂), in all laws. The motion law keeps the friction feedforward on w_ref. drag(ω) = drag_c·clamp(ω / drag_ws, ±1) + drag_b·ω, drag_ws = 0.05 rev/s. The F matrix has the speed term: d(ω+)/dω = 1 − T·(k_t/Ĵ)·d(drag)/dω (approx. 0.5 in the linear range for board 1), θ row T + T/2 times the same term.
+
+Code change: the friction calculation moved from `smol_foc.c` into `smol_ctl_control` (argument `i_det`: the detent and ripple feedforward only). `fric_w` off gives the same model. In the sim, the new F rows with the factor 1 change the rounding, thus the runs diverge a little (scenario 08: J 74.6 → 74.3 g·cm², i_q −5.8 → −5.4 mA). With the old rows the logs are identical. Firmware: build OK, core 1 RAM check OK. Loop time not measured (no board test).
+
+Sim: 17HS16 (plant J 54 g·cm²), `id_cal`, calibration, 12 moves, encoder noise 3 counts. J after the 12 moves (sd):
+
+| Plant | a_ref form, friction on w_ref (old) | a_ref form, `fric_w 1` | EKF form, `fric_w 1` |
+|---|---|---|---|
+| no cogging, l_2, friction | 54.1 (20.2) | 54.1 (20.2) | 108.4 (4.3) |
+| default, tau_coulomb 16 mN·m (board 1), ramps 55.6 | fault on the first move (51.6 rad/s) | 82.3, 78.0, 77.1, 78.6 (22.1), no fault | 71.6 … 64.9 (2.9), no fault |
+
+Traced move with 16 mN·m (`foc_pos 1`, J / J_0, speed error rms):
+
+| Time | old: J / J_0 | old: speed error | `fric_w 1`: J / J_0 | `fric_w 1`: speed error |
+|---|---|---|---|---|
+| 0–5 ms | 0.86 (min 0.69) | 0.61 rad/s | 1.12 (max 1.31) | 0.22 rad/s |
+| 5–20 ms | 0.68 | 1.1–1.3 rad/s | 1.32 | 0.73–0.75 rad/s |
+| cruise (60–307 ms) | 0.67 | 1.0–1.1 rad/s | 1.25 | 0.6–0.7 rad/s |
+
+- `fric_w` removes the J drop at the move start and the fault. The speed error is smaller (approx. 0.6 of the old value).
+- Without plant friction, `fric_w` does not change J (54.1).
+- With the board 1 friction, J is too high: 78 g·cm² (1.4 times the plant). The law multiplies the motion gains by Ĵ / J_0. Thus the loop gain is approx. 1.25–1.45 times the design, near the edge of the stable range (section 1.2: J ×0.7…1.4).
+- The EKF form with `fric_w` still has the bias without friction (108 for 54). Not usable.
+
+**Mechanism of the J error with `fric_w`:** J / J_0 changes in steps at stick and breakaway events, not during the smooth acceleration. Trace: at 2.4 ms the rotor breaks away (ω̂ 0.14 → 0.66 rad/s) and J / J_0 goes 1.04 → 1.25. At 5.4 ms the rotor sticks (ω̂ 1.95 → 0.64 rad/s at w_ref 1.72 rad/s) and J / J_0 goes 1.29 → 1.37. The plant friction is static at ω = 0 and a sign step at ω ≠ 0. The filter model is a ramp over 0.05 rev/s. At these events the two do not agree. The old form has the same problem with the opposite sign: its friction follows w_ref, and the rotor is behind w_ref at the start.
+
+**The J signal is small:** the acceleration current at a_max 50 rev/s² is J·a / k_t = 54e-7 · 314 / 0.225 = 7.5 mA. The friction current is 76 mA. Thus a friction model error of 1 mA during the acceleration gives a J error of approx. 13%. The filter sd after 12 moves is 20–22 g·cm² (approx. 40% of J).
+
+**Speed gate test (removed):** no J sensitivity below an estimated speed `j_wmin`. 0.5 rev/s with `fric_w`: no friction 38.0, 16 mN·m 91.4. 0.5 rev/s with the old friction: no friction 38.4, 16 mN·m 87.8 (no fault). 1 rev/s with `fric_w`: no friction 47.8, 16 mN·m 61.3. The gate also changes J without friction, thus it is not a fix. The code is removed.
+
+Possible next steps (not decided):
+1. `fric_w 1` with a smaller j_sd and kf_j (fix 2 of section 1.2): no fault, and smaller J errors per event.
+2. A stick model in the filter near ω = 0 (static friction: the load takes the torque up to tau_c), so that the breakaway is in the model.
+3. J only from the calibration (`j_adapt 0`) for moves where J·a / k_t is much smaller than the friction current.
+4. Board 1 test of `fric_w 1` (ask first).
+
+## 1.6 J estimate from speed steps between 2 and 4 rev/s: sim test (2026-12-01)
+
+Question: does the J estimate become correct if the accelerations occur only at speed (no stop, no breakaway, no sign change of the friction)?
+
+Sim: 17HS16 (plant J 54 g·cm²), `id_cal`, calibration, encoder noise 3 counts, `foc_set v_max 5`. Sequence: hold, `foc_speed 2` (from rest), 12 cycles `foc_speed 4` / `foc_speed 2` (300 ms each, a_max 50 rev/s², 40 ms acceleration, 24 steps), one traced step 2 → 4, step 4 → 2, `foc_speed 0`. J estimate (g·cm²) at each `foc_status`:
+
+| Plant | Form | Hold | After 0 → 2 | After 8, 16, 24 steps | After the traced step, 4 → 2 | After the stop |
+|---|---|---|---|---|---|---|
+| no cogging, l_2, friction | a_ref, old friction | 51.6 | 60.1 | 54.5, 57.1, 55.5 | 55.3, 56.7 | 56.3 |
+| no cogging, l_2, friction | a_ref, `fric_w 1` | 51.6 | 60.5 | 55.7, 58.5, 56.7 | 56.7, 58.0 | 57.6 |
+| 16 mN·m (board 1) | a_ref, old friction | 56.1 | **37.6** | 40.1, 44.2, 46.4 | 48.0, 47.9 | 47.2 |
+| 16 mN·m (board 1) | a_ref, `fric_w 1` | 56.7 | **67.5** | 66.0, 60.5, 54.5 | 55.2, 55.2 | 54.0 |
+| no cogging, l_2, friction | EKF, `fric_w` 0 / 1 | 114 / 109 | 131 / 128 | 146–152 | 152 | 153 / 152 |
+| 16 mN·m (board 1) | EKF, `fric_w` 0 / 1 | 221 / 67 | 58 / 58 | 58–61 | 60–61 | 61 / 60 |
+
+sd of the a_ref form: 20–25 g·cm² after the steps. sd of the EKF form: 2 g·cm² (friction) and 10 g·cm² (no friction). No faults.
+
+Traced step 2 → 4 rev/s (a_ref form): J / J_0 changes by only 0.00–0.03 during the step (old friction 0.83 → 0.86, `fric_w` 0.98 → 0.99, no friction 1.09 → 1.08).
+
+- **The accelerations at speed do not bias J.** With 16 mN·m and `fric_w`, J goes from 67.5 to 54–55 g·cm² for the plant 54 (stage 2 ramps 55.6). Without friction, J stays at 55–58.
+- **The bias comes from the start from rest.** The single acceleration 0 → 2 rev/s moves J to 37.6 (old friction) or 67.5 (`fric_w`). This agrees with the stick and breakaway mechanism (section 1.5).
+- **One step at speed gives little J information:** J / J_0 changes by approx. 0.01–0.03 for each step. Thus a J error from one start from rest needs many steps at speed to go away: old friction 37.6 → 47.2 after 26 steps.
+- **EKF form:** with friction it gives 58–61 g·cm² (sd 2) at speed. Without cogging, l_2 and friction it gives 152 (J / J_0 2.98). Thus the bias of the EKF form depends on the plant, and it is not from friction or from the start from rest. Cause not known.
+
+Consequence: J adaptation must use only the acceleration segments that start and end at speed with the same sign. In segments that start or end at rest, the J sensitivity must be off. The speed gate on ω̂ (section 1.5) did not do this: it switched off only the low-speed part of a segment, and J was wrong also without friction. A possible cause (not checked): in the switched-off part, the speed error from the J error goes into i_l. A gate must therefore act on whole segments of the reference profile (known in advance), not on ω̂. Not tested.
+
+## 1.7 Load random walk that is larger near zero speed: sim test (2026-12-01)
+
+Idea: the filter takes J information from the breakaway and stick events because the model gives them no uncertainty. i_l, with kf_l 0.3 A/√s, can change by only approx. 9.5 mA (1 sd) in 1 ms. The friction step is up to 76 mA in approx. 1 ms. Near zero speed the friction torque can be anywhere between −tau_c and +tau_c, so the load random walk must be large there.
+
+Option (`smol_ctl_cfg_t`, default off): `foc_set kf_lz <A/√s>` and `foc_set lz_w <rev/s>` (default 0.25). The i_l noise per loop is q_l + q_lz / (1 + (ω̂ / ω_lz)⁴), with q_lz = kf_lz²·T. The weight is 1 at rest, 0.5 at lz_w and approx. 1/4000 at 8·lz_w. Cost on core 1: one division and some multiplications. With kf_lz 0, the sim logs are identical (scenario 08, 2-phase FOC). Firmware build and core 1 RAM check OK. Loop time not measured.
+
+Sim: 17HS16 (plant J 54 g·cm²), `id_cal`, calibration, encoder noise 3 counts, `fric_w 1` (except where noted). J (g·cm²) after 4, 8 and 12 moves, and after the traced move:
+
+| Plant | kf_lz 0 | kf_lz 1 | kf_lz 3 | kf_lz 10 |
+|---|---|---|---|---|
+| no cogging, l_2, friction | 55.2, 55.2, 54.6, 54.1 | 52.8, 53.4, 53.2, 51.9 | 50.7, 53.0, 54.2, 52.6 | 46.4, 50.3, 52.8, 51.1 |
+| 16 mN·m (board 1) | 82.3, 78.0, 77.1, 78.6 | 64.0, 64.1, 69.0, 68.3 | 63.2, 62.2, 67.0, 68.7 | 68.4, 67.6, 72.1, 72.6 |
+| 16 mN·m, old friction (`fric_w 0`) | fault on the first move | – | 63.5, 64.8, 68.8, 69.0, no fault | – |
+
+5 noise seeds (`fric_w 1`, J after the traced move): 16 mN·m, kf_lz 0: 78.6, 84.2, 82.1, 52.0, 80.2 (mean 75.4). 16 mN·m, kf_lz 1: 68.3, 69.1, 68.7, 58.3, 51.6 (mean 63.2, sd 7.9). No friction, kf_lz 1: 51.9, 57.3, 52.1, 60.1, 46.7 (mean 53.6).
+
+Speed steps 2 ↔ 4 rev/s (section 1.6), 16 mN·m, J after the start 0 → 2 rev/s: kf_lz 0: 67.5. kf_lz 1, 3, 10: 56.8, 55.5, 54.9. After 24 steps: 51–54 for all kf_lz. Without friction: 52–58 for all kf_lz.
+
+Traced move `foc_pos 1`, 16 mN·m, J / J_0 at 0, 2, 5, 10, 300 ms:
+- old friction, kf_lz 0: 1.01, 0.86, 0.70, 0.68, 0.67.
+- old friction, kf_lz 3: 1.02, 1.02, 1.02, 1.02, 0.98.
+- `fric_w`, kf_lz 0: 1.02, 0.99, 1.29, 1.33, 1.25.
+- `fric_w`, kf_lz 1: 1.02, 1.00, 1.06, 1.06, 1.02.
+- `fric_w`, kf_lz 3: 1.02, 1.03, 1.04, 1.04, 0.99.
+- A trace of one whole move (8 loops per sample, with the stop) after the 12 moves: J / J_0 changes by only ±0.03 in all phases, also at the stop.
+
+Cost (16 mN·m, `fric_w 1`):
+
+| kf_lz | Hold: e_x rms, mean of 4 windows (counts) | Hold: e_x max (counts) | Speed error rms 0–5 ms of the move (rad/s) |
+|---|---|---|---|
+| 0 | 0.65 | 2.0 | 0.22 |
+| 1 | 0.83 | 3.0 | 0.46 |
+| 3 | 1.88 | 7.6 | 0.87 |
+| 10 | 3.88 | 14.5 | 2.07 |
+
+Without friction the hold is worse at all kf_lz (1.74, 2.58, 3.73 counts rms for 0, 3, 10), because then nothing holds the rotor except the loop.
+
+Results:
+- **The start event no longer moves J.** With kf_lz ≥ 1, J / J_0 stays within 1.00–1.06 at the move start (before: 0.68 or 1.29). The old friction form has no fault with kf_lz 3.
+- **The speed steps are correct from the first start** (55–57 for 54).
+- **Without friction, J does not change** (mean 53.6 over 5 seeds).
+- **The moves with 16 mN·m still read high:** mean 63.2 over 5 seeds (+17%, sd of the mean approx. 3.5), against 75.4 (+40%) with kf_lz 0. A larger kf_lz (3, 10) does not make it smaller. The traced moves change J only a little, thus this rest builds up slowly over many moves. Cause not known.
+- **The hold gets worse with kf_lz**, because i_l follows the encoder noise faster at rest. kf_lz 1 costs approx. +30% hold error (0.65 → 0.83 counts rms). kf_lz 3 and 10 are too expensive.
+
+Recommendation: kf_lz 1 with `fric_w 1` as the best setting so far. The remaining +17% J error is within the stable range (section 1.2: J ×0.7…1.4). Open: the cause of the remaining J error in point-to-point moves, and a board test (ask first).
+
+## 1.8 Board 1 test of `fric_w` and `kf_lz` (2026-12-01)
+
+Log: `board1-foc-fricw-2026-12-01.log`. Board 2 port off during the test, on again after it (board 2 came back after 1 s). Calibration: J pulses 45.7 g·cm², ramps 42.1 g·cm² (J_0), friction tau_c 16.3 mN·m (96.5 mA at 1.16 rev/s, 106.5 mA at 4.65 rev/s). Each run: `foc_set v_max 5`, `foc_start`, traced `foc_move 1`, 8 `foc_pos` moves (the sim sequence), `foc_speed 2`, 4 steps 4 ↔ 2 rev/s, `foc_speed 0`. 3 rounds of 3 configurations: A (old: `fric_w 0`, `kf_lz 0`), B (`fric_w 1`, `kf_lz 1`), C (`fric_w 1`, `kf_lz 0`). After a fault the FOC is off, so the remaining commands of that run do nothing.
+
+| Config | Faults | Hold: e_x rms (counts) | J / J_0 at 0, 2, 5, 10 ms of the traced move | J estimates in the run (g·cm²) |
+|---|---|---|---|---|
+| A old | 2 of 3 runs (traced move in r1, first `foc_pos` in r3) | 0.94–1.03 | 0.98 0.82 0.57 0.59 / 1.01 0.80 0.62 0.64 / 0.93 0.82 0.54 0.51 | 30–43 |
+| B `fric_w` + `kf_lz 1` | 2 of 3 runs (3rd and 4th `foc_pos`) | **18.6–24.8** (offset ±20–26 counts) | 0.98 0.89 0.98 0.98 / 1.06 1.60 1.10 1.10 / 1.08 1.25 1.11 1.11 | 37–65 |
+| C `fric_w` | **0 of 3 runs** | 0.37–0.89 | 1.18 0.82 0.46 0.49 / 1.00 0.87 0.39 0.54 / 1.20 1.09 0.92 0.92 | 42–71 |
+
+**B (`kf_lz 1`): the hold fails on the board.** At each hold the rotor stands at a steady offset of 20–26 counts from the target (e_x mean ±20–25, rms 21–26 counts), with i_ref up to ±200 mA and a window mean ω̂ of ±0.1–0.19 rev/s. The speed error at the move start is 2.5–2.8 rad/s rms (A and C: 0.3–1.8). The sim showed only 0.65 → 0.83 counts rms. A possible cause (not checked): at rest the fast i_l follows i_q, and the law adds î_l to i_ref. Then the load estimate cancels the position feedback, and the static friction and the detent torque hold the rotor at an offset. Thus `kf_lz` in this form is not usable.
+
+**C (`fric_w` only): no fault in 3 runs** (24 position moves, speed steps), and the best hold (0.37–0.89 counts rms). But J / J_0 still drops at the move start in 2 of 3 runs (0.39–0.49 at 5 ms). This is different from the sim, where `fric_w` moved J / J_0 up (1.29). The J estimates (42–71 g·cm²) have a large spread. 3 runs are not enough to show that `fric_w` removes the fault: earlier runs with the old code had 1 fault in 5 and 2 in 6.
+
+**A (old):** 2 faults in 3 runs, the same J drop as before (section 1.2).
+
+Open:
+- Why the board J / J_0 drops at the move start also with `fric_w` (sim: it rises). The board friction is larger than in the sim (96.5 mA against 76 mA) and can have a Stribeck part (more friction at zero speed). Sim test with `tau_stribeck` not done.
+- Why `kf_lz` fails at hold on the board and not in the sim.
+- More runs of C for a fault rate.
+
+## 1.9 Sim reproduction of the board 1 results (2026-12-01)
+
+The board 1 sequence of section 1.8 in the sim (scenario `h<A|B|C>.scn`: calibration, traced `foc_move 1`, 8 `foc_pos`, speed steps). Plants, all with tau_coulomb 16 mN·m and encoder noise 3 counts:
+- p0: the 17HS16 sim plant (J 54 g·cm², psi 4.5 mWb).
+- p1: board-like: J 44 g·cm² (board: J pulses 45.7, ramps 42.1), psi 3.97 mWb (board calibration).
+- p2: p1 with Stribeck friction 5 mN·m (w_stribeck 0.5 rad/s).
+- p3: p1 with Stribeck 10 mN·m: the calibration fails ("the rotor did not stop"), not usable.
+
+p1 and p2: 4 seeds each. Runs with the fault "the rotor does not stop (start)" at `foc_start` (p2, seed 23, all configs) are not counted.
+
+| Plant | Config | Faults | J / J_0 at 5 ms of the traced move | Hold e_x rms (counts) |
+|---|---|---|---|---|
+| p0 | A old | 1 of 1 | 0.70 | 2.5 |
+| p0 | B `fric_w` + `kf_lz 1` | 0 of 1 | 1.06 | 0.95 |
+| p0 | C `fric_w` | 0 of 1 | 1.29 | 0.73 |
+| p1 | A | 2 of 4 | 0.99, 0.85, 0.45, 0.49 | 1.7–3.8 |
+| p1 | B | 0 of 4 | 1.01, 1.02, 0.84, 0.87 | 0.72–0.84 |
+| p1 | C | 2 of 4 | 1.01, 0.31, 0.29, 0.40 | 0.59–0.84 |
+| p2 | A | 1 of 3 | 0.86, 1.01, 0.49 | 1.6–1.8 |
+| p2 | B | 0 of 3 | 0.92, 1.03, 1.06 | 0.80–0.93 |
+| p2 | C | 3 of 3 | 1.22, 0.25, 0.38 | 0.57–1.77 |
+| board 1 | A | 2 of 3 | 0.57, 0.62, 0.54 | 0.94–1.03 |
+| board 1 | B | 2 of 3 | 0.98, 1.10, 1.11 | **18.6–24.8** |
+| board 1 | C | 0 of 3 | 0.46, 0.39, 0.92 | 0.37–0.89 |
+
+Results:
+- **The board-like plant reproduces the J drop of A and C.** With `fric_w` (C), J / J_0 drops to 0.29–0.40 at 5 ms in 3 of 4 runs (board: 0.39–0.46 in 2 of 3). With the 17HS16 sim plant (p0), it rose (1.29). Thus the sign of the `fric_w` J error depends on the plant parameters, and the p0 result of section 1.5 does not apply to board 1.
+- **Faults:** C faults in the sim (2 of 4, p2: 3 of 3) but not on the board (0 of 3). With 3 board runs this difference is not significant.
+- **B is the only config without a J drop and without faults in the sim** (0 of 7 runs, J / J_0 0.84–1.06 at 5 ms), with a normal hold (0.72–0.93 counts).
+- **The B hold failure of the board is not reproduced.** Board B at hold: steady offset 20–26 counts, mean ω̂ ±0.1–0.19 rev/s while the rotor stands still, load estimate −70…+59 mA. Tests that did not trigger it in the sim (p1 and p2, B): load pulses at hold of ±30, ±60 and +100 mN·m for 30 ms. Encoder noise 5 or 8 counts (set after the calibration): `foc_start` stops with "the rotor does not stop (start)", thus the board noise is lower than this.
+
+Open: the mechanism of the board B hold state. It needs board data at hold with B (a trace at hold, `foc_trace 4 now`), or a model difference that the sim does not have (encoder, detent model error, current sense at rest). A board test needs approval.
+
+## 1.10 Board 1 hold trace with `fric_w 1` and `kf_lz 1` (2026-12-01)
+
+Log: `board1-foc-hold-2026-12-01.log`. Plot: `board1-hold-kf_lz-limit-cycle-2026-12-01.png` (run 1, B, 1 loop per sample). Board 2 off during the test, back after 1 s. Same firmware as section 1.8, new calibration. Runs: B, C, B. Each run: `foc_start`, `foc_trace 8 now` (614 ms from the start), `foc_trace 1 now` (77 ms at hold), `foc_move 1`, `foc_trace 2 now` (hold after the move). Trace columns: x_ref, the estimate θ̂ (not the encoder value), ω̂, i_ref, i_q, J / J_0.
+
+| Run | θ̂ − x_ref (counts) | ω̂ (rad/s) | i_ref sd (mA) | Result |
+|---|---|---|---|---|
+| 1 B | mean −21…−25, sd 6–10 | mean +0.80…+0.90, spikes to +9 | 148–185 | limit cycle, no fault |
+| 2 C | mean 0.0, sd 0.33–0.37 | mean 0.00, sd 0.02–0.03 | 7–10 | good hold, then fault "speed above the limit" during `foc_move 1` |
+| 3 B | mean +19…+22, sd 6–9 | mean −0.85…−0.99, spikes to −11 | 161–220 | limit cycle, then fault during `foc_move 1` |
+
+**The B hold is a stick-slip limit cycle at approx. 185 Hz** (period approx. 5.4 ms), not a steady offset. In each cycle: the rotor slips approx. 18 counts toward the target in < 1 ms (ω̂ spike of 4–7 rad/s, i_ref ±200–350 mA). Then θ̂ goes back by approx. 18 counts in approx. 4 ms (approx. −1.7 rad/s), **while ω̂ stays at approx. +0.3 rad/s** (just above drag_ws = 0.31 rad/s). The status means (e_x 20–25 counts, ω̂ ±0.1–0.2 rev/s) are the means of this cycle. The sign of the offset and of the spikes changes from run to run.
+
+**Mechanism (from the trace; the model analysis is not done):** with `fric_w`, the filter model has the friction drag(ω̂) with a slope of drag_c / drag_ws = approx. 0.26 A per rad/s for |ω̂| < 0.31 rad/s. In this zone the model term d(ω+)/dω is approx. 1 − 0.73 = 0.27 per loop. Thus the model pulls ω̂ in each loop to the speed where drag(ω̂) = i_q − î_l, and this is stronger than the encoder correction. ω̂ then shows the torque balance of the model, not the motion: in the trace it stays at +0.3 rad/s while θ̂ goes back at −1.7 rad/s. With the slow i_l (C), î_l keeps this balance at ω̂ ≈ 0, and the hold is very good (sd 0.33 counts, ω̂ sd 0.02 rad/s). With the fast i_l near zero speed (B), î_l can move the balance point to the edge of the zone. Then the speed feedback of the LQR acts on a wrong ω̂, and the static friction of the rotor gives the stick-slip cycle.
+
+Conclusion: the friction slope in the filter model (`fric_w`) and the fast load near zero (`kf_lz`) must not be used together. The static friction is not a function of ω. At rest it is an unknown load, and that is what `kf_lz` models. A possible next form: the friction on w_ref as before (`fric_w 0`) with `kf_lz` (sim p0: no fault, J / J_0 1.02 at the move start, section 1.7). Not tested with the board-like plant, and not on the board.
+
+C faults: 1 of 4 board runs in total (sections 1.8 and 1.10).
+
+## 1.11 Stick state in the mechanical filter: implementation and sim test (2026-12-01)
+
+Option `foc_set stick 1` (`smol_ctl_cfg_t.stick`, default off, needs `drag_ff`), with `stick_k` (default 1.0) and `stick_y` (default 4 counts). Code: `_kf_predict` and `_kf_update` in `smol_ctl.c`. The law is not changed (friction feedforward on w_ref, î_l in i_ref).
+- **Slip state:** filter friction drag_c·sign(ω̂) + drag_b·ω̂, F term d(ω+)/dω = 1 − T·(k_t/Ĵ)·drag_b. No linear zone: the friction slope that held ω̂ on the board (section 1.10) is not in the model.
+- **Stop:** if the friction would reverse ω̂ in this loop and the net current |ī_q − i_det − î_l| ≤ i_s = stick_k·drag_c: stick state.
+- **Stick state:** ω = 0, θ does not change, no acceleration and no J information. F rows θ [1, 0, 0, 0], ω [0, 0, 0, 0]. No torque noise on θ. P02 = P03 = 0: î_l and δ get no update from the encoder (the static friction takes any load, thus the encoder has no load information, and î_l does not wind up against the static friction).
+- **Breakaway:** net current > i_s: slip state from ω = 0, with the friction against the net current. Or: the innovation, filtered with a factor of 0.1 per loop, exceeds stick_y: slip state, P11 = start value (1 rad²/s²).
+- Status: `foc: stick state: <stick|slip>, <n> entries, <t> s in the stick state` after `foc: J estimate`. Trace column 6: J / J_0, negative in the stick state.
+- With `stick 0` the sim logs are identical (scenario 08, 2-phase FOC). Firmware build and core 1 RAM check OK. Loop time not measured.
+
+Sim: the board-like plants of section 1.9 (p1: J 44 g·cm², psi 3.97 mWb, 16 mN·m. p2: p1 with Stribeck 5 mN·m), the board sequence (`hS.scn`: stick_k 1.0, `hT.scn`: stick_k 1.3), 4 seeds. Seed 23 of p2 stops at `foc_start` ("the rotor does not stop (start)") in all configs, not counted.
+
+| Plant | Config | Faults | \|J / J_0\| at 0, 2, 5, 10 ms | J in the run (g·cm²) | Hold: e_x mean (abs), rms (counts) |
+|---|---|---|---|---|---|
+| p1 | A old (section 1.9) | 2 of 4 | down to 0.45–0.49 | 33–48 | 0.1–0.8, 1.7–3.8 |
+| p1 | C `fric_w` (section 1.9) | 2 of 4 | down to 0.29–0.40 | 17–72 | 0.2–0.6, 0.6–0.8 |
+| p1 | stick, k 1.0 | **0 of 4** | 0.91–1.01 | 37–54 | 1.9–4.2, 1.9–4.2 |
+| p1 | stick, k 1.3 | **0 of 4** | 1.00–1.01 | 40–55 | 1.4–9.2, 1.4–9.2 |
+| p2 | C `fric_w` (section 1.9) | 3 of 3 | down to 0.25–0.38 | – | – |
+| p2 | stick, k 1.0 | **0 of 3** | 1.00–1.03 | 31–47 | 2.0–6.5, 2.0–6.5 |
+| p2 | stick, k 1.3 | **0 of 3** | 1.00–1.02 | 33–45 | 1.9–7.9, 1.9–7.9 |
+
+Stick entries (p1 seed 0, stick_k 1.0): 0 at the start hold, 9 in the traced move, approx. 35 for each of the 8 position moves, 0 in the 24 speed steps, 3 at the stop.
+
+Results:
+- **No faults** in 14 runs (A and C: 7 of 11 in the same plants). |J / J_0| stays at 0.91–1.03 at the move start: the start event is gone.
+- **J:** 31–55 g·cm² for the plant 44 (−30 % … +25 %), no systematic direction.
+- **Hold: a static offset of 1.4–9 counts** (rms ≈ |mean|, max up to 32 counts in 2 runs). C: 0.6–0.8 counts rms. In the stick state î_l does not change, thus there is no integral action at hold: the rotor stays where the LQR current (position and speed terms) is below i_s. This is the dead band of the static friction. C has a better hold because the slow î_l (the fric_w slope gives î_l an encoder path at rest) works as a slow integrator.
+- **Many state changes at hold** (approx. 35 entries for each position move). Not analysed: slip by the innovation limit (encoder noise) or by the net current near i_s.
+- The speed error in the first 5 ms is larger (0.4–3.6 rad/s rms, C: 0.2–1.0): the filter starts each move from the stick state with ω = 0 until the breakaway.
+
+Open:
+- Integral action at hold in the stick state (a slow î_l or a separate position integrator), for a hold without the dead band. Hunting risk (section 1.10): only slow.
+- The state changes at hold.
+- Board test (ask first).
+
+## 1.12 Position error at hold with static friction (2026-12-01)
+
+Requirement (user): no dead band, the position error at hold must be corrected, quickly, also when the static friction changes with the conditions (temperature, lubrication, wear).
+
+**Hold integrator (implemented, not tested):** options `hold_ki` (A/s per count, default 0: off), `hold_tau` (ms, default 5), `hold_tol` (counts, default 0.5), only with `stick 1`. In the stick state i_h += T·hold_ki·e_x when |e_x| > hold_tol. In the slip state i_h decays with hold_tau. i_h adds to i_ref. Option off: sim logs identical, firmware build and core 1 RAM check OK.
+Limits of this form: the time to the breakaway is i_s / (hold_ki·|e_x|), thus long for small errors (1 count, 80 mA, 2 A/s per count: 40 ms) and proportional to the static friction. The excess current at the breakaway (static minus Coulomb friction, plus the ramp during the detection delay) sets the step size. That changes with the friction, thus overshoot and slow hunting are possible.
+
+**Methods in the literature** (Armstrong-Hélouvry, Dupont, Canudas de Wit 1994 survey: model-based feedforward (fixed, adaptive), and model-free: stiff PD, integral, dither, impulsive, dual mode control):
+- Integral action: the standard cause of stick-slip hunting (Ohlsson and Åström 2001: limit cycles; Ruderman 2025: with Coulomb friction, slow convergence instead of a limit cycle). Slow for small errors.
+- Dither: keeps the rotor near the slip state, adds current noise and heat at hold.
+- Model-based or observer-based friction compensation (LuGre observers, adaptive Coulomb estimates): needs the static friction value or its adaptation, which takes time when the friction changes.
+- **Pulse width / impulse control** (Yang and Tomizuka 1988, adaptive pulse width control. Hojjat and Higuchi 1991. Rathbun, Berg, Buffinton 2004. van Duin, Cook, Li, Alici 2007–2009: PID for the approach, impulses for the final positioning, impulse off at speed. Hakala, BYU: adaptive impulse control, up to 2 times faster settling than other adaptive pulse methods). A current pulse of a fixed height well above the largest static friction always breaks the rotor away, independent of the friction value. The pulse width sets the step. The step for each width is measured after each pulse (the rotor stops again), and the width law adapts. Each correction takes a few pulses of approx. 1 ms plus the stop time.
+- Hägglund knocker (control valves): pulses in the direction of the control signal change, the same principle for slow process loops.
+
+Assessment for this servo: the adaptive pulse method meets the requirement best. The breakaway does not depend on the friction value (pulse height with a margin), and the step model adapts with each pulse. The stick state of section 1.11 gives the switch: a pulse only in the stick state with |e_x| > tolerance, the LQG in the slip state. The detent torque of the stepper makes the step depend on the position. The adaptation includes this only on average.
+
+## 1.13 Adaptive pulse correction at hold: implementation and first sim tests (2026-12-01, paused)
+
+Status: **paused** (user, 2026-12-01: first the at-speed J estimate and the Kalman filter). The code is in `smol_ctl.c` (`_pulse`), but not in the build: `SMOL_CTL_PULSE 0`. `foc_set pulse 1` then has no effect. Options (`smol_ctl_cfg_t`): `pulse` (default 0), `pulse_k` (height = pulse_k·stick_k·drag_c, default 2), `pulse_tol` (counts, default 0.5), `pulse_ms` (settle time in the stick state, default 10 ms). Needs `stick 1`. With `pulse 0` the sim log is identical to the code before the change (0 diff lines, board-like plant p1).
+
+Method: at hold (a_ref = 0, w_ref = 0), after pulse_ms in the stick state, if |e_x| > pulse_tol: a current pulse of the fixed height in the direction of e_x, then the known load current only until the filter is in the stick state again (coast), then the settle time. Width n (loops, the last loop with a fraction of the height) from the step model e = a·n². After each pulse the measured step (e_x before − e_x after the settle) corrects a (factor √(measured / model), limits 0.25…4 for each pulse). One a for each direction. Width at the limit (64 loops) and a step below 1/4 of the error: the height increases by 1.25. Start value a_0 from the rigid-rotor Coulomb model (approx. 0.024 counts per loop² for board 1 values). Status line `foc: pulse correction: ...`.
+
+New sim command `plant_pos`: the true hold error (FOC reference − plant angle, in the encoder frame, minus the 0.5 count mean truncation of the sim encoder), e_x, the filter error, the speed, J / J_0, î_l and the filter state. New firmware function `smol_foc_ref` (reference position, for this command).
+
+Sim (board-like plants p1, p2 of section 1.9, 17 position moves including moves of 1–8 counts, the true error at 400, 450, 550 and 950 ms after each command). First run, seed 0:
+
+| Plant | Config | \|e_true\| at 550 ms: mean, max (counts) | Note |
+|---|---|---|---|
+| p1 | stick only | 5.3, 17.7 | dead band |
+| p1 | stick + pulse | 0.42, 0.90 (after the 0.5 count encoder correction: approx. ±0.5) | 109 pulses. a adapted to 0.0046 (a_0 0.025) |
+| p2 | stick only | 4.8, 29.7 | dead band |
+| p2 | stick + pulse | 3.0, 23.2 | some holds corrected only after 550 ms |
+
+Problems found (in this order):
+1. **False slip detections in the stick state** (also without pulses): the filtered innovation (gain 0.1, limit 4 counts) has approx. 1 count sd (encoder 3 counts sd, each sample in approx. 2 loops). After a false slip, P11 = start value makes ω̂ jump to approx. 2 rad/s, the LQR gives approx. 200 mA and the rotor breaks away: jumps of 17–30 counts at hold.
+2. **At the stick exit by the innovation**, the angle offset went into ω̂ (only P11 was reset). With a slower filter (gain 0.02) this gave speed trips (approx. 51 rev/s). Fix in the code (active with `stick 1`): filter gain 0.05, and at the exit θ̂ moves by the filtered innovation, P00 += (stk_y / 2)², stk_y = 0.
+3. **î_l walks during the pulses:** in the stick state P22 grows (random walk), thus in each pulse the filter puts the pulse model errors into î_l. Over many pulses î_l went to approx. −120 mA (no load in the plant), above the static friction, and the rotor crept while the filter was in the stick state. Fix in the code (not tested: the test was stopped): pulse and coast use î_l of the pulse start, and the stop sets î_l back to it.
+4. **J / J_0 drifts down over the moves** in some seeds (0.86 → 0.33 in 16 moves, seed 21 of p1, a_ref form, sd approx. 20 g·cm²). Then the LQR gains are far below the design. Not analysed. Possibly the same as the open J questions (sections 1.5–1.7).
+5. The stick state keeps î_l from the last motion (−45…+45 mA in the sim without load). This phantom current acts at hold and in the coast, and makes the steps different in the two directions (thus one a for each direction).
+
+Wider run (r3, after fixes 1 and 2, before fix 3), 3 seeds each, max \|e_true\| at 950 ms:
+- p1: 0.40 and 0.47 counts, 1 run with a speed trip.
+- p1 with friction −40 % after the calibration: 0.40–0.79 counts, no fault.
+- p1 with friction +50 % after the calibration: 21 counts, 2 runs with a speed trip.
+- p2: 1.3–30 counts, no fault.
+
+Thus 3 of 12 runs with pulses have a speed trip (0 of 4 runs without pulses). Not usable yet.
+
+Logs and scenarios: scratchpad `pulse/` (not kept).
+
+## 1.14 Expected acceleration and speed gate for the J sensitivity: sim test (2026-12-01)
+
+Options (`smol_ctl_cfg_t`, default off, `foc_set`):
+- `j_exp 1`: the J sensitivity of the a_ref form uses the expected acceleration: a_ref through a model of the current loop (the motion law gains lq_g, lq_f[0], lq_f[1] and the current filter prediction ke_a, ke_b, without noise and v_e, unit gain at DC), as the mean over the loop like `_kf_predict`. The feedforward current is (Ĵ/k_t)·a_ref, thus its model acceleration is a_ref at each Ĵ.
+- `j_gate <rev/s>`: no J sensitivity if |w_ref| < j_gate (the start from rest and the stop).
+
+Options off: the sim log is identical to the code before (0 diff lines, board-like plant p1). Firmware build and core 1 RAM check OK. Loop time not measured. Cost: one abs and one compare per loop, and 6 multiply-adds with `j_exp 1`.
+
+Sim: the board sequence (`hA.scn`: traced `foc_move 1`, 8 `foc_pos`, speed 2 rev/s, 4 steps 4 ↔ 2 rev/s, stop), `fric_w 0`, `kf_lz 0`, `stick 0`, encoder noise 3 counts. Plants: ideal (17HS16, no cogging, l_2, friction: J 54 g·cm²), p1 and p2 (section 1.9: J 44). Configs: R (a_ref), G (a_ref, gate 0.5 rev/s), E (`j_exp 1`), B (`j_exp 1`, gate 0.5 rev/s). Seeds 0, 21, 22 (ideal plant seed 22: the calibration failed, not counted).
+
+**Result 1, gate:** J / J_0 stays at 1.00 for the first 10 ms of the traced move in all G and B runs (R and E: down to 0.32–0.85). Faults ("speed above the limit"): R 2 of 8, E 2 of 8, G 0 of 8, B 1 of 8. Not significant with this number of runs.
+
+**Result 2, the J sd does not get smaller.** In all four configs the sd stays at 17–24 g·cm² (approx. 40 % of J) until the end of the run, and the J values (ideal 38–57 for 54, p1 and p2 32–64 for 44) are within approx. 1 sd. Thus the config differences are noise, and this test cannot show a bias of the forms.
+
+**Cause: the load random walk hides J.** kf_l 0.3 A/√s lets î_l move by approx. 60 mA (1 sd) in a 40 ms acceleration. The J signal at a_max 50 rev/s² is J·a/k_t ≈ 7 mA per unit δ. Thus the filter can explain a J error as a load change, and it gets J information only in the first loops after an a_ref edge (before î_l follows). These edges are the start and the stop, where the friction events are. Test with kf_l and a_max (seeds 0 and 21, J (sd) at the end of the run, g·cm²):
+
+| Plant | Config | kf_l 0.3, a 50 | kf_l 0.3, a 400 | kf_l 0.03, a 50 | kf_l 0.03, a 400 |
+|---|---|---|---|---|---|
+| ideal (54, ramps 55.3–55.8) | R | 48, 56 (20) | 61, 60 (4) | 54, 54 (7) | 60, 60 (3) |
+| ideal | B | 49, 41 (20) | 60, 60 (4) | 52, 52 (7) | 60, 60 (3) |
+| p1 (44, ramps 44.4–46.0) | R | 53, 47 (17) | 40, 45 (3) | **87, 29 (6)** | 48, 49 (2) |
+| p1 | B | 37, 58 (18) | 48, 50 (3) | **88, 40 (6)** | 49, 50 (2) |
+
+(a: a_max in rev/s². p1 seed 21: the spin test reported "the rotor did not stop", the calibration continued, ramps 46.0.) Hold e_x rms 1.3–2.2 counts in all runs.
+
+- The sd follows the hypothesis: kf_l / 10 → sd / 3, a_max × 8 → sd / 5.
+- **Ideal plant, kf_l 0.03, a 50:** J 52–54 (sd 7). The a_ref form is correct if the load model is slow.
+- **p1 (friction), kf_l 0.03, a 50: J 29–88 with sd 6.** The filter is sure and wrong. With a slow î_l, a friction model error during the acceleration (for example the viscous term: the speed and the friction error rise with ∫a_ref) goes into J. The gate does not help, thus this error is not only at the start and the stop.
+- **a 400:** sd 2–4, J within approx. −9…+14 % of the plant in p1. But the ideal plant gives 59–61 for 54 (+11 %) in all four combinations, also with `j_exp`. Cause not known (candidates: the a_ref edges at 12.5 ms accelerations, the remaining speed-dependent current sense error of approx. 2 mA after `id_cal`, section 1.4).
+- `j_exp` does not change J in a measurable way in these tests.
+
+Consequences:
+1. At a_max 50 rev/s², normal moves give almost no J information with the default kf_l. The J estimate then mostly reacts to model errors at the a_ref edges, and the law multiplies the motion gains by this uncertain Ĵ / J_0 (sd approx. 40 %).
+2. A slower load model alone is not a fix: with friction it makes J confident and wrong.
+3. J needs large accelerations (J·a/k_t well above the friction model error) in segments at speed, for example a J identification motion, or the stage 2 ramps (approx. 1600 rev/s²).
+
+Open: the +11 % bias of the ideal plant at a 400. Whether the law should use Ĵ for the gain scaling while the sd is large.
+
+## 1.15 J uncertainty from the calibration and from the motion: first sim pass (2026-12-01)
+
+Design (user, 2026-12-01): the J random walk proportional to the acceleration, so that only high acceleration moves reduce the weight of the model J_0 and give the J estimate influence. The model (J) uncertainty increases only above a threshold speed (ReLU). The J information has a larger uncertainty below the threshold speed (inverse ReLU). The start sd of δ comes from the calibration, thus the calibration must give a reasonable sd.
+
+**Calibration sd** (`smol_motor_param_t.j_sd`, new, RAM only like the other parameters):
+- J pulses: sd² = sd_HAC² + ((J_forward − J_back) / 2)².
+- Ramps: sd² = sd_mean² + ((J_up − J_down) / 2)² + ((J − J_before) / 2)², J_before = the J pulses or the last ramps result.
+- `dyn_set j_gcm2`: sd 0 (not known). A new psi_m scales the sd with J.
+- The "parameter set" lines print the sd and its parts.
+
+**Filter options** (`smol_ctl_cfg_t`, `foc_set`, default off):
+- `j_cal 1`: the start sd of δ = calibration sd / J (if the calibration has no sd: j_sd). j_sd is then only the upper limit of the δ sd (before: start value and limit).
+- `j_an <rev/s²>`: the δ random walk kf_j is for |a_ref| = j_an, its variance proportional to a_ref².
+- `j_wth <rev/s>`, `j_ww <rev/s>` (default 0.5): the δ random walk also has the factor clamp((|w_ref| − j_wth) / j_ww, 0, 1).
+- `j_lo`: below j_wth, process noise on the acceleration with the sd j_lo·|a_ref|·(1 − |w_ref| / j_wth) (θ, θω and ω terms of one loop). Only while the reference accelerates at low speed, no change at hold.
+
+Options off: sim log identical (0 diff lines). Firmware build and core 1 RAM check OK. Loop time not measured.
+
+First pass (8 runs: the board sequence of section 1.14, seed 0, `fric_w 0`, kf_l 0.3). C0: `j_cal 1` only (kf_j 0.02 constant). C3: `j_cal 1`, `j_an 400`, `j_wth 0.5`, `j_lo 30`, `kf_j 0.2`. J (sd) in g·cm² at the start and at the end of the run:
+
+| Plant (J) | Calibration: ramps J, sd (parts) | δ start sd | a_max | C0 | C3 |
+|---|---|---|---|---|---|
+| ideal (54) | 55.3, 1.04 (mean 0.83, up/down 0.11, against the J pulses 0.62) | 0.019 | 50 | 55.3 → 55.2 (4.7) | 55.3 → 55.2 (2.2) |
+| ideal | | | 400 | 55.3 → **58.0** (3.4) | 55.3 → **58.3** (3.6) |
+| p1 (44) | 44.4, 1.39 (0.71, 1.17, −0.24) | 0.031 | 50 | 44.4 → 44.6 (3.9) | 44.4 → 44.4 (2.1) |
+| p1 | | | 400 | 44.4 → 43.8 (2.8) | 44.4 → 44.6 (3.0) |
+
+- **No faults** in 8 runs. |J / J_0| at 0, 2, 5, 10 ms of the traced move: 1.00 in all runs (section 1.14, R: down to 0.32).
+- **Calibration sd:** the ramps J is 1.3 g·cm² (1.25 sd) from the plant in the ideal plant, and 0.4 (0.3 sd) in p1. Reasonable for 2 samples.
+- **a_max 50:** J stays at the calibration value. With C3 the sd grows less than with the constant random walk (C0), because the 50 rev/s² moves add only (50/400)² of the random walk.
+- **a_max 400, ideal plant:** J moves from 55.3 to 58.0–58.3 (plant 54, +8 %), in both configs. This is the at-speed bias of section 1.14 (+11 % with kf_l 0.3 and 0.03). With a good calibration start it now moves J away from the correct value. p1 at 400: 43.8–44.6 (no bias).
+
+Open: the cause of the at-speed bias in the ideal plant (not in p1). Candidates: the speed-dependent current sense error after `id_cal` (approx. 2 mA, section 1.4), and the calibrated friction (tau_ci, b_i) in i_known, which the ideal plant does not have: an error of b_i·ω rises with ∫a_ref during an acceleration. The middle configs (C1: shaped random walk only, C2: with j_lo) and the second seed are not run.
+
+## 1.16 At-speed J bias: the EMF decoupling at the state time (2026-12-01)
+
+Ideal plant (J 54), the board sequence of section 1.15, seed 0, one run per row. J (sd) in g·cm² at the end of the run, start 55.3 (calibration):
+
+| Run | J end |
+|---|---|
+| C0, a_max 400 | 58.0 (3.4) |
+| C0, a_max 400, `drag_ff 0` | 58.0 (3.4) |
+| C0, a_max 400, `det_ff 0`, `rip_ff 0` | 58.1 (3.4) |
+| C0, a_max 200 | 56.5 (4.1), still increases |
+| C0, a_max 800 | 58.7 (2.7) |
+
+- The feedforwards (friction, detent, ripple) are not the cause.
+- The bias goes to approx. +8 % at all accelerations: a gain error. The plant gives less acceleration per filter current than the model.
+
+**Diagnostic** (sim command `plant_ja`): regression on the reference acceleration a_ref (second difference of the FOC reference over 1 ms windows, no noise). Slopes per rev/s² of a_ref: the true acceleration, the true i_q, the filter current (mean of kq_post and kq), and i_l. The J error of the filter is approx. (filter − i_l) / true i_q − 1. A regression on the true acceleration is not useful: the true current has approx. 13 mA rms noise (encoder noise through the servo) that the filter does not see. One test build also had the measured i_q of the loop (a temporary store in smol_foc.c, removed).
+
+Position moves of the sequence, slopes in mA per rev/s²:
+
+| Plant | true i_q | measured i_q | filter | measured / true − 1 | (filter − i_l) / true − 1 |
+|---|---|---|---|---|---|
+| ideal | 0.1478 | 0.1464 | 0.1572 | −0.9 % | +3.7 % |
+| p1 | 0.1394 | 0.1365 | 0.1472 | −2.0 % | +1.1 % |
+
+The current measurement is correct. The current filter estimate is approx. 7 % above its own measurement during accelerations, in both plants.
+
+**Cause:** the EMF decoupling u_q = v_q + w_e (L i_d + psi) uses ŵ at the state time. The voltage acts at the output time, t_out = 1.5 loops (75 µs) later, when the speed is higher by a·t_out. The EMF error is n_p psi a t_out: at 400 rev/s² approx. 42 mV, 33 mA through R at DC (the J current is approx. 60 mA). The current filter model sees p_q = u_q − dec_q as the voltage on R and L, thus the error goes to v_e. v_e follows with a lag (gain 0.0129 per loop), and the rest stays in î_q. This error is proportional to the acceleration, thus the mechanical filter sees it as a larger J.
+
+**Fix** (`foc_set emf_a 1`, `smol_ctl_cfg_t.emf_a`, default off): the decoupling at the speed of the output time, w_e = n_p (ŵ + a_ref t_out). Not in the current-only mode. The output angle does not change (0.5 a t_out² is approx. 3.5e-4 rad el. at 400 rev/s²).
+
+| Plant (J) | Config | J end, emf_a 0 | J end, emf_a 1 | (filter − i_l) / true − 1, emf_a 1 |
+|---|---|---|---|---|
+| ideal (54) | C0 | 58.0 (3.4) | 56.2 (3.4) | +2.0 %, +3.1 % |
+| ideal | C3 | 58.3 (3.6) | 56.2 (3.6) | |
+| p1 (44) | C0 | 43.2 (2.9) | 44.3 (2.8) | +1.8 %, +7.4 % |
+| p1 | C3 | 44.6 (3.0) | 45.7 (3.0) | |
+
+- Ideal plant: the filter current minus the measured current goes from +7.4 % to approx. +2 %. J moves only from 55.3 to 56.2 (before: 58).
+- p1: the changes (+1.1 and −1.1) are less than 1 sd. One seed does not show an effect.
+- Hold errors (e_x mean, rms, max) do not change.
+- Firmware build and core 1 RAM check OK. Loop time not measured.
+
+Open:
+- The rest of the bias in the ideal plant: 56.2 for 54. The calibration gives 55.3 (+2.4 %), the motion adds +1.6 %, and the filter current is still approx. 2 % above the measured current.
+- `emf_a` on as default: needs the a_max 50 runs, a second seed and a loop time measurement on the board.
+- `plant_ja` gives no useful slopes in the speed mode (the reference of `smol_foc_ref` does not follow the speed setpoints).
+
+## 1.17 Board test of `emf_a` (2026-12-01)
+
+Logs: `board1-foc-emfa-2026-12-01.log`, `board2-foc-emfa-2026-12-01.log`. Firmware: the working tree of section 1.16. One board powered: the other hub port was off during the test, and on again after it (the other board came back after 1 s). For each board: flash, calibration (`id_dyn`, board 2 also the 3-phase start values and `id_spin 1000`), `loop_end_delay 0`, then 3 rounds of A (`emf_a 0`) and B (`emf_a 1`), then `loop_end_delay`.
+
+Settings in all runs: `j_ekf 0`, `fric_w 0`, `kf_lz 0`, `a_max 400`, `j_cal 1`, `j_exp 0`, `j_gate 0.5`, `v_max 5`. `j_gate 0.5` (not the 0 of the sim C0): the J drop at the move start gave faults on board 1 (section 1.8). Each run: `foc_start`, `foc_move 1`, the 8 `foc_pos` moves, `foc_speed 2`, 4 steps 4 ↔ 2 rev/s, `foc_speed 0`. Board 1: trace of `foc_move 1` in each run. Board 2: trace in round 1 only, the common `foc_set` lines once after the calibration (shorter runs: approx. 32 s instead of 45 s).
+
+Calibration:
+- Board 1: ramps 41.93 g·cm² (J_0, up 43.45, down 40.41, sd of the mean 1.07), J pulses 48.67 (sd 1.17). δ start sd 0.166 (mostly the ramps against the J pulses).
+- Board 2: ramps 41.83 g·cm² (up 41.70, down 41.95, sd of the mean 0.20). The J pulses do not agree: 14.79 and 29.70 g·cm² (residual 68–96 mA, warning "a torque that is not in the fit"). δ start sd 0.142 (the ramps against the J pulses).
+
+J at the end of each run (g·cm²):
+
+| Board | Round | A: emf_a 0 | B: emf_a 1 |
+|---|---|---|---|
+| 1 | 1 | 61.7 | 58.0 |
+| 1 | 2 | 61.6 | 58.0 |
+| 1 | 3 | 64.7 | 59.2 |
+| 1 | mean | **62.7** | **58.4** |
+| 2 | 1 | 45.6 | 45.5 |
+| 2 | 2 | 44.9 | 44.9 |
+| 2 | 3 | 44.4 | 43.7 |
+| 2 | mean | 45.0 | 44.7 |
+
+- **No faults** in 12 runs. Hold e_x rms 0.83–0.99 counts in all runs (A and B the same).
+- **Board 1:** `emf_a 1` gives a lower J in each round, mean −4.3 g·cm² (−7 %). The expected EMF error is large on board 1: n_p psi a t_out = 50 · 3.97 mWb · 2513 rad/s² · 75 µs = 37 mV, 29 mA through R, against a J current of approx. 56 mA at 400 rev/s². But with `emf_a 1` the J estimate is still 58 g·cm², 39 % above the ramps J and 20 % above the J pulses. The board has no ground truth (section 1.4), but the ramps (two directions) give 42 g·cm². Thus board 1 has a second at-speed bias that is larger than the EMF error.
+- **Board 2:** no clear effect (−0.3 g·cm², less than the spread of the rounds). The expected EMF error is small on board 2: 4 · 7.0 mWb · 2513 rad/s² · 75 µs = 5.3 mV, 4.8 mA, against a J current of approx. 250 mA (2 %). J at the end is 44.7–45.0, 7 % above the ramps J.
+- J / J_0 at the move start (0, 2, 5, 10 ms): 0.94–1.12 in all traced runs, no drop (the gate).
+- **Loop end** (all 6 FOC runs of a board, A and B together): board 1 max 47.37 µs (mean 45.23), board 2 max 48.64 µs (mean 46.16), of 50 µs. Morning (`board1-ctl-ab`, `board2-ctl-ab`, before the filter changes of sections 1.11–1.16): board 1 max 45.1–45.7 µs, board 2 46.0–46.8 µs. Thus approx. +1.7…+1.9 µs from all of today's changes. The share of `emf_a` (one select, 3 multiplications) is not measured separately. Board 2 now has only 1.4 µs to the next wrap.
+
+Open:
+- The second at-speed J bias on board 1 (58 for a ramps J of 42). Candidates: the current filter error of section 1.16 that `emf_a` does not remove (sim: still +2 %), friction or detent that changes with the speed, the stepper model at speed (L_q, the ripple).
+- The loop time margin on board 2 (1.4 µs): find the cost of each change of today before more filter work goes into the loop.
+- The board 2 J pulses do not work on the 42BLF01 (two values, 15 and 30 g·cm²).

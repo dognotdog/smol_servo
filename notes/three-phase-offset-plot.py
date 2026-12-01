@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-3-phase terminal duties: the design doc offset (n17-servo-design.tex, figure 12) and the firmware offset (smol_foc.c _out_k).
+3-phase terminal duties: the design doc offset (n17-servo-design.tex, figure 12), the firmware offset since 2026-12-01 (smol_foc.c and
+smol_motor_dyn.c _out_k), and the firmware offset before (until commit 1d77044).
 
 - Doc (figure 12, the pgfplots code): for winding amplitude 1, N = sqrt(3) - max(|A|, |B|, |C|) in the even 60 deg segments
   (segment index int(lambda / (pi/3) + 0.5)), N = max(|A|, |B|, |C|) in the odd segments. The middle of N is sqrt(3)/2.
   Footnote approximation: N = sqrt(3)/2 - (1 - sqrt(3)/2) cos(3 lambda).
   The offset is a zero-sequence voltage: it scales with the winding amplitude a, N(a) = mid + a (N(1) - sqrt(3)/2).
-- Firmware: base = 0.5 - (max + min) / 2 of the 3 phase voltages.
+- Firmware since 2026-12-01: h = sqrt(3) / 2 a, N = h - max if max + min >= 0, else -h - min. The script checks that this is the doc offset.
+- Firmware before: base = 0.5 - (max + min) / 2 of the 3 phase voltages.
 
 Duty scale: the cc window 25..1225 of 1250 (duty 0.02..0.98). Amplitude: the firmware |u| limit ulim = (1200 / 1250) / sqrt(3) VBUS (no margin).
 Output: three-phase-offset.png next to this script.
@@ -30,7 +32,10 @@ mabs = np.abs(unit).max(axis=0)
 odd = (np.floor(lam / (np.pi / 3) + 0.5).astype(int) % 2) == 1
 z_doc = np.where(odd, mabs, S3 - mabs) - S3 / 2
 z_doc_approx = -(1 - S3 / 2) * np.cos(3 * lam)
-z_fw = -0.5 * (unit.max(axis=0) + unit.min(axis=0))
+z_old = -0.5 * (unit.max(axis=0) + unit.min(axis=0))
+mx, mn = unit.max(axis=0), unit.min(axis=0)
+z_fw = np.where(mx + mn >= 0, S3 / 2 - mx, -S3 / 2 - mn)
+assert np.allclose(z_fw, z_doc), np.abs(z_fw - z_doc).max()
 
 cols = ["tab:red", "tab:green", "tab:blue"]
 names = ["A", "B", "C"]
@@ -39,7 +44,7 @@ xtl = [r"$0$", r"$\frac{\pi}{3}$", r"$\frac{2\pi}{3}$", r"$\pi$", r"$\frac{4\pi}
 
 fig, ax = plt.subplots(3, 1, figsize=(9, 11), sharex=True)
 a = A_MAX
-for k, (title, z) in enumerate([("Design doc (figure 12)", z_doc), ("Firmware (_out_k): middle of max and min at duty 0.5", z_fw)]):
+for k, (title, z) in enumerate([("Design doc (figure 12) = firmware since 2026-12-01", z_doc), ("Firmware until 1d77044: middle of max and min at duty 0.5", z_old)]):
     p = ax[k]
     off = MID + a * z
     for i in range(3):
@@ -54,9 +59,9 @@ for k, (title, z) in enumerate([("Design doc (figure 12)", z_doc), ("Firmware (_
     p.legend(loc="upper right", fontsize=8, ncol=4)
 
 p = ax[2]
-p.plot(lam, z_doc, color="tab:purple", label="doc (figure 12)")
+p.plot(lam, z_doc, color="tab:purple", label="doc (figure 12), firmware now")
 p.plot(lam, z_doc_approx, color="tab:purple", ls=":", label=r"doc footnote: $-(1-\sqrt{3}/2)\cos 3\lambda$")
-p.plot(lam, z_fw, color="tab:orange", label="firmware: -(max + min) / 2")
+p.plot(lam, z_old, color="tab:orange", label="firmware before: -(max + min) / 2")
 p.axhline(0, color="k", lw=0.4)
 p.set_ylabel("(N - middle) / amplitude")
 p.set_title("Offset per winding amplitude (both scale linearly with the amplitude)")

@@ -972,3 +972,55 @@ Amplitudes in mN·m of the turn mean without the detent model (k_t i_q − deten
 - **Mean:** unchanged (3.9–4.2 mN·m up to 5 rev/s, 5.1 mN·m at 10 rev/s).
 - **Noise:** at 10 rev/s, the angle-change speed adds a noise floor of approx. 0.4–0.6 mN·m at the high harmonics (plot). The 24/turn values at 10 rev/s are thus not reliable.
 - Board 1 was not run again.
+
+### 6.24 Stored J: the J pulses only for the first calibration (2026-12-01)
+
+User decision (2026-12-01): the J pulses result is a bootstrap value. It is stored and marked as such. The more accurate later results (ramps) are also stored, and deleted only on demand. The stored J only has to be accurate enough for the speed loop of the calibration and for the start of the FOC Kalman filter. The filter then estimates J during the normal motion.
+
+Before: all motor parameters were RAM only. Each `id_dyn` after a boot ran the J pulses, because the speed levels, the ramps and the coasts need a start J (speed loop gain J w_w / k_t, acceleration feedforward), and there is no default J (section 6.9).
+
+**Storage** (`smol_motor_jstore.c`, file `/motor_j.bin` on littlefs: header, records, CRC, the same form as `/isense_cal.bin`). One record per method:
+- `J pulses`: the J pulses result (bootstrap value).
+- `ramps`: the speed ramps result.
+
+Each record has J, the sd of J, the k_t of the measurement (J / k_t is the measured value), the motor model (np, phases) and the count of results since the last clear. A new result of a method replaces the record of that method. Not the config file: the user edits `/config.json` (integer keys, `cfg_set`, `cfg_save`), and the calibration results are machine data.
+
+**Use:**
+- Boot: `smol_motor_jstore_load()` after the config and the current sense table (also after a deferred FS format, and in the sim). The log lists the records.
+- Start J: if J is not known (J ≤ 0), the speed levels, the ramps, the coasts and `id_dyn` take the ramps record, else the J pulses record, of the same motor model (np, phases). J is scaled with the k_t of the present psi_m. A record of another motor model is not used (log line).
+- `id_dyn`: no J pulses if a measured J is known (a J pulses or ramps result of this boot, or a stored result). `id_dyn full`: with the J pulses. A J from `dyn_set j_gcm2` does not count as measured: `id_dyn` then runs the J pulses.
+- The ramps sd part "(J − J before) / 2" now compares with the stored J. With a stored ramps record this is the repeatability between calibrations. The log names the source of "J before".
+- The source of J is in the parameter print and in the ramps line: not known, dyn_set, J pulses, ramps, stored J pulses result, stored ramps result.
+- File write: in `smol_motor_dyn_core0_run()` when no sequence runs and the loop is OFF (not between the stages). A flash erase stops the core 0 interrupts for up to several 10 ms, as with the config and the current sense table.
+
+**Commands:** `dyn_jstore` (print the records and the J in use), `dyn_jstore clear pulses|ramps|all` (delete), `dyn_jstore load` (read the file again, the J in use does not change).
+
+**Sim test** (one run, ideal plant, seed 0; the sim FS is in RAM and starts empty in each run):
+
+| Step | Result |
+|---|---|
+| `id_dyn`, empty store | J pulses 53.89 (5 tries), ramps 55.27 g·cm² (as before this change). Both stored, file written after the sequence (76 bytes). |
+| `dyn_set j_gcm2 0`, `dyn_jstore load`, `id_dyn` | start J 55.27 from the stored ramps result, no J pulses. Ramps 52.37 (J before: stored ramps result), stored (count 2). FOC move OK (J_0 52.4). |
+| `dyn_jstore clear all`, `dyn_set j_gcm2 0`, `id_dyn` | J pulses 57.59, ramps 56.22 |
+| `id_dyn full` with a known J | the J pulses run, but fail after 5 tries ("the encoder noise is too large against the speed change per window pair"). The sequence stops. The records do not change. |
+
+Firmware build and core 1 RAM check OK. No board test (the file persistence over a reboot is not tested: the sim formats the FS at each start).
+
+Notes:
+- The ramps J of the same sim plant (J 54) in 3 calibrations: 55.27, 52.37, 56.22 g·cm² (±4 %).
+- The J pulses needed 5 tries in two of three runs and failed in the third. With the stored J they run only on a new board or motor, or with `id_dyn full`.
+- With `id_dyn full`, a failure of the J pulses stops the sequence, also when a usable J is known (behavior from before this change).
+
+**Board 1 test** (2026-12-01, log `board1-jstore-2026-12-01.log`, board 2 port off during the test, back after 1 s): flash, calibration, `picotool reboot -f`, calibration, FOC moves.
+
+| Part | Result |
+|---|---|
+| After the flash | store empty (no file before) |
+| `id_dyn` | J pulses 45.29 g·cm² (2 tries, sd 1.03, residual warning), ramps 44.76 (sd 3.69, J before: J pulses). Both stored, file written after the sequence (76 bytes). 78 s. |
+| After the reboot | `dyn_jstore`: both records read from the file. J in use: not known. |
+| `id_dyn` | start J from the stored ramps result, no J pulses. Ramps 48.92 g·cm² (sd 4.14, J before 44.92 from the stored ramps result), stored (count 2). 76 s. |
+| FOC | J_0 48.9 g·cm², `foc_move 1` and `foc_move -1`: no fault, hold e_x rms 0.90–0.93 counts, J estimate 50.1 → 52.0 |
+
+- At the `id_dyn` command, psi_m is still the start value (k_t 0.1750 N m/A), thus the start J is 39.32 g·cm² (44.76 × 0.1750 / 0.1992). The spin test then sets the measured psi_m, and J scales back to 44.92. The scaling works as designed.
+- Time: the J pulses on board 1 took only approx. 2 s here (2 tries), thus the calibration is only 2 s shorter. The main gain is that a failure of the J pulses (section 6.9, the sim: 1 of 3 runs) does not stop the calibration any more after the first calibration.
+- Board 1 ramps repeatability: 44.76 and 48.92 g·cm² in two calibrations 2 minutes apart (+9 %, sd 3.7–4.1 each). Earlier today: 41.93.

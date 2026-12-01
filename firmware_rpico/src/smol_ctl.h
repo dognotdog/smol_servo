@@ -1,0 +1,364 @@
+#pragma once
+
+/**
+ * Shared LQG controller (notes/stage2-lqg-plan.md): the estimators, the LQR law and the output of the FOC servo (smol_foc.c). Later also the stage 2 tests (smol_motor_dyn.c).
+ * Only one user at a time (loop state CONTROL or MOTOR_ID), thus one copy of the parameters (smol_ctl_k), the gains (smol_ctl_g) and the state (smol_ctl_s).
+ * - Core 0: smol_ctl_sin_init(), smol_ctl_prepare() (parameters and LQG gains) and smol_ctl_reset() only while core 1 does not use the module.
+ * - Core 1: smol_ctl_enc_update(), smol_ctl_kf_init(), smol_ctl_measure(), smol_ctl_det_y(), smol_ctl_control(), smol_ctl_out_uv(). RAM only (tools/check_core1_ram.py).
+ * - The user (the mode logic: references, trajectory, faults) reads the state smol_ctl_s directly, and writes only the current baseline (base) and the window counter (w_bad).
+ * Units: position in encoder counts (16384 per turn, integer part and fraction), reference speed in counts per loop, reference acceleration in counts per loop^2, estimated speed in rad/s (mechanical).
+ * Model and timing: see smol_ctl.c and notes/foc-servo.md.
+ */
+
+#include "smol_motor_param.h"
+#include "smol_isense_sel.h"
+#include "smol_servo_loop.h"
+#include "smol_servo_parameters.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define SMOL_CTL_CPT (16384u)
+// J estimate: limits of delta = J / J_0 - 1 (J 0.25..4 times J_0)
+#define SMOL_CTL_JD_MIN (-0.75f)
+#define SMOL_CTL_JD_MAX (3.0f)
+
+/**
+ * LQG tuning (core 0, the user sets it). The defaults: SMOL_CTL_CFG_DEFAULT.
+ */
+typedef struct {
+	// LQR weights (Bryson): allowed current error (A), position error (counts), speed error (rev/s), voltage (V)
+	float lqr_i;
+	float lqr_x;
+	float lqr_w;
+	float lqr_u;
+	// Kalman noise: process voltage (V) and torque as a current (A), each as the sd of the mean over one loop (white noise); load random walk (A per sqrt(s)), voltage error random walk (V per sqrt(s)); measurement current (A) and encoder (counts), sd
+	float kf_v;
+	float kf_t;
+	float kf_l;
+	// extra load random walk near zero speed (A per sqrt(s), 0: off): static friction, breakaway and stick. Weight 1 / (1 + (w / w_lz)^4), w_lz = lz_w (rev/s) (test, notes/stage2-lqg-plan.md 1.7)
+	float kf_lz;
+	float lz_w;
+	float kf_e;
+	float kf_i;
+	float kf_x;
+	// ANGLEUNC sample period (us) for the speed term of the encoder variance, 0: no speed term
+	float kf_xs;
+	// J estimate: random walk of delta = J / J_0 - 1 (per sqrt(s)), sd of delta at the start
+	float kf_j;
+	float j_sd;
+	// J estimate on (0: delta stays 0, thus J stays J_0 of the motor parameters)
+	bool j_adapt;
+	// J sensitivity of the mechanical filter: false: the reference acceleration a_ref, true: the model acceleration (k_t / J^) (i_q - i_known - i_l) (EKF form, test)
+	bool j_ekf;
+	// J sensitivity of the a_ref form (notes/stage2-lqg-plan.md 1.14): j_exp 1: the expected acceleration (a_ref through the model of the current loop at J^) in place of a_ref.
+	// j_gate (rev/s, 0: off): no J sensitivity if |w_ref| < j_gate (start from rest and stop: static friction, breakaway, stick).
+	bool j_exp;
+	float j_gate;
+	// EMF decoupling at the speed of the output time: w^ + a_ref t_out (notes/stage2-lqg-plan.md 1.16). 0: w^ (the state time, 1.5 loops before the output).
+	bool emf_a;
+	// J uncertainty from the motion (notes/stage2-lqg-plan.md 1.15):
+	// j_cal 1: the start sd of delta is the calibration sd (smol_motor_param_t j_sd / j), and j_sd is the upper limit of the delta sd (0: j_sd is the start value and the limit, as before).
+	// j_an (rev/s^2, 0: off): the delta random walk kf_j is for |a_ref| = j_an, and proportional to |a_ref| (the variance to a_ref^2).
+	// j_wth (rev/s, 0: off): threshold speed. The delta random walk also has the factor clamp((|w_ref| - j_wth) / j_ww, 0, 1) (ReLU above the threshold).
+	// j_lo (0: off, needs j_wth): below the threshold, the acceleration has the process noise j_lo |a_ref| (1 - |w_ref| / j_wth) (inverse ReLU): there the encoder gives J less weight.
+	bool j_cal;
+	float j_an;
+	float j_wth;
+	float j_ww;
+	float j_lo;
+	// friction in the mechanical filter on the estimated speed (all laws), not on the reference speed (test, notes/stage2-lqg-plan.md 1.5)
+	bool fric_w;
+	// stick state of the mechanical filter (test, notes/stage2-lqg-plan.md 1.11): in the slip state the filter friction is drag_c sign(w) + drag_b w (no linear zone).
+	// Stop: the friction would reverse w in this loop and |i_q - i_det - i_l| <= stick_k drag_c. In the stick state w = 0, theta does not change, i_l and delta do not correlate with theta.
+	// Slip again: |i_q - i_det - i_l| > stick_k drag_c, or the filtered encoder innovation (gain 0.05 per loop) > stick_y (counts): theta moves by that value. Needs drag_ff.
+	bool stick;
+	float stick_k;
+	float stick_y;
+	// hold integrator in the stick state (notes/stage2-lqg-plan.md 1.12): the static friction holds the rotor until the current exceeds the breakaway value, thus the position term alone leaves an error.
+	// In the stick state: i_h += T hold_ki e_x (A/s per count) if |e_x| > hold_tol (counts). In the slip state i_h decays with hold_tau (ms). i_h adds to the current demand. hold_ki 0: off.
+	float hold_ki;
+	float hold_tau;
+	float hold_tol;
+	// pulse correction in the stick state (notes/stage2-lqg-plan.md 1.13): at hold (no reference motion), after pulse_ms in the stick state, if |e_x| > pulse_tol (counts):
+	// a current pulse of the height pulse_k stick_k drag_c in the direction of e_x, then the known load current only (no LQR) until the filter is in the stick state again.
+	// Width from the step model e = a n^2 (n loops, one a for each direction). After each pulse the measured step corrects a. Width at the limit and a small step: the height increases (x 1.25). Needs stick. pulse 0: off.
+	bool pulse;
+	float pulse_k;
+	float pulse_tol;
+	float pulse_ms;
+	// feedforward of the detent (h 4, 8), of the ripple per electrical period (h 1, 2) and of the friction
+	bool det_ff;
+	bool rip_ff;
+	bool drag_ff;
+	// current timing (notes/timing-review.md): the current filters use the estimate at the measurement time (i_delay), the skew correction of the terminal currents (skew). 0: the old model (no delay, no skew)
+	bool i_delay;
+	bool skew;
+	// PWM ripple correction of the current samples (smol_isense_rip_t, model L). 0: off (a test setting)
+	bool pwm_rip;
+} smol_ctl_cfg_t;
+
+// robustness (lqg_proto.py, fixed J error, no J estimate, notes/foc-servo.md 7.2): with these defaults, stable for a true J of 0.7..1.4 times J_0 and an encoder delay of 1..3 loops.
+// At J x0.7, a pole at approx. 180 Hz has a damping of only 0.10..0.16. A larger kf_t makes the filter depend less on J, but gives more speed noise (notes/foc-servo.md 6.3).
+// kf_t 0.1 A, kf_l 0.3 A/sqrt(s) (notes/foc-servo.md 7.2): the J information depends on kf_t and kf_l, because a fast load state follows a J error. With kf_t 1 and kf_l 5, the J sd stayed at approx. J_0 (no J information).
+// kf_l 0.3 is a compromise of load recovery (36 ms, sim) and J sd.
+// kf_x 3 counts: the board encoder noise (approx. 3 counts sd). The voltage error state (kf_e): without it, a current sense offset of 30 mA gives a position offset of approx. 3.6 counts at hold (Python model, notes/foc-servo.md 6.4).
+#define SMOL_CTL_CFG_DEFAULT { \
+	.lqr_i = 0.5f, \
+	.lqr_x = 30.0f, \
+	.lqr_w = 5.0f, \
+	.lqr_u = 0.5f, \
+	.kf_v = 0.5f, \
+	.kf_t = 0.1f, \
+	.kf_l = 0.3f, \
+	.kf_lz = 0.0f, \
+	.lz_w = 0.25f, \
+	.kf_e = 0.1f, \
+	.kf_i = 0.05f, \
+	.kf_x = 3.0f, \
+	.kf_xs = 1e-3f * (float)SMOL_MAG_SAMPLE_PERIOD_NS, \
+	.kf_j = 0.02f, \
+	.j_sd = 1.0f, \
+	.j_adapt = true, \
+	.j_ekf = false, \
+	.j_exp = false, \
+	.j_gate = 0.0f, \
+	.emf_a = false, \
+	.j_cal = false, \
+	.j_an = 0.0f, \
+	.j_wth = 0.0f, \
+	.j_ww = 0.5f, \
+	.j_lo = 0.0f, \
+	.fric_w = false, \
+	.stick = false, \
+	.stick_k = 1.0f, \
+	.stick_y = 4.0f, \
+	.hold_ki = 0.0f, \
+	.hold_tau = 5.0f, \
+	.hold_tol = 0.5f, \
+	.pulse = false, \
+	.pulse_k = 2.0f, \
+	.pulse_tol = 0.5f, \
+	.pulse_ms = 10.0f, \
+	.det_ff = true, \
+	.rip_ff = true, \
+	.drag_ff = true, \
+	.i_delay = true, \
+	.skew = true, \
+	.pwm_rip = true, \
+}
+
+/**
+ * Parameters for core 1 (smol_ctl_prepare)
+ */
+typedef struct {
+	// 3-phase (terminals ta, tb, tc, amplitude-invariant Clarke), else 2-phase (windings ta-ts and tc-ts, shared terminal ts)
+	bool three;
+	uint32_t ta, tb, ts, tc;
+	uint32_t np;
+	float theta0;
+	float inl[SMOL_INL_N];
+	float l, psi;
+	float cc_per_v;
+	float ulim;
+	float kt;
+	// rad/s per (counts per loop), rad per count, counts per rad
+	float k_w;
+	float c2r;
+	float r2c;
+	// start J (kg m^2, stage 2), for the status. J filter on.
+	float j0;
+	bool j_on;
+	// J sensitivity on the model acceleration (smol_ctl_cfg_t j_ekf), friction of the filter on the estimated speed (fric_w)
+	bool j_ekf;
+	bool fric_w;
+	// expected acceleration for the J sensitivity (smol_ctl_cfg_t j_exp), gate speed (rad/s, 0: off)
+	bool j_exp;
+	float j_gw;
+	// EMF decoupling at w^ + a_ref t_out (smol_ctl_cfg_t emf_a)
+	bool emf_a;
+	// J noise from the motion: 1 / j_an^2 ((rad/s^2)^-2, 0: off), threshold speed (rad/s, 0: off), 1 / j_ww (s/rad), 1 / j_wth (s/rad), j_lo^2
+	float j_an2i;
+	float j_wth;
+	float j_wwi;
+	float j_wthi;
+	float j_lo2;
+	// stick state (smol_ctl_cfg_t stick): breakaway current (A), innovation limit (rad)
+	bool stick;
+	float i_s;
+	float stk_y;
+	// hold integrator: gain per loop (A per count), decay factor per loop in the slip state, tolerance (counts)
+	float h_ki;
+	float h_dec;
+	float h_tol;
+	// pulse correction: on, start height (A), tolerance (counts), settle loops in the stick state, start step model a (counts per loop^2)
+	bool pls;
+	float p_i0;
+	float p_tol;
+	uint32_t p_set;
+	float p_a0;
+	// model R (Ohm), output angle advance (s)
+	float r;
+	float t_out;
+	// the state time after the loop wrap (ns): the time of the motion reference of a loop
+	int32_t t_ref_ns;
+	// current transform: the time of the mean current sample before the state (s, 0 with i_delay off), the skew correction (2 x 2, s)
+	float t_ci;
+	float ske[4];
+	// the part of the skew correction of each terminal for 1 s (smol_servo_loop_skew_terms), for the sample times of the selected samples. Zero with skew off.
+	float ske_p[SMOL_SERVO_PHASES][4];
+	// PWM ripple model of the current samples (model L, VBUS, the terminals)
+	smol_isense_rip_t rip;
+	// current demand limit (A): the user sets it after smol_ctl_prepare
+	float i_max;
+	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s)
+	bool drag_on;
+	float drag_c, drag_b, drag_ws;
+	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h (zero if off). det_h 4: double angles of harmonic 2.
+	bool det_on;
+	bool det_h4;
+	float det_h;
+	float h_a[4], h_b[4];
+	float det_th0_rev;
+} smol_ctl_k_t;
+
+/**
+ * LQG gains and Kalman noise values (smol_ctl_prepare)
+ */
+typedef struct {
+	// J_0 / k_t (A per rad/s^2), k_t / J_0 (rad/s^2 per A)
+	float j_kt;
+	float c0;
+	// current filter, the same for the q and the d axis: i+ = ke_a i + ke_b (p + v_e), v_e constant, gains ke_k (rows i, v_e)
+	float ke_a, ke_b, ke_k[2];
+	// the measurement time of the currents before the state, in loops (0: no delay)
+	float i_lag;
+	// mechanical Kalman filter [theta (rad), w (rad/s), i_l (A), delta]: encoder delay (s), process noise per loop (theta theta, theta w, w w at J_0; i_l; delta), encoder noise (rad^2)
+	float t_enc;
+	float q_xx, q_xw, q_ww;
+	float q_l;
+	// extra i_l noise per loop near zero speed (kf_lz), 1 / w_lz^2 (s^2)
+	float q_lz;
+	float lz_k;
+	float q_r;
+	float r_x;
+	// speed term of the encoder noise: R = r_x + r_xw w^2 (s^2, T_s^2 / 12)
+	float r_xw;
+	// covariance at the start (P[0..9]: 00 01 02 03 11 12 13 22 23 33), the largest P33
+	float p0[10];
+	float p33_max;
+	// LQR q axis (f0..f3, g) for J_0 and current only (d axis and current mode: fc0, fc1, gc)
+	float lq_f[4];
+	float lq_g;
+	float lc_f[2];
+	float lc_g;
+} smol_ctl_gain_t;
+
+/**
+ * Core 1 state
+ */
+typedef struct {
+	// current baseline of each sample (A): the user sets it (settle)
+	float base[SMOL_SERVO_PHASES][2];
+	// terminal currents of the last loop (smol_isense_currents keeps them for a terminal without a valid sample), the sample time of each value relative to the mean sample time (s)
+	float a[SMOL_SERVO_PHASES];
+	float a_dt[SMOL_SERVO_PHASES];
+	// skew correction of this loop: smol_ctl_k.ske plus the sample times of the selected samples
+	float ske[4];
+	// encoder: reference set, last reading valid, last raw angle, its 14 bits, the unwrapped angle (counts), invalid readings in sequence, invalid readings (the user clears it)
+	bool have_ref;
+	bool valid;
+	uint32_t last;
+	uint32_t raw14;
+	int32_t ang;
+	uint32_t bad_run;
+	uint32_t w_bad;
+	// Kalman estimate: angle est_i + est_f (counts), i_q (A), speed w (rad/s), load i_l (A), delta = J / J_0 - 1, i_d (A), voltage errors ve, ved (V, q and d). Voltages of the last loop p_q, p_d (V: the applied, limited voltage without the decoupling and EMF terms).
+	int32_t est_i;
+	float est_f;
+	float kq;
+	float w;
+	float kl;
+	float dj;
+	float kd;
+	float ve, ved;
+	// current filter posteriors of the last loop (q, d), for the estimate at the measurement time
+	float kq_post, kd_post;
+	float p_q, p_d;
+	// covariance of [theta (rad), w, i_l, delta]: 00 01 02 03 11 12 13 22 23 33
+	float P[10];
+	// rounding compensation of the P33 random walk (Kahan sum, _kf_predict)
+	float p33_c;
+	// stick state: on, filtered encoder innovation (rad), stick entries, loops in the stick state
+	bool stk;
+	float stk_y;
+	uint32_t stk_n;
+	uint32_t stk_l;
+	// hold integrator current (A)
+	float i_h;
+	// model of the current loop for the expected acceleration (rad/s^2 units): current, voltage of the last loop
+	float jx_i;
+	float jx_v;
+	// pulse correction: phase (0 wait, 1 pulse, 2 coast to the stop), loop counter of the phase, loops in the stick state, width (loops), e_x (counts) and i_l (A) at the pulse start,
+	// step model a for e_x < 0 and e_x > 0 (counts per loop^2), height (A), a step to measure, pulse count
+	uint8_t p_ph;
+	bool p_meas;
+	uint32_t p_k;
+	uint32_t p_sl;
+	float p_n;
+	float p_ex;
+	float p_kl;
+	float p_a[2];
+	float p_i;
+	uint32_t p_cnt;
+} smol_ctl_state_t;
+
+extern smol_ctl_k_t smol_ctl_k;
+extern smol_ctl_gain_t smol_ctl_g;
+extern smol_ctl_state_t smol_ctl_s;
+
+// measured currents of one loop (A): winding currents in the fixed frame (i1, i2) and in the frame of the estimate at the current sample time (i_q, i_d)
+typedef struct {
+	float i1, i2;
+	float iq, id;
+} smol_ctl_meas_t;
+
+// result of smol_ctl_control(): the current demand (A), the voltage amplitude (V), true if |u| was at the limit
+typedef struct {
+	float i_dem;
+	float um;
+	bool sat;
+} smol_ctl_res_t;
+
+/**
+ * Core 0
+ */
+// sine table (once)
+void smol_ctl_sin_init(void);
+// parameters and LQG gains from the motor parameters m and the tuning c at VBUS vb (V). Prints with the prefix tag. Returns -1 if the design has no solution. Not smol_ctl_k.i_max.
+int smol_ctl_prepare(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, float vb, const char* tag);
+// state to zero
+void smol_ctl_reset(void);
+// the J estimate and its sd (g cm^2), from the core 1 values (read without a lock: approximate)
+void smol_ctl_j_est(float* j, float* sd);
+
+/**
+ * Core 1
+ */
+// AS5047D raw reading: even parity (bit 15), no error flag (bit 14). An invalid reading keeps the last angle.
+void smol_ctl_enc_update(uint32_t raw);
+// Kalman start: angle from the encoder (INL removed), all other states and the last voltages zero, delta 0 (J = J_0), the start covariance
+void smol_ctl_kf_init(void);
+// terminal currents (the valid samples, smol_isense_sel.h), Clarke, skew correction, Park, Kalman measurement update.
+// Returns the terminal with |current| > abort_a (A, smol_ctl_s.a[]) before the update, else -1.
+int smol_ctl_measure(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, float abort_a, smol_ctl_meas_t* m);
+// torque current feedforward (A) at the estimated angle, advanced by adv_s: detent and ripple per electrical period (spin test)
+float smol_ctl_det_y(float adv_s);
+/**
+ * LQR law, decoupling and EMF, |u| limit, output, then the Kalman prediction.
+ * cur_only: current law on i_set (A, limit i_max). Else motion law on the reference acceleration acc (counts per loop^2), position error ex (reference - estimate, counts) and reference speed w_ref (rad/s).
+ * i_det: the detent and ripple feedforward (A). The module adds the friction (drag_ff): on w_ref in the motion law, and in the filter on w_ref (or on the estimated speed with fric_w).
+ */
+void smol_ctl_control(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, smol_bridge_out_t* out, smol_ctl_res_t* r);
+// winding voltages (V, fixed frame) to the duties of the 3 PWM periods of the next loop. we: electrical speed of the frame (rad/s), um: |(u1, u2)|.
+void smol_ctl_out_uv(smol_bridge_out_t* out, float u1, float u2, float we, float um);

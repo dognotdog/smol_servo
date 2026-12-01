@@ -8,6 +8,7 @@
 
 #include "pico_debug.h"
 #include "smol_config.h"
+#include "smol_motor_jstore.h"
 
 #include "lfs.h"
 #include "smol_fs.h"
@@ -313,6 +314,7 @@ void smol_fs_run(void) {
 
 	// main() did not load the config, because the FS was not mounted
 	smol_config_load();
+	smol_motor_jstore_load();
 }
 
 
