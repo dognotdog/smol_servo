@@ -8,6 +8,7 @@
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_servo_loop.h"
+#include "smol_config.h"
 #include "pico_debug.h"
 
 #include "hardware/sync.h"
@@ -195,6 +196,29 @@ static struct {
 	.pwm_rip = true,
 	.win_loops = 2000u,
 };
+
+// largest current demand amplitude of the FOC servo, A (foc_set i_max and the config value)
+#define FOC_I_MAX_CAP (2.5f)
+// true after foc_set i_max: _cfg.i_max applies, not the config motor_i_rated_ma (RAM only, a reboot clears it)
+static bool _i_max_set = false;
+
+/**
+ * The current demand limit of the FOC servo (amplitude of the current vector, the peak current of each phase), A:
+ * foc_set i_max if set, else the config motor_i_rated_ma (at most FOC_I_MAX_CAP), else the default _cfg.i_max. src: the source, for the log.
+ */
+static float _i_max_eff(const char** src) {
+	if (_i_max_set) {
+		*src = "foc_set";
+		return _cfg.i_max;
+	}
+	const float rated = smol_config_motor_i_rated(0.0f);
+	if (rated > 0.0f) {
+		*src = (rated > FOC_I_MAX_CAP) ? "config motor_i_rated_ma, cap" : "config motor_i_rated_ma";
+		return fminf(rated, FOC_I_MAX_CAP);
+	}
+	*src = "default, config motor_i_rated_ma not set";
+	return _cfg.i_max;
+}
 
 // derived values for core 1 (core 0 writes them before the CONTROL request)
 static struct {
@@ -1119,8 +1143,10 @@ static void _sin_init(void) {
 static void _print_cfg(void) {
 	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_x %.2f counts, kf_xs %.1f us, kf_j %.3f /sqrt(s), j_sd %.2f",
 		_cfg.lqr_i, _cfg.lqr_x, _cfg.lqr_w, _cfg.lqr_u, _cfg.kf_v, _cfg.kf_t, _cfg.kf_l, _cfg.kf_e, _cfg.kf_i, _cfg.kf_x, _cfg.kf_xs, _cfg.kf_j, _cfg.j_sd);
-	info_println("foc: config: i_max %.2f A, v_max %.2f rev/s, a_max %.1f rev/s^2, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
-		_cfg.i_max, _cfg.v_max, _cfg.a_max, _cfg.follow, _cfg.w_trip, (int)_cfg.det_ff, (int)_cfg.rip_ff, (int)_cfg.drag_ff, (int)_cfg.j_adapt, (int)_cfg.i_delay, (int)_cfg.skew, (int)_cfg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
+	const char* i_src = "";
+	const float i_max = _i_max_eff(&i_src);
+	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
+		i_max, i_src, _cfg.v_max, _cfg.a_max, _cfg.follow, _cfg.w_trip, (int)_cfg.det_ff, (int)_cfg.rip_ff, (int)_cfg.drag_ff, (int)_cfg.j_adapt, (int)_cfg.i_delay, (int)_cfg.skew, (int)_cfg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
 }
 
 /**
@@ -1363,7 +1389,8 @@ static int _prepare(void) {
 	_k.j_on = _cfg.j_adapt;
 	if (_design(&m, &_g, true) != 0)
 		return -1;
-	_k.i_max = _cfg.i_max;
+	const char* i_src = "";
+	_k.i_max = _i_max_eff(&i_src);
 	_k.v_max = _cfg.v_max * (float)FOC_CPT / FOC_FLOOP;
 	_k.a_max = _cfg.a_max * (float)FOC_CPT / (FOC_FLOOP * FOC_FLOOP);
 	_k.follow = _cfg.follow * (float)FOC_CPT;
@@ -1573,7 +1600,10 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "kf_xs") && (v >= 0.0) && (v <= 1000.0)) _cfg.kf_xs = (float)v;
 	else if (!strcmp(name, "kf_j")) _cfg.kf_j = (float)v;
 	else if (!strcmp(name, "j_sd") && (v <= 3.0)) _cfg.j_sd = (float)v;
-	else if (!strcmp(name, "i_max") && (v <= 2.5)) _cfg.i_max = (float)v;
+	else if (!strcmp(name, "i_max") && (v > 0.0) && (v <= FOC_I_MAX_CAP)) {
+		_cfg.i_max = (float)v;
+		_i_max_set = true;
+	}
 	else if (!strcmp(name, "v_max") && (v > 0.0)) _cfg.v_max = (float)v;
 	else if (!strcmp(name, "a_max") && (v > 0.0)) _cfg.a_max = (float)v;
 	else if (!strcmp(name, "follow") && (v > 0.0)) _cfg.follow = (float)v;
