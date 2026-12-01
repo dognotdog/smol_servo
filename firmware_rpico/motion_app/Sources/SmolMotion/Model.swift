@@ -34,6 +34,9 @@ struct TargetSettings: Codable, Equatable {
     var startFoc = true
     // all USB serial ports in the board pickers, not only the smol-servo boards
     var showAllPorts = false
+    // limits from the motor parameters of the connected axes (MotorLimits.swift), with this fraction of each motor limit
+    var limitsFromMotor = true
+    var limitFraction = 0.5
 
     init() {}
 
@@ -51,6 +54,8 @@ struct TargetSettings: Codable, Equatable {
         boardNames = (try? c.decodeIfPresent([String: String].self, forKey: .boardNames)) ?? def.boardNames
         startFoc = (try? c.decodeIfPresent(Bool.self, forKey: .startFoc)) ?? def.startFoc
         showAllPorts = (try? c.decodeIfPresent(Bool.self, forKey: .showAllPorts)) ?? def.showAllPorts
+        limitsFromMotor = (try? c.decodeIfPresent(Bool.self, forKey: .limitsFromMotor)) ?? def.limitsFromMotor
+        limitFraction = (try? c.decodeIfPresent(Double.self, forKey: .limitFraction)) ?? def.limitFraction
         while simConfigs.count < 2 { simConfigs.append(def.simConfigs[0]) }
         while boards.count < 2 { boards.append("") }
     }
@@ -63,7 +68,14 @@ struct AxisRun {
 
 final class AppModel: ObservableObject, RunnerDelegate {
     @Published var profile: Profile { didSet { if profile != oldValue { replan(); save(); if profile.axes != oldValue.axes { autoAssign() } } } }
-    @Published var settings: TargetSettings { didSet { if settings != oldValue { save() } } }
+    @Published var settings: TargetSettings {
+        didSet {
+            if settings != oldValue { save() }
+            if settings.limitsFromMotor != oldValue.limitsFromMotor || settings.limitFraction != oldValue.limitFraction { applyMotorLimits() }
+        }
+    }
+    /// motor parameters of the axes from the last connection (nil: not known)
+    @Published private(set) var motor: [MotorParams?] = [nil, nil]
     @Published private(set) var plan = Plan()
     @Published var runs: [AxisRun] = [AxisRun(), AxisRun()]
     @Published var logLines: [String] = []
@@ -237,6 +249,7 @@ final class AppModel: ObservableObject, RunnerDelegate {
         }
         busy = true
         lastRunnerLine = ""
+        motor = [nil, nil]
         setStatus(settings.target == .sim ? "Starting the simulator…" : "Connecting to the board\(n > 1 ? "s" : "")…")
         let done: (Bool) -> Void = { ok in
             DispatchQueue.main.async {
@@ -245,6 +258,7 @@ final class AppModel: ObservableObject, RunnerDelegate {
                 self.preparedKey = ok ? key : nil
                 if ok {
                     self.log("prepared: motion mode on, hold")
+                    self.applyMotorLimits()
                     self.setStatus("Ready. The motor holds its position. Press Run.")
                     next?()
                 } else {
@@ -258,14 +272,15 @@ final class AppModel: ObservableObject, RunnerDelegate {
             log("simulator library: \(libPath)")
             sim.prepare(libPath: libPath, simDir: simDir, configs: cfgs, setup: settings.simSetup, settings: s, done: done)
         case .boards:
-            boards.prepare(ports: ports, setup: settings.boardSetup, startFoc: settings.startFoc, settings: s, done: done)
+            boards.prepare(ports: ports, setup: settings.boardSetup, startFoc: settings.startFoc, needMotor: settings.limitsFromMotor, settings: s, done: done)
         }
     }
 
     /// clear a fault, set the limits, new origin at the current position. Connects first if necessary.
     func reenable(then next: (() -> Void)? = nil) {
         guard !busy else { return }
-        guard isReady else { prepare(then: next); return }
+        // after a new connection: enable again, so that the firmware gets the limits from the motor (they are known only after the connection)
+        guard isReady else { prepare(then: { [weak self] in self?.reenable(then: next) }); return }
         busy = true
         lastRunnerLine = ""
         let done: (Bool) -> Void = { ok in
@@ -296,6 +311,10 @@ final class AppModel: ObservableObject, RunnerDelegate {
 
     private func startRun() {
         guard isReady else { return }
+        if let w = plan.warnings.first(where: { $0.contains("above the limit") }) {
+            setStatus("The plan is above the limits: \(w). Make the profile slower, or raise the fraction of the motor limits.", error: true)
+            return
+        }
         runs = [AxisRun(), AxisRun()]
         running = true
         busy = true
@@ -328,6 +347,35 @@ final class AppModel: ObservableObject, RunnerDelegate {
 
     func runnerStatus(axis: Int, _ st: MotStatus) {
         DispatchQueue.main.async { if axis < self.runs.count { self.runs[axis].status = st } }
+    }
+
+    func runnerMotor(axis: Int, _ p: MotorParams) {
+        DispatchQueue.main.async {
+            guard axis < self.motor.count else { return }
+            self.motor[axis] = p
+            self.log("axis \(axis + 1): motor \(p.summary)")
+        }
+    }
+
+    /// the motor limits of each axis (fraction of the motor limit, MotorLimits.swift), nil if not known
+    func motorLimits(_ axis: Int) -> Limits? {
+        guard axis < motor.count, let p = motor[axis] else { return nil }
+        return p.limits(fraction: settings.limitFraction)
+    }
+
+    /// set the profile limits to the lowest motor limits of the axes (if "limits from the motor" is on and all axes have them)
+    func applyMotorLimits() {
+        guard settings.limitsFromMotor else { return }
+        let ls = (0..<profile.axes).map { motorLimits($0) }
+        guard !ls.isEmpty, ls.allSatisfy({ $0 != nil }) else {
+            if prepared { log("limits from the motor: the motor parameters are not known for all axes, the limits stay as they are") }
+            return
+        }
+        let l = ls.dropFirst().reduce(ls[0]!) { $0.min($1!) }.rounded
+        if l != profile.limits {
+            profile.limits = l
+            log(String(format: "limits from the motor (%.0f %%): v %.3g rev/s, a %.3g rev/s², j %.3g rev/s³, brake %.3g rev/s²", 100 * settings.limitFraction, l.v, l.a, l.j, l.brake))
+        }
     }
 
     func runnerSamples(axis: Int, _ s: [LogSample]) {

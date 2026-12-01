@@ -62,11 +62,25 @@ struct ProfileEditor: View {
                 .padding(4)
             }
             GroupBox("Limits (planner and firmware)") {
-                VStack(spacing: 4) {
-                    NumField(label: "Velocity, rev/s", value: $m.profile.limits.v)
-                    NumField(label: "Acceleration, rev/s²", value: $m.profile.limits.a)
-                    NumField(label: "Jerk, rev/s³", value: $m.profile.limits.j)
-                    NumField(label: "Brake (underrun, abort), rev/s²", value: $m.profile.limits.brake)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Toggle("From the motor calibration", isOn: $m.settings.limitsFromMotor)
+                        Spacer()
+                        if m.settings.limitsFromMotor {
+                            TextField("", value: $m.settings.limitFraction, format: .percent.precision(.fractionLength(0)))
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 60)
+                                .help("The fraction of each motor limit (a margin)")
+                        }
+                    }
+                    Group {
+                        NumField(label: "Velocity, rev/s", value: $m.profile.limits.v)
+                        NumField(label: "Acceleration, rev/s²", value: $m.profile.limits.a)
+                        NumField(label: "Jerk, rev/s³", value: $m.profile.limits.j)
+                        NumField(label: "Brake (underrun, abort), rev/s²", value: $m.profile.limits.brake)
+                    }
+                    .disabled(m.settings.limitsFromMotor)
+                    if m.settings.limitsFromMotor { MotorLimitsInfo() }
                 }
                 .padding(4)
             }
@@ -101,6 +115,27 @@ struct ProfileEditor: View {
             }
             PlanSummary()
         }
+    }
+}
+
+/// the motor limits of each axis, or how to get them
+struct MotorLimitsInfo: View {
+    @EnvironmentObject var m: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(0..<m.profile.axes, id: \.self) { a in
+                if let l = m.motorLimits(a) {
+                    Text(String(format: "Axis %d: v %.3g rev/s, a %.3g rev/s², j %.3g rev/s³", a + 1, l.v, l.a, l.j))
+                        .help(m.motor[a]?.summary ?? "")
+                } else {
+                    Text("Axis \(a + 1): not known. Run (or Connect) reads the motor parameters.")
+                }
+            }
+            Text("v: voltage limit at i_max and the speed trip. a: torque at i_max less friction, over J. j: voltage reserve at v, over L. Brake = a. The lowest value of the axes applies.")
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

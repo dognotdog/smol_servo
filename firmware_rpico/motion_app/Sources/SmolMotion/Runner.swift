@@ -39,6 +39,12 @@ protocol RunnerDelegate: AnyObject {
     func runnerStatus(axis: Int, _ st: MotStatus)
     func runnerSamples(axis: Int, _ s: [LogSample])
     func runnerDone(ok: Bool, _ msg: String)
+    /// motor and FOC servo parameters of an axis (from the console text at the connection)
+    func runnerMotor(axis: Int, _ p: MotorParams)
+}
+
+extension RunnerDelegate {
+    func runnerMotor(axis: Int, _ p: MotorParams) {}
 }
 
 /// the unwrap of the low 32 bits of the bus time (ns) of the log samples
@@ -125,6 +131,9 @@ final class SimRunner {
                 for line in lines where line.contains("ERR") || line.contains("foc: running") || line.contains("mot: enable") || line.contains("mot: fault") || line.hasPrefix("WRN") {
                     log("axis \(i + 1): \(line)")
                 }
+                var mp = MotorParams()
+                mp.parse(lines)
+                if mp.hasMotor { delegate?.runnerMotor(axis: i, mp) }
                 if let st = SimRunner.parseStatus(lines) {
                     delegate?.runnerStatus(axis: i, st)
                     if st.state != 2 { log("axis \(i + 1): motion state \(st.stateName), not hold"); ok = false }
@@ -303,6 +312,9 @@ final class BoardRunner {
     }
 
     /// text mode: one command, the reply lines (also to the log)
+    /// all text replies of the axes in prepare (for the motor parameters)
+    private var textLines: [[String]] = []
+
     private func text(_ i: Int, _ b: OpaquePointer, _ line: String, wait: Double = 0.3) -> [String] {
         var out = [CChar](repeating: 0, count: 8192)
         bl_text(b, line, wait, &out, 8192)
@@ -311,6 +323,7 @@ final class BoardRunner {
         let lines = String(cString: out).split(whereSeparator: { $0.isNewline }).map(String.init)
             .filter { !$0.isEmpty && !line.hasPrefix($0) && !$0.hasPrefix("DBG ") }
         for l in lines { log("axis \(i + 1) < \(l)") }
+        if i < textLines.count { textLines[i] += lines }
         return lines
     }
 
@@ -342,9 +355,12 @@ final class BoardRunner {
     }
 
     /// open the ports, send the setup commands in text mode ("wait <ms>" waits), FOC start (startFoc), binary mode, bus time sync, limits, motion mode
-    func prepare(ports: [String], setup: String, startFoc: Bool = false, settings: RunSettings, done: @escaping (Bool) -> Void) {
+    /// needMotor: the motor parameters are necessary (limits from the motor). If the FOC servo ran before the connection, its start text is not
+    /// available: stop and start it again (at rest, a short time without torque).
+    func prepare(ports: [String], setup: String, startFoc: Bool = false, needMotor: Bool = false, settings: RunSettings, done: @escaping (Bool) -> Void) {
         queue.async { [self] in
             boards = []
+            textLines = [[String]](repeating: [], count: ports.count)
             var ok = true
             for (i, p) in ports.enumerated() {
                 var err = [CChar](repeating: 0, count: 256)
@@ -362,6 +378,18 @@ final class BoardRunner {
                     _ = text(i, b, line)
                 }
                 if startFoc && !ensureFoc(i, b) { ok = false; break }
+                if needMotor {
+                    var mp = MotorParams()
+                    mp.parse(textLines[i])
+                    if !mp.hasMotor && startFoc {
+                        log("axis \(i + 1): the FOC servo ran before the connection: stop and start again for the motor parameters")
+                        _ = text(i, b, "stop")
+                        if !ensureFoc(i, b) { ok = false; break }
+                    }
+                    _ = text(i, b, "foc_param")
+                    mp.parse(textLines[i])
+                    if mp.complete { delegate?.runnerMotor(axis: i, mp) } else { log("axis \(i + 1): motor parameters not complete: \(mp.summary)") }
+                }
                 let v = bl_binary(b, &err, 256)
                 if v < 0 { log("axis \(i + 1): \(String(cString: err))"); ok = false; break }
                 if v < 2 { log("axis \(i + 1): binary protocol version \(v): no motion messages (flash the new firmware)"); ok = false; break }

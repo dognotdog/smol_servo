@@ -97,10 +97,14 @@ enum Planner {
     // rest-to-rest polynomial of degree 7: s = 35u^4 - 84u^5 + 70u^6 - 20u^7, peaks of s', s'', s'''
     static let sPeakV = 2.1875, sPeakA = 7.513188404399293, sPeakJ = 52.5
 
+    // the moves use 99 % of each limit: the firmware refuses a peak above its limit by any amount (rounding of the segment end values)
+    static let planMargin = 0.99
+
     static func restToRestTime(_ d: Double, _ lim: Limits) -> Double {
         let d = abs(d)
         if d == 0 { return 0 }
-        return max(sPeakV * d / lim.v, (sPeakA * d / lim.a).squareRoot(), cbrt(sPeakJ * d / lim.j))
+        let m = planMargin
+        return max(sPeakV * d / (m * lim.v), (sPeakA * d / (m * lim.a)).squareRoot(), cbrt(sPeakJ * d / (m * lim.j)))
     }
 
     static func plan(_ prof: Profile) -> Plan {
