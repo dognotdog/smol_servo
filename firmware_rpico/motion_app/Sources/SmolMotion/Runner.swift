@@ -282,7 +282,13 @@ final class BoardRunner {
     }
 
     private func enable(_ i: Int, _ bd: Board) -> Bool {
-        guard let r = bd.req(UInt32(BL_MSG_MOT_ENABLE), [1]), r.count == 2 else { log("axis \(i + 1): no reply to MOT_ENABLE"); return false }
+        var reply = bd.req(UInt32(BL_MSG_MOT_ENABLE), [1])
+        // ERR_STATE while the FOC servo settles: try again for up to 2 s
+        for _ in 0..<20 where reply?.count == 2 && reply?[0] == 1 {
+            usleep(100_000)
+            reply = bd.req(UInt32(BL_MSG_MOT_ENABLE), [1])
+        }
+        guard let r = reply, r.count == 2 else { log("axis \(i + 1): no reply to MOT_ENABLE"); return false }
         if r[0] != 0 { log("axis \(i + 1): MOT_ENABLE: \(motErrNames[Int(r[0]) % motErrNames.count]) (the FOC servo must run: foc_start, or select \"Start the FOC servo\")"); return false }
         for _ in 0..<50 {
             usleep(10000)
@@ -308,20 +314,26 @@ final class BoardRunner {
         return lines
     }
 
-    /// text mode: if the FOC servo does not run, drv_en and foc_start, then wait for the position hold (at most 5 s)
+    /// text mode: if the FOC servo does not run, drv_en and foc_start. Then wait until the servo is in position hold (not in the settle phase), at most 5 s.
+    /// MOT_ENABLE is refused while the servo settles (a foc_start in the setup commands, or the start here).
     private func ensureFoc(_ i: Int, _ b: OpaquePointer) -> Bool {
-        var st = text(i, b, "foc_status")
-        if st.isEmpty { st = text(i, b, "foc_status") }
-        if st.isEmpty { log("axis \(i + 1): no reply to foc_status"); return false }
-        if !st.contains(where: { $0.contains("foc: not running") }) { return true }
-        log("axis \(i + 1): the FOC servo does not run: drv_en, foc_start")
-        _ = text(i, b, "drv_en")
-        let out = text(i, b, "foc_start", wait: 0.5)
+        var out: [String] = []
+        var started = false
         for _ in 0..<25 {
-            let s = text(i, b, "foc_status", wait: 0.2)
-            if s.contains(where: { $0.contains("foc: not running") }) { break }
-            if !s.contains(where: { $0.contains("foc: settle") }) && !s.isEmpty { return true }
+            var st = text(i, b, "foc_status", wait: 0.2)
+            if st.isEmpty { st = text(i, b, "foc_status", wait: 0.3) }
+            if st.isEmpty { log("axis \(i + 1): no reply to foc_status"); return false }
+            if st.contains(where: { $0.contains("foc: not running") }) {
+                if started { break }
+                log("axis \(i + 1): the FOC servo does not run: drv_en, foc_start")
+                _ = text(i, b, "drv_en")
+                out = text(i, b, "foc_start", wait: 0.5)
+                started = true
+                continue
+            }
+            if !st.contains(where: { $0.contains("foc: settle") }) { return true }
         }
+        if !started { log("axis \(i + 1): the FOC servo did not leave the settle phase in 5 s"); return false }
         // the first error line of foc_start tells why (for example: J or theta0 not known, VBUS too low)
         let errLine = out.first(where: { $0.hasPrefix("ERR") && $0.contains("foc:") }) ?? out.first(where: { $0.contains("foc:") && $0.contains("not") })
         let why = errLine.map { l in l.range(of: "foc: ").map { String(l[$0.upperBound...]) } ?? l } ?? "no reason in the reply"

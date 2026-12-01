@@ -175,7 +175,22 @@ final class AppModel: ObservableObject, RunnerDelegate {
 
     // MARK: actions
 
+    /// the log also goes to ~/Library/Logs/SmolMotion.log (with the time), for a look at it after the app closes
+    private lazy var logFile: FileHandle? = {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/SmolMotion.log")
+        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
+        let h = try? FileHandle(forWritingTo: url)
+        _ = try? h?.seekToEnd()
+        return h
+    }()
+    private let logTime: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return f
+    }()
+
     func log(_ s: String) {
+        if let d = "\(logTime.string(from: Date())) \(s)\n".data(using: .utf8) { try? logFile?.write(contentsOf: d) }
         logLines.append(s)
         if logLines.count > 2000 { logLines.removeFirst(logLines.count - 2000) }
     }
