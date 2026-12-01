@@ -301,14 +301,18 @@ final class BoardRunner {
         var out = [CChar](repeating: 0, count: 8192)
         bl_text(b, line, wait, &out, 8192)
         log("axis \(i + 1) > \(line)")
-        let lines = String(cString: out).split(whereSeparator: { $0 == "\n" || $0 == "\r" }).map(String.init).filter { !$0.isEmpty }
+        // "\r\n" is one Character: split with isNewline. Not in the log: the echo of the command (it can come in parts) and the DBG lines.
+        let lines = String(cString: out).split(whereSeparator: { $0.isNewline }).map(String.init)
+            .filter { !$0.isEmpty && !line.hasPrefix($0) && !$0.hasPrefix("DBG ") }
         for l in lines { log("axis \(i + 1) < \(l)") }
         return lines
     }
 
     /// text mode: if the FOC servo does not run, drv_en and foc_start, then wait for the position hold (at most 5 s)
     private func ensureFoc(_ i: Int, _ b: OpaquePointer) -> Bool {
-        let st = text(i, b, "foc_status")
+        var st = text(i, b, "foc_status")
+        if st.isEmpty { st = text(i, b, "foc_status") }
+        if st.isEmpty { log("axis \(i + 1): no reply to foc_status"); return false }
         if !st.contains(where: { $0.contains("foc: not running") }) { return true }
         log("axis \(i + 1): the FOC servo does not run: drv_en, foc_start")
         _ = text(i, b, "drv_en")
@@ -319,8 +323,9 @@ final class BoardRunner {
             if !s.contains(where: { $0.contains("foc: settle") }) && !s.isEmpty { return true }
         }
         // the first error line of foc_start tells why (for example: J or theta0 not known, VBUS too low)
-        let why = out.first(where: { $0.contains("foc:") && ($0.contains("ERR") || $0.contains("not") || $0.contains("low")) }) ?? "no reason in the reply"
-        log("axis \(i + 1): the FOC servo does not start (\(why)). If the motor is not calibrated: drv_en, id_dyn in the console.")
+        let errLine = out.first(where: { $0.hasPrefix("ERR") && $0.contains("foc:") }) ?? out.first(where: { $0.contains("foc:") && $0.contains("not") })
+        let why = errLine.map { l in l.range(of: "foc: ").map { String(l[$0.upperBound...]) } ?? l } ?? "no reason in the reply"
+        log("axis \(i + 1): the FOC servo does not start: \(why). Calibrate the motor in the console (id_dyn).")
         return false
     }
 
@@ -334,6 +339,9 @@ final class BoardRunner {
                 guard let b = bl_open(p, &err, 256) else { log("axis \(i + 1): \(String(cString: err))"); ok = false; break }
                 let bd = Board(port: p, b: b)
                 log("axis \(i + 1): \(p), USB serial \(String(cString: bl_serial(b)))")
+                // the first command after the port opens is sometimes lost: a harmless command first
+                var junk = [CChar](repeating: 0, count: 8192)
+                bl_text(b, "state", 0.3, &junk, 8192)
                 for line in setup.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) where !line.isEmpty && !line.hasPrefix("#") {
                     if line.hasPrefix("wait ") {
                         usleep(useconds_t((Double(line.dropFirst(5)) ?? 0) * 1000))

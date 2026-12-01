@@ -27,7 +27,7 @@ struct TargetSettings: Codable, Equatable {
         """
     // boards: the USB serial number of the board per axis, setup commands in text mode before the binary mode ("wait <ms>" waits in the app)
     var boards = ["", ""]
-    var boardSetup = "# text mode commands before the binary mode, for example:\n# cal_load\n# wait 500"
+    var boardSetup = "# text mode commands before the binary mode, for example:\n# dyn_set phases 3\n# wait 500"
     // names of the boards (USB serial number -> name)
     var boardNames: [String: String] = [:]
     // drv_en and foc_start if the FOC servo does not run

@@ -7,15 +7,23 @@ enum Snapshot {
         let rest = Array(args.drop(while: { $0 != "--snapshot" }).dropFirst())
         let path = rest.first ?? "snapshot.png"
         let m = AppModel()
-        // "boards" as an argument: the board view with the detected boards, no run (the ports stay closed)
+        // "boards" as an argument: the board view with the detected boards, no run (the ports stay closed).
+        // "boards run <USB serial>": 1 axis on that board, Run two times. The saved profile and settings stay as they were.
         let boardView = rest.contains("boards")
+        let savedProfile = m.profile, savedSettings = m.settings
+        var boardRun = false
+        if boardView, let i = rest.firstIndex(of: "run"), i + 1 < rest.count {
+            boardRun = true
+            m.profile.axes = 1
+            m.settings.boards[0] = rest[i + 1]
+        }
         m.settings.target = boardView ? .boards : .sim
         if rest.count > 1, let k = ProfileKind.allCases.first(where: { $0.rawValue.lowercased().hasPrefix(rest[1].lowercased()) }) { m.profile.kind = k }
         func pump(_ cond: () -> Bool) {
             while !cond() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         }
         // Run without Connect, two times: the app connects, and the second run starts at a new origin (the end of the first run)
-        for _ in 0..<(boardView ? 0 : 2) {
+        for _ in 0..<(boardView && !boardRun ? 0 : 2) {
             m.run()
             pump { !m.busy }
             print("status: \(m.statusText)")
@@ -42,6 +50,8 @@ enum Snapshot {
         for l in m.logLines.suffix(6) { print(l) }
         for (i, r) in m.runs.enumerated() where !r.samples.isEmpty { print("axis \(i + 1) t \(r.samples.map(\.t).min()!) .. \(r.samples.map(\.t).max()!), first \(r.samples.prefix(3).map(\.t))") }
         m.disconnect()
+        m.profile = savedProfile
+        m.settings = savedSettings
         exit(0)
     }
 }
