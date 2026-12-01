@@ -24,7 +24,7 @@
  * FOC servo. See smol_foc.h and notes/foc-servo.md.
  *
  * Frames and output: the same as smol_motor_dyn.c (theta_e = np theta_enc - theta0, Park i_d = i1 cos + i2 sin, i_q = -i1 sin + i2 cos, torque k_t i_q, k_t = np psi_m).
- * All 3 terminals stay in cc 25..1225 (the range of the offset table), thus |u| <= approx. 0.64 VBUS. The terminal currents come from the valid samples (smol_isense_sel.h):
+ * All 3 terminals stay in cc 25..1225 (the range of the offset table), thus |u| <= 0.68 VBUS (2-phase) or 0.55 VBUS (3-phase). The terminal currents come from the valid samples (smol_isense_sel.h):
  * both samples in cc 409..857, one sample outside, with its sample time in the skew correction. The same method as the stage 2 tests.
  * Units on core 1: position in encoder counts (16384 per turn, integer part and fraction), trajectory speed in counts per loop, estimated speed in rad/s (mechanical).
  *
@@ -1351,12 +1351,12 @@ static int _prepare(void) {
 	}
 	_k.psi = m.psi;
 	_k.cc_per_v = FOC_CC_FULL / vb;
-	// all 3 terminals in cc 25..1225 (FOC_CC_MIN..MAX): |u| <= sqrt(2) (625 - 25) / 1250 VBUS, with a margin (0.64 VBUS)
-	// 3-phase: |u_alpha beta| <= (cc range) / sqrt 3 with the middle offset (the same as stage 2), with a margin
+	// all 3 terminals in cc 25..1225 (FOC_CC_MIN..MAX), no margin: 2-phase |u| <= sqrt(2) (625 - 25) / 1250 VBUS (0.68 VBUS)
+	// 3-phase: |u_alpha beta| <= (cc range) / sqrt 3 with the middle offset (the same as stage 2, 0.55 VBUS)
 	if (_k.three)
-		_k.ulim = 0.95f * 0.57735027f * (FOC_CC_MAX - FOC_CC_MIN) / FOC_CC_FULL * vb;
+		_k.ulim = 0.57735027f * (FOC_CC_MAX - FOC_CC_MIN) / FOC_CC_FULL * vb;
 	else
-		_k.ulim = 0.95f * 1.41421356f * (FOC_CC_ZERO - FOC_CC_MIN) / FOC_CC_FULL * vb;
+		_k.ulim = 1.41421356f * (FOC_CC_ZERO - FOC_CC_MIN) / FOC_CC_FULL * vb;
 	_k.kt = (_k.three ? 1.5f : 1.0f) * (float)m.np * m.psi;
 	_k.k_w = FOC_TWO_PI * FOC_FLOOP / (float)FOC_CPT;
 	_k.c2r = FOC_TWO_PI / (float)FOC_CPT;

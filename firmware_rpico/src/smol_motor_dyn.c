@@ -1660,12 +1660,12 @@ static bool _pd_ok(float p_w, const char* what) {
 
 // speed (rev/s, mech.) with the EMF at 75 % of the |u| limit (the speed loop needs the rest), at most 30 rev/s. Call after _prepare_common().
 // It scales the test speeds to the motor: a BLDC with few pole pairs needs a higher mechanical speed than a stepper for the same EMF.
-// |u| limit (V) at the VBUS vb: all 3 terminals in cc 25..1225 (DYN_CC_MIN..MAX), with a margin.
-// 3-phase: max - min of the phase voltages is sqrt(3) |u| <= (1225 - 25) / 1250 VBUS (0.53 VBUS). 2-phase: |u| <= sqrt(2) (625 - 25) / 1250 VBUS (0.64 VBUS).
+// |u| limit (V) at the VBUS vb: all 3 terminals in cc 25..1225 (DYN_CC_MIN..MAX), no margin.
+// 3-phase: max - min of the phase voltages is sqrt(3) |u| <= (1225 - 25) / 1250 VBUS (0.55 VBUS). 2-phase: |u| <= sqrt(2) (625 - 25) / 1250 VBUS (0.68 VBUS).
 static float _ulim_at(float vb) {
 	if (_p.phases == 3u)
-		return 0.95f * 0.57735027f * (DYN_CC_MAX - DYN_CC_MIN) / DYN_CC_FULL * vb;
-	return 0.95f * 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
+		return 0.57735027f * (DYN_CC_MAX - DYN_CC_MIN) / DYN_CC_FULL * vb;
+	return 1.41421356f * (DYN_CC_ZERO - DYN_CC_MIN) / DYN_CC_FULL * vb;
 }
 
 static float _w_emf_u(float ulim) {

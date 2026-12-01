@@ -104,7 +104,7 @@ Parameters from `id_spin` and `id_speed`: ψ_m 3.91–3.92 mWb, t_adv 170–171 
 
 - **Parameter storage:** after a reset, `id_spin` and `id_speed` (approx. 36 s) are necessary. Storage of the parameter set (`servo-motor-model.md` 9.3) is the next step for normal use.
 - **J on the board** is the default value. The torque sine in the torque mode (`motor-id-dynamic.md`) can measure it. The speed loop gain contains J, thus an error of J changes the bandwidth.
-- **Voltage limit:** the limit cc 409..857 (both current samples valid) gave |u| ≤ 0.23·VBUS. At 20 V this limited the speed to approx. 3.3 rev/s. Done 2026-11-27: the sample selection (`current-sample-selection.md`) uses one sample outside cc 409..857. The limit is now cc 25..1225, |u| ≤ 0.64·VBUS (12.9 V at 20 V). The sim (17HS16) holds 7 rev/s.
+- **Voltage limit:** the limit cc 409..857 (both current samples valid) gave |u| ≤ 0.23·VBUS. At 20 V this limited the speed to approx. 3.3 rev/s. Done 2026-11-27: the sample selection (`current-sample-selection.md`) uses one sample outside cc 409..857. The limit is now cc 25..1225, |u| ≤ 0.64·VBUS (12.9 V at 20 V). The sim (17HS16) holds 7 rev/s. 2026-12-01: the 0.95 margin is removed, |u| ≤ 0.68·VBUS (13.6 V at 20 V).
 - **Shared code:** the encoder, filter, sin table and current loop are copies of the code in `smol_motor_dyn.c`. One shared core 1 module is better. A change of `smol_motor_dyn.c` needs a new regression run of the stage 2 tests.
 - **Direction-dependent h1 ripple:** not explained. A table of the needed i_q against the electrical angle can replace the h1/h2 values from the spin test. The FOC speed mode can measure this table for each direction.
 - **Current sense noise:** 44–67 mA sd in i_q (sim 6 mA). This noise limits f_i and f_w. The channels A0 and A1 have the largest noise in the table (sd approx. 80–160 mA, the other channels 30–36 mA).
@@ -335,7 +335,7 @@ The FOC servo now accepts a 3-phase motor (`dyn_set phases 3`). Before, `foc_sta
 | Currents | i1, i2 from the 3 terminals | amplitude-invariant Clarke: i_α = (2 i_A − i_B − i_C) / 3, i_β = (i_B − i_C) / √3 |
 | Output (`_out_uv`) | S = −(u1 + u2) / 2, A = S + u1, C = S + u2 | inverse Clarke of (u_α, u_β), common voltage that centers max and min on 50 % duty |
 | k_t (LQG model, feedforward) | np ψ_m | 1.5 np ψ_m |
-| \|u\| limit | 0.95 · √2 · (625 − 25) / 1250 · VBUS | 0.95 · (1225 − 25) / 1250 · VBUS / √3 |
+| \|u\| limit (no margin since 2026-12-01) | √2 · (625 − 25) / 1250 · VBUS | (1225 − 25) / 1250 · VBUS / √3 |
 | Ripple model, skew correction | `three` false | `three` true |
 | Detent feedforward | harmonics 4 and 8 (double angles) | harmonics det_h and 2 det_h of the spin test (6 and 12): one more table sin and cos |
 
