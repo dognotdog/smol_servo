@@ -1081,3 +1081,15 @@ Not in the record: the test settings (`i_max`, `f_i`, `f_w`, `id_run_ma`, `skew`
 - `dyn_pstore`: "psi_m not measured" (before: "from dyn_set").
 
 Sim test of the fixes (seed 3): a file with theta0 = 1.0f: model in use, theta0 0.00 deg el., FOC `mot_move 1 500` hold e_x rms 0.61 counts. `dyn_set r 1.3`, then `dyn_pstore load` of a 100-byte file: "too short", the change stays pending and is written 1 s later. `dyn_pstore clear`: file deleted, default model. The write error flag is not tested (the sim has no write error). Board 2: flashed with the fixes, the stored model (theta0 207.45 deg el., J 41.17 g·cm²) is read and in use. No motor test after the fixes.
+
+**Board 1 calibration with the model store** (2026-12-02, log `board1-pstore-2026-12-02.log`, firmware of 9a191f8, board 2 port off during the test): flash, `id_dyn`, `picotool reboot -f`, `foc_start` and moves without a new calibration.
+
+| Part | Result |
+|---|---|
+| After the flash | no model file. `/motor_j.bin` from 2026-12-01: J pulses 45.29, ramps 49.82 g·cm² (6 results). |
+| `id_dyn` | no J pulses (start J 43.79 g·cm² from the stored ramps result). Spin test theta0 −126.55 deg el., then 233.92 deg el. after the speed levels. psi_m 3.979 mWb. Ramps J 41.51 g·cm² (up 44.27, down 38.79, sd 5.16). Two speed segments partly at the voltage limit (warnings, those loops not used). `/motor_j.bin` written, `/motor_param.bin` 1 s later. 77 s. |
+| After the restart (uptime 5 s) | `dyn_pstore`: theta0 known, J 41.51 g·cm² (stored ramps result). `dyn_param`: the same values. |
+| `foc_start`, `foc_move 1`, `foc_move -1` | running after 110 ms, no fault. Hold e_x rms 0.97–1.11 counts, max 3.97 counts. J estimate 41.5 → 42.4 g·cm². |
+| Board 2 port on | board 2 port back after 1 s, both ports at 20 V |
+
+Board 1 ramps J in calibrations: 41.93, 44.76, 48.92 (2026-12-01), 41.51 g·cm² (today).
