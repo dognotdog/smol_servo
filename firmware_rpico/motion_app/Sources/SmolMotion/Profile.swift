@@ -164,12 +164,15 @@ enum Planner {
         let n = tt.count
         if n < 2 { return "Timed waypoints: no waypoint" }
         for a in 0..<knots.count {
-            // velocity: Catmull-Rom (central difference), acceleration: central difference of the velocities, jerk 0. Rest at the ends.
+            // velocity: Catmull-Rom (central difference), acceleration: central difference of the velocities, jerk: central difference of the
+            // accelerations. Rest at the ends (v = a = j = 0). All axes have the same knot times, thus the axes stay synchronous.
             var v = [Double](repeating: 0, count: n)
             var acc = [Double](repeating: 0, count: n)
+            var jk = [Double](repeating: 0, count: n)
             for i in 1..<(n - 1) { v[i] = (pp[a][i + 1] - pp[a][i - 1]) / (tt[i + 1] - tt[i - 1]) }
             for i in 1..<(n - 1) { acc[i] = (v[i + 1] - v[i - 1]) / (tt[i + 1] - tt[i - 1]) }
-            knots[a] = (0..<n).map { Knot(p: pp[a][$0], v: v[$0], a: acc[$0], j: 0) }
+            for i in 1..<(n - 1) { jk[i] = (acc[i + 1] - acc[i - 1]) / (tt[i + 1] - tt[i - 1]) }
+            knots[a] = (0..<n).map { Knot(p: pp[a][$0], v: v[$0], a: acc[$0], j: jk[$0]) }
         }
         times = tt
         return nil
