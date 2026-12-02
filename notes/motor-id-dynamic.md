@@ -185,7 +185,7 @@ Mean load angle of each run, converted to counts (`dyn_spin_dump`, scratchpad sc
 - The harmonics 1 and 2 per electrical period (board 18–28 mA) are not in the detent model. Possibly they are current sense errors (offset and gain mismatch), not torque.
 - The cause of the baseline change (4.3, item 3) is not examined.
 - The current sense error at speed (2.3) is not corrected.
-- The results are not stored. `id_dyn` does not include the heat test.
+- The results are stored since 2026-12-02 (section 6.25). `id_dyn` does not include the heat test.
 
 ## 6. 3-phase mode (2026-11-24)
 
@@ -1024,3 +1024,60 @@ Notes:
 - At the `id_dyn` command, psi_m is still the start value (k_t 0.1750 N m/A), thus the start J is 39.32 g·cm² (44.76 × 0.1750 / 0.1992). The spin test then sets the measured psi_m, and J scales back to 44.92. The scaling works as designed.
 - Time: the J pulses on board 1 took only approx. 2 s here (2 tries), thus the calibration is only 2 s shorter. The main gain is that a failure of the J pulses (section 6.9, the sim: 1 of 3 runs) does not stop the calibration any more after the first calibration.
 - Board 1 ramps repeatability: 44.76 and 48.92 g·cm² in two calibrations 2 minutes apart (+9 %, sd 3.7–4.1 each). Earlier today: 41.93.
+
+### 6.25 Stored motor model (2026-12-02)
+
+User request (2026-12-02): store the calibration, so that a restart keeps it. Before, only the J results (6.24), the current sense table and the config were in flash. The motor model was RAM only: after each restart, `foc_start` failed ("theta0 is not known") until a new calibration.
+
+**Storage** (`smol_motor_pstore.c`, file `/motor_param.bin` on littlefs: header with magic, version and record size, one record, CRC, write through a new file and a rename, the same form as `/motor_j.bin`). The record has:
+- the motor: phases, seq, shared terminal, np, det_h
+- R, R_dt, L, psi_m, theta0, INL, t_adv (0: the timing value)
+- friction: tau_c, B (coasts), tau_ci, B_i (speed levels)
+- J, its sd, the k_t of the J measurement, the source of J
+- the spin test result: detent and ripple harmonics, det_th0, the detent harmonic of the result, the friction current
+- flags: theta0 known, spin test result known, psi_m from the speed levels
+
+Not in the record: the test settings (`i_max`, `f_i`, `f_w`, `id_run_ma`, `skew`, `pwm_rip`, `kf`) and VBUS. A restart sets their defaults.
+
+**Use:**
+- Boot: `smol_motor_dyn_pstore_load()` after `smol_motor_jstore_load()` (also after a deferred FS format, and in the sim). The record must have possible values (phases 2 or 3, np 1..1000, finite values, R, L, psi_m > 0, theta0 in [0, 1) rev). Else the default model stays, and the next model change writes a new file.
+- A J result of this boot (J pulses, ramps) is a stored result in the record. Thus `id_dyn` after a restart runs no J pulses, the same as with `/motor_j.bin`.
+- File write: `smol_motor_dyn_core0_run()` compares the model with the record of the file in each call. A change that stays the same for 1 s starts the write, when no sequence runs and the loop is OFF. Thus a series of `dyn_set` commands gives one write, and `id_dyn` gives one write after the sequence. A read record gives the same record again, thus a boot gives no write.
+- The record is correct only for the same motor and the same encoder mounting (theta0, INL). After a change of the motor or the magnet: `dyn_pstore clear`, then a new calibration. The firmware cannot find this change.
+
+**Commands:** `dyn_pstore` (state: file present, theta0, spin test result, psi_m, J, changes not written yet), `dyn_pstore load` (read the file again and use it), `dyn_pstore clear` (delete the file, use the default model, the test settings stay). `load` and `clear` only while no test runs and the loop is off.
+
+**Sim test** (`fs_get` and `fs_put` move the file between two runs, because the sim FS starts empty in each run; board 2 plant, `id_cal` in both runs):
+
+| Run | Result |
+|---|---|
+| A: calibration (`dyn_set` of the board 2 values, `id_spin 1000`, `id_dyn`) | `/motor_j.bin` written, `/motor_param.bin` written 1 s later (164 bytes). FOC `mot_move 1 500`: hold e_x rms 0.75 counts, J 40.3 g·cm². |
+| B: no calibration | `foc_start`: "theta0 is not known" (as before). |
+| B: `fs_put` of the file of run A, `dyn_pstore load` | parameters the same as at the end of run A. J source: stored ramps result. No new write in 3 s. FOC `mot_move 1 500`: hold e_x rms 0.97 counts, J 41.0 g·cm². |
+| B: `dyn_set r 1.2`, `dyn_set l_mh 0.8` | one write, 1 s after the second command |
+| B: `dyn_pstore clear` | file deleted, default model. `foc_start`: "theta0 is not known". |
+| B: a file of 100 bytes | "too short", default model stays |
+
+**Board 2 test, no motor motion** (2026-12-02, log `board2-pstore-2026-12-02.log`): flash, 6 `dyn_set` commands (phases 3, np 4, R 1.1, R_dt 0.1, L 0.75 mH, psi_m 7.0 mWb), `picotool reboot -f`. One write (164 bytes) 1 s after the last `dyn_set`. After the restart (uptime 5 s), `dyn_param` shows the 6 values. No fault. Board 2 keeps these values now. The board 2 `dyn_set` commands after each boot (`board2-bringup.md`) are thus not necessary any more.
+
+**Board 2 motor test** (2026-12-02, same log, board 1 port off during the test): calibration, file write, `picotool reboot -f`, `foc_start` and moves without a new calibration.
+
+| Part | Result |
+|---|---|
+| Before | file present (the 6 `dyn_set` values), theta0 not known |
+| `id_spin 1000`, `id_dyn` | no J pulses (start J 40.39 g·cm² from the stored ramps result of `/motor_j.bin`). Ramps J 41.17 g·cm² (sd 0.32). theta0 207.45 deg el., psi_m 7.066 mWb, INL −13.3 −15.3 8.3 4.4 counts. `/motor_j.bin` written after the sequence, `/motor_param.bin` 1 s later (164 bytes). |
+| After the restart (uptime 5 s) | `dyn_pstore`: theta0 known, spin test result known, psi_m from the speed levels, J 41.17 g·cm² (stored ramps result). `dyn_param`: the same values as before the restart. |
+| `foc_start` | running after 151.6 ms settle, no "theta0 is not known" |
+| `foc_move 1`, `-1`, `0.25`, `-0.25` | no fault, hold e_x rms 0.78–0.99 counts, max 2.83 counts. J estimate 41.2 → 42.9 g·cm². |
+| After `stop` | no new file write (the model did not change) |
+| Board 1 port on | board 2 did not restart this time (uptime 34 s). The model stays in use. Both ports at 20 V. |
+
+**Review fixes** (2026-12-02):
+- theta0: the check accepts [0, 1] rev. A value in [0, 1) can round to 1.0f, and before the fix such a file was not used at the next boot. `_pstore_apply` sets 1.0 to 0.0 (the same angle).
+- `dyn_pstore load` without a usable file (no file, wrong header or CRC, values not possible) does not mark the model in RAM as written. A change that is not written yet stays pending. At boot the model in use is the written state, as before.
+- A failed file write sets a flag. `dyn_pstore` then says that the file does not have the model in use. The next model change writes again.
+- `dyn_pstore clear` changes the model in RAM only if the file delete succeeds. The delete checks the core 1 init, the same as the write.
+- `PSTORE_VERSION` must change with each change of the record (fields, order, meaning, units). The record size check finds only a change of the size.
+- `dyn_pstore`: "psi_m not measured" (before: "from dyn_set").
+
+Sim test of the fixes (seed 3): a file with theta0 = 1.0f: model in use, theta0 0.00 deg el., FOC `mot_move 1 500` hold e_x rms 0.61 counts. `dyn_set r 1.3`, then `dyn_pstore load` of a 100-byte file: "too short", the change stays pending and is written 1 s later. `dyn_pstore clear`: file deleted, default model. The write error flag is not tested (the sim has no write error). Board 2: flashed with the fixes, the stored model (theta0 207.45 deg el., J 41.17 g·cm²) is read and in use. No motor test after the fixes.

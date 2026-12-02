@@ -51,6 +51,7 @@ void sim_boot(void) {
 	smol_fs_init();
 	smol_isense_cal_load();
 	smol_motor_jstore_load();
+	smol_motor_dyn_pstore_load();
 	// smol_servo_loop_init() runs on core 1 on the board (main.c, _core1_init)
 	sim_core_num = 1;
 	smol_servo_loop_init();

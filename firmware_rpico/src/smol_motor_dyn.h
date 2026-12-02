@@ -30,8 +30,10 @@ void smol_motor_dyn_core0_run(void);
 // true while a dyn sequence runs (also between 2 runs)
 bool smol_motor_dyn_sequence_active(void);
 void smol_motor_dyn_cancel(void);
+// core 0 at boot, after smol_fs_init() and smol_motor_jstore_load(): read /motor_param.bin and use the stored motor model (smol_motor_pstore.h). Returns 0 when the model is read or when there is no file.
+int smol_motor_dyn_pstore_load(void);
 /**
- * Console commands (also the sim): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn (spin, J pulses, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set.
+ * Console commands (also the sim): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn (spin, J pulses, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set, dyn_jstore, dyn_pstore.
  * Returns false if cmd is not a dyn command.
  */
 bool smol_motor_dyn_command(const char* cmd, const char* args);

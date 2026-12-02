@@ -23,6 +23,7 @@
 #include "smol_isense_cal.h"
 #include "smol_config.h"
 #include "smol_motor_jstore.h"
+#include "smol_motor_dyn.h"
 #include "smol_console.h"
 #include "pico_debug.h"
 
@@ -268,6 +269,8 @@ int main(int argc, char const *argv[])
 		smol_isense_cal_load();
 		// stored J results of the calibration (start J of id_dyn)
 		smol_motor_jstore_load();
+		// stored motor model (theta0, R, L, psi_m, INL, J, friction, detent): foc_start without a new calibration
+		smol_motor_dyn_pstore_load();
 	}
 
 	multicore_reset_core1();

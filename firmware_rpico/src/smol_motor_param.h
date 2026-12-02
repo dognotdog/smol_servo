@@ -2,7 +2,7 @@
 
 /**
  * Motor parameters for the FOC servo (smol_foc.c). The stage 2 tests (smol_motor_dyn.c) identify them, smol_motor_dyn_get_param() copies them.
- * Not stored yet (RAM only). Units: SI, angles in revolutions unless the name says otherwise. The currents have the nominal current sense gain (notes/servo-motor-model.md 1).
+ * Stored in /motor_param.bin (smol_motor_pstore.h): a restart keeps them. Units: SI, angles in revolutions unless the name says otherwise. The currents have the nominal current sense gain (notes/servo-motor-model.md 1).
  * 2-phase motor on 3 terminals: winding 1 from terminal a to the shared terminal, winding 2 from terminal c to the shared terminal (smol_motor_dyn.c).
  */
 

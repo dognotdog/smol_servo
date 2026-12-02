@@ -454,7 +454,7 @@ Open: the +11 % bias of the ideal plant at a 400. Whether the law should use Ĵ 
 
 Design (user, 2026-12-01): the J random walk proportional to the acceleration, so that only high acceleration moves reduce the weight of the model J_0 and give the J estimate influence. The model (J) uncertainty increases only above a threshold speed (ReLU). The J information has a larger uncertainty below the threshold speed (inverse ReLU). The start sd of δ comes from the calibration, thus the calibration must give a reasonable sd.
 
-**Calibration sd** (`smol_motor_param_t.j_sd`, new, RAM only like the other parameters):
+**Calibration sd** (`smol_motor_param_t.j_sd`, new, stored with the other parameters since 2026-12-02, `motor-id-dynamic.md` 6.25):
 - J pulses: sd² = sd_HAC² + ((J_forward − J_back) / 2)².
 - Ramps: sd² = sd_mean² + ((J_up − J_down) / 2)² + ((J − J_before) / 2)², J_before = the J pulses or the last ramps result.
 - `dyn_set j_gcm2`: sd 0 (not known). A new psi_m scales the sd with J.

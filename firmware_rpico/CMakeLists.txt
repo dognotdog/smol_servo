@@ -97,6 +97,7 @@ if (TARGET tinyusb_device)
         src/smol_motor_id_kf.c
         src/smol_motor_dyn.c
         src/smol_motor_jstore.c
+        src/smol_motor_pstore.c
         src/smol_foc.c
         src/smol_ctl.c
         src/smol_motion.c

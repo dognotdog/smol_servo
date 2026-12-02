@@ -128,7 +128,7 @@ Sequence: `drv_en`, `id_cal` (defaults), `drv_dis`, `cal_show`. Contract 20 V (P
 
 ## Stage 2 (dynamic id), 3-phase mode (2026-11-24)
 
-Firmware with the 3-phase mode (`motor-id-dynamic.md` 6). Contract 20 V, isense table from 19.95 V, `drv_en` before and `drv_dis` after. The parameters are in RAM only. Set them after each boot:
+Firmware with the 3-phase mode (`motor-id-dynamic.md` 6). Contract 20 V, isense table from 19.95 V, `drv_en` before and `drv_dis` after. The parameters were in RAM only until 2026-12-02 (now `/motor_param.bin`, `motor-id-dynamic.md` 6.25). Set them after each boot:
 
 ```
 dyn_set phases 3

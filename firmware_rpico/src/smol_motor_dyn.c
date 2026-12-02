@@ -3,6 +3,7 @@
 #include "smol_config.h"
 #include "smol_motor_id.h"
 #include "smol_motor_jstore.h"
+#include "smol_motor_pstore.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_servo_loop.h"
@@ -10,10 +11,12 @@
 #include "pico_debug.h"
 
 #include "hardware/sync.h"
+#include "hardware/timer.h"
 #include "pico.h"
 
 #include <inttypes.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3876,6 +3879,223 @@ static int _seq_start(const dyn_stage_t* list, uint32_t n) {
 	return 0;
 }
 
+/*
+ * Stored motor model (smol_motor_pstore.h, /motor_param.bin). Core 0.
+ * _ps_saved: the record of the file (or of the model at boot, if there is no file). A model change that stays the same for DYN_PSTORE_HOLD_US starts the file write,
+ * when no test runs and the loop is off (smol_motor_dyn_core0_run). The hold time keeps a series of dyn_set commands in one write.
+ */
+#define DYN_PSTORE_HOLD_US (1000000u)
+
+static void _print_param(void);
+
+// the model at boot, before the stored model (dyn_pstore clear sets it again)
+static dyn_param_t _p_def;
+static bool _ps_init = false;
+static smol_pstore_rec_t _ps_saved;
+static smol_pstore_rec_t _ps_pend;
+static uint32_t _ps_t;
+// the last file write failed: _ps_saved is the model in RAM, not the file
+static bool _ps_write_err = false;
+
+static void _pstore_pack(smol_pstore_rec_t* r) {
+	memset(r, 0, sizeof(*r));
+	r->phases = _p.phases;
+	r->seq = _p.seq;
+	r->shared = _p.shared;
+	r->np = _p.np;
+	r->det_h = _p.det_h;
+	r->flags = (_res.theta0_valid ? SMOL_PSTORE_THETA0 : 0u) | (_res.spin_valid ? SMOL_PSTORE_SPIN : 0u) | (_res.psi_valid ? SMOL_PSTORE_PSI : 0u);
+	r->r = _p.r;
+	r->r_dt = _p.r_dt;
+	r->l = _p.l;
+	r->psi = _p.psi;
+	r->theta0 = _p.theta0;
+	for (int i = 0; i < SMOL_INL_N; ++i)
+		r->inl[i] = _p.inl[i];
+	r->t_adv = _p.t_adv;
+	r->tau_c = _p.tau_c;
+	r->b = _p.b;
+	r->tau_ci = _p.tau_ci;
+	r->b_i = _p.b_i;
+	r->j = _p.j;
+	r->j_sd = _p.j_sd;
+	r->j_kt = _res.j_kt;
+	// a result of this boot is a stored result after the next restart. The record has the stored value, thus a read record gives the same record again (no new write).
+	r->j_src = (_res.j_src == J_SRC_PULSES) ? J_SRC_ST_PULSES : (_res.j_src == J_SRC_RAMPS) ? J_SRC_ST_RAMPS : _res.j_src;
+	for (int h = 0; h < 2; ++h) {
+		r->det_a[h] = _res.det_a[h];
+		r->det_b[h] = _res.det_b[h];
+		r->rip_a[h] = _res.rip_a[h];
+		r->rip_b[h] = _res.rip_b[h];
+	}
+	r->det_th0 = _res.det_th0;
+	r->det_h_res = _res.det_h;
+	r->spin_fric = _res.spin_fric;
+}
+
+static bool _finite_all(const float* v, int n) {
+	for (int i = 0; i < n; ++i)
+		if (!isfinite(v[i]))
+			return false;
+	return true;
+}
+
+// the record has values that the tests and the FOC servo can use
+static bool _pstore_valid(const smol_pstore_rec_t* r) {
+	if (((r->phases != 2u) && (r->phases != 3u)) || (r->seq > 1u) || (r->shared > 2u) || (r->np < 1u) || (r->np > 1000u))
+		return false;
+	if ((r->det_h < 1u) || (r->det_h > 32u) || (r->det_h_res > 32u) || (r->j_src > J_SRC_ST_RAMPS))
+		return false;
+	if (!_finite_all(&r->r, (int)((offsetof(smol_pstore_rec_t, j_src) - offsetof(smol_pstore_rec_t, r)) / sizeof(float))))
+		return false;
+	if (!_finite_all(r->det_a, (int)((offsetof(smol_pstore_rec_t, det_h_res) - offsetof(smol_pstore_rec_t, det_a)) / sizeof(float))))
+		return false;
+	if (!_finite_all(r->rip_a, (int)((sizeof(smol_pstore_rec_t) - offsetof(smol_pstore_rec_t, rip_a)) / sizeof(float))))
+		return false;
+	return (r->r > 0.0f) && (r->l > 0.0f) && (r->psi > 0.0f) && (r->j >= 0.0f) && (r->j_sd >= 0.0f) && (r->theta0 >= 0.0f) && (r->theta0 <= 1.0f);
+}
+
+static void _pstore_apply(const smol_pstore_rec_t* r) {
+	_p.phases = r->phases;
+	_p.seq = r->seq;
+	_p.shared = r->shared;
+	_p.np = r->np;
+	_p.det_h = r->det_h;
+	_p.r = r->r;
+	_p.r_dt = r->r_dt;
+	_p.l = r->l;
+	_p.psi = r->psi;
+	// a theta0 near 1 rev can round to 1.0f (float of a value in [0, 1)): the same angle as 0
+	_p.theta0 = (r->theta0 >= 1.0f) ? 0.0f : r->theta0;
+	for (int i = 0; i < SMOL_INL_N; ++i)
+		_p.inl[i] = r->inl[i];
+	_p.t_adv = r->t_adv;
+	_p.tau_c = r->tau_c;
+	_p.b = r->b;
+	_p.tau_ci = r->tau_ci;
+	_p.b_i = r->b_i;
+	_p.j = r->j;
+	_p.j_sd = r->j_sd;
+	_res.theta0_valid = (r->flags & SMOL_PSTORE_THETA0) != 0u;
+	_res.spin_valid = (r->flags & SMOL_PSTORE_SPIN) != 0u;
+	_res.psi_valid = (r->flags & SMOL_PSTORE_PSI) != 0u;
+	_res.j_kt = r->j_kt;
+	_res.j_src = r->j_src;
+	for (int h = 0; h < 2; ++h) {
+		_res.det_a[h] = r->det_a[h];
+		_res.det_b[h] = r->det_b[h];
+		_res.rip_a[h] = r->rip_a[h];
+		_res.rip_b[h] = r->rip_b[h];
+	}
+	_res.det_th0 = r->det_th0;
+	_res.det_h = r->det_h_res;
+	_res.spin_fric = r->spin_fric;
+}
+
+static void _pstore_print_state(void) {
+	smol_pstore_rec_t r;
+	_pstore_pack(&r);
+	const bool same = (memcmp(&r, &_ps_saved, sizeof(r)) == 0);
+	info_println("motor model store: file %s, theta0 %s, spin test result %s, psi_m %s, J %.2f g cm^2 (%s)%s%s",
+		smol_motor_pstore_exists() ? "present" : "not present", _res.theta0_valid ? "known" : "not known", _res.spin_valid ? "known" : "not known",
+		_res.psi_valid ? "from the speed levels" : "not measured", 1e7 * (double)_p.j, _j_src_names[_res.j_src],
+		same ? "" : ", model changes not written yet (the write follows when no test runs and the loop is off)",
+		_ps_write_err ? ", the last file write failed: the file does not have the model in use (the next model change writes again)" : "");
+}
+
+int smol_motor_dyn_pstore_load(void) {
+	if (!_ps_init)
+		_p_def = _p;
+	smol_pstore_rec_t r;
+	const int e = smol_motor_pstore_read(&r);
+	int ret = 0;
+	if (e == 1)
+		info_println("motor model store: no stored model (the calibration: id_spin, id_dyn)");
+	else if (e < 0)
+		ret = -1;
+	else if (!_pstore_valid(&r)) {
+		err_println("motor model store: the stored model has values that are not possible, not used");
+		ret = -1;
+	}
+	else {
+		_pstore_apply(&r);
+		info_println("motor model store: stored model in use");
+		_print_param();
+	}
+	if (ret != 0)
+		err_println("motor model store: no stored model in use (the next model change writes a new file)");
+	// _ps_saved: at boot the model now in use (no write of the default model or of the read record), after a read record that record.
+	// A later load without a usable record keeps _ps_saved: a model change that is not written yet stays pending.
+	if (!_ps_init || ((e == 0) && (ret == 0))) {
+		_pstore_pack(&_ps_saved);
+		_ps_pend = _ps_saved;
+		_ps_write_err = false;
+	}
+	_ps_init = true;
+	return ret;
+}
+
+// core 0, no sequence: write the file after a model change
+static void _pstore_run(bool may_write) {
+	if (!_ps_init)
+		return;
+	smol_pstore_rec_t r;
+	_pstore_pack(&r);
+	if (memcmp(&r, &_ps_saved, sizeof(r)) == 0) {
+		_ps_pend = r;
+		return;
+	}
+	const uint32_t now = timer0_hw->timerawl;
+	if (memcmp(&r, &_ps_pend, sizeof(r)) != 0) {
+		_ps_pend = r;
+		_ps_t = now;
+		return;
+	}
+	if (!may_write || ((uint32_t)(now - _ps_t) < DYN_PSTORE_HOLD_US))
+		return;
+	const int w = smol_motor_pstore_write(&r);
+	if (w > 0)
+		return;
+	// written, or an error: no new try until the next model change (the model stays in RAM)
+	_ps_saved = r;
+	_ps_write_err = (w < 0);
+	if (w < 0)
+		warn_println("motor model store: the model is in use, but not saved");
+}
+
+// dyn_pstore clear: delete the file, and use the default model (the model before the file read, the test settings stay)
+static void _pstore_clear(void) {
+	// the file stays: the model in RAM stays too (a restart would read the file)
+	if (smol_motor_pstore_remove() != 0)
+		return;
+	const dyn_param_t keep = _p;
+	_p = _p_def;
+	_p.vbus = keep.vbus;
+	_p.i_max = keep.i_max;
+	_p.f_i = keep.f_i;
+	_p.f_w = keep.f_w;
+	_p.id_run = keep.id_run;
+	_p.skew = keep.skew;
+	_p.pwm_rip = keep.pwm_rip;
+	_p.kf = keep.kf;
+	_res.theta0_valid = false;
+	_res.spin_valid = false;
+	_res.psi_valid = false;
+	_res.j_kt = 0.0f;
+	_res.j_src = J_SRC_NONE;
+	memset(_res.det_a, 0, sizeof(_res.det_a));
+	memset(_res.det_b, 0, sizeof(_res.det_b));
+	memset(_res.rip_a, 0, sizeof(_res.rip_a));
+	memset(_res.rip_b, 0, sizeof(_res.rip_b));
+	_res.det_th0 = 0.0f;
+	_res.det_h = 0u;
+	_res.spin_fric = 0.0f;
+	_pstore_pack(&_ps_saved);
+	_ps_pend = _ps_saved;
+	_ps_write_err = false;
+	info_println("motor model store: default model in use (the calibration: id_spin, id_dyn)");
+}
+
 void smol_motor_dyn_cancel(void) {
 	if (_seq.active) {
 		_seq.active = false;
@@ -3889,8 +4109,10 @@ bool smol_motor_dyn_sequence_active(void) {
 
 void smol_motor_dyn_core0_run(void) {
 	if (!_seq.active) {
-		// stored J results: the file write when no test runs
-		smol_motor_jstore_core0_run(!smol_motor_id_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF));
+		// stored J results and the stored motor model: the file write when no test runs
+		const bool may_write = !smol_motor_id_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF);
+		smol_motor_jstore_core0_run(may_write);
+		_pstore_run(may_write);
 		return;
 	}
 	const smol_loop_state_t st = smol_servo_loop_state();
@@ -4279,6 +4501,20 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		else
 			warn_println("usage: dyn_jstore [clear pulses|clear ramps|clear all|load]");
 		info_println("motor dyn: J in use %.2f g cm^2 (sd %.2f), from: %s", 1e7 * (double)_p.j, 1e7 * (double)_p.j_sd, _j_src_names[_res.j_src]);
+	}
+	else if (!strcmp(cmd, "dyn_pstore")) {
+		// dyn_pstore: the state of the stored motor model. dyn_pstore load: read the file again and use it. dyn_pstore clear: delete the file and use the default model.
+		const bool idle = !_seq.active && !smol_motor_id_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF);
+		if ((args == NULL) || (args[0] == '\0'))
+			_pstore_print_state();
+		else if (!idle)
+			err_println("motor model store: dyn_pstore %s only while no test runs and the loop is off", args);
+		else if (!strcmp(args, "load"))
+			smol_motor_dyn_pstore_load();
+		else if (!strcmp(args, "clear"))
+			_pstore_clear();
+		else
+			warn_println("usage: dyn_pstore [load|clear]");
 	}
 	else if (!strcmp(cmd, "dyn_dump")) {
 		// dyn_dump [step] [count]: the angle samples of the last coast (counts, INL removed), each step-th sample, the first count samples (default all)

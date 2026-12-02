@@ -37,6 +37,7 @@ set(SIM_SOURCES
     ${FW_SRC}/smol_motor_id_kf.c
     ${FW_SRC}/smol_motor_dyn.c
     ${FW_SRC}/smol_motor_jstore.c
+    ${FW_SRC}/smol_motor_pstore.c
     ${FW_SRC}/smol_foc.c
     ${FW_SRC}/smol_ctl.c
     ${FW_SRC}/smol_motion.c

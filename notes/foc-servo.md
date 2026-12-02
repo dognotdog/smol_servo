@@ -18,7 +18,7 @@ Code: `firmware_rpico/src/smol_foc.c`, `smol_foc.h`, `smol_motor_param.h`. The s
 | `foc_dump [step]` | Prints the trace |
 | `foc_param`, `foc_set <name> <value>` | Configuration (only while the servo does not run) |
 
-Sequence after a reset: `drv_en`, `id_spin`, `id_speed`, `foc_start`. The parameters are in RAM only. `foc_start` needs θ0 from `id_spin` (or `dyn_set theta0_deg`). Without `id_speed`, ψ_m has the default value (a warning).
+Sequence after a reset: `drv_en`, `id_spin`, `id_speed`, `foc_start`. Since 2026-12-02 the motor model is stored in `/motor_param.bin` (`motor-id-dynamic.md` 6.25): after a restart, `foc_start` uses it without a new calibration. `foc_start` needs θ0 from `id_spin` (or `dyn_set theta0_deg`). Without `id_speed`, ψ_m has the default value (a warning).
 
 ## 2. Structure
 
