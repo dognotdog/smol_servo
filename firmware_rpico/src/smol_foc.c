@@ -34,6 +34,8 @@
 #define FOC_FLOOP ((float)SMOL_SERVO_LOOP_FREQ_HZ)
 #define FOC_CPT (16384u)
 #define FOC_TWO_PI (6.28318530718f)
+// counts per loop for 1 rad/s (1 / smol_ctl k_w): a multiplication, no division in the loop
+#define FOC_W_TO_V ((float)FOC_CPT / (FOC_TWO_PI * FOC_FLOOP))
 // start: the same settle and baseline as the stage 2 tests (smol_motor_dyn.c: DYN_SETTLE_LOOPS)
 #define FOC_SETTLE_LOOPS (2200u)
 #define FOC_BASE_LOOPS (1000u)
@@ -155,7 +157,9 @@ static volatile int32_t _cmd_x;
 
 // status windows: [0] loops, [1] sum e_x, [2] sum e_x^2, [3] max |e_x|, [4] sum w (rad/s), [5] sum i_q ref, [6] sum i_q, [7] sum i_d, [8] sum |u|, [9] position (counts from the start), [10] target (counts from the start), [11] trajectory speed (rev/s),
 // [12] sum i1, [13] sum i2 (winding currents in the fixed frame), [14] sum of the estimated load i_l, [15] sum of the estimated q voltage error v_e, [16] sum of delta (the print adds 1: a sum of values near 1 loses the delta resolution in long windows)
-static volatile float _win_f[FOC_WIN_RING][FOC_WIN_F];
+// Core 1 accumulates in the slot _win_count % FOC_WIN_RING and sets the next slot to zero, one element per loop (constant work in each loop, _win_add).
+// At the window end core 1 only increments _win_count. Core 0 reads a slot after _win_count (DMB), at most FOC_WIN_RING - 2 windows back.
+static float _win_f[FOC_WIN_RING][FOC_WIN_F];
 static volatile uint32_t _win_sat[FOC_WIN_RING];
 static volatile uint32_t _win_bad[FOC_WIN_RING];
 static volatile uint32_t _win_mode[FOC_WIN_RING];
@@ -165,7 +169,8 @@ static volatile uint32_t _win_count;
 static volatile uint32_t _win_loops;
 
 // trace: x_ref, x (counts from the trace start), w (rad/s), i_q ref, i_q (A), J / J_0 (1 + delta, negative in the stick state of the filter). Core 0 arms it, core 1 starts at the next setpoint (or at once) and records each _tr_dec-th loop.
-static float _tr[FOC_TRACE_N][6];
+// Core 1 writes the sample of each loop (constant work, _trace_add): to slot _tr_n while the trace runs, else to the spare slot FOC_TRACE_N. Core 1 owns _tr_n (it sets 0 at the start).
+static float _tr[FOC_TRACE_N + 1][6];
 static volatile bool _tr_arm;
 static volatile bool _tr_now;
 static volatile uint32_t _tr_dec;
@@ -180,6 +185,7 @@ static struct {
 	// settle and baseline
 	// sum for the current baseline of each sample (A, smol_ctl_s.base)
 	float base_sum[SMOL_SERVO_PHASES][2];
+	float base_sq[SMOL_SERVO_PHASES][2];
 	uint32_t base_n;
 	bool win_set;
 	uint32_t win0;
@@ -204,9 +210,10 @@ static struct {
 	// controller
 	float iq_last;
 	uint32_t sat;
-	// status window
-	float wa[FOC_WIN_F];
-	uint32_t w_sat, w_bad;
+	// status window: saturated loops since the start, the counts of w_sat and of the encoder errors (smol_ctl_s.w_bad) at the window start, the next element to set to zero
+	uint32_t w_sat;
+	uint32_t sat0, bad0;
+	uint32_t wz;
 	// trace
 	bool tr_on;
 	uint32_t tr_k;
@@ -260,23 +267,31 @@ static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_
 			_s.win0 = n;
 			_s.win_ang = _s.still_f;
 			_s.base_n = 0;
-			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 				_s.base_sum[p][0] = _s.base_sum[p][1] = 0.0f;
+				_s.base_sq[p][0] = _s.base_sq[p][1] = 0.0f;
+			}
 		}
 	}
 	const uint32_t k = n - _s.win0;
-	// baseline of each sample: all terminals at cc 625, both samples valid
+	// baseline of each sample and its variance (the current filter noise, smol_ctl.c): all terminals at cc 625, both samples valid
 	if (k >= FOC_SETTLE_LOOPS - FOC_BASE_LOOPS) {
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			_s.base_sum[p][0] += amps[p][0];
-			_s.base_sum[p][1] += amps[p][1];
+			for (size_t j = 0; j < 2u; ++j) {
+				_s.base_sum[p][j] += amps[p][j];
+				_s.base_sq[p][j] += amps[p][j] * amps[p][j];
+			}
 		}
 		_s.base_n += 1u;
 	}
 	if (_s.win_set && (k + 1u >= FOC_SETTLE_LOOPS)) {
+		const float ni = 1.0f / (float)_s.base_n;
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			_cs.base[p][0] = _s.base_sum[p][0] / (float)_s.base_n;
-			_cs.base[p][1] = _s.base_sum[p][1] / (float)_s.base_n;
+			for (size_t j = 0; j < 2u; ++j) {
+				const float mu = _s.base_sum[p][j] * ni;
+				_cs.base[p][j] = mu;
+				_cs.base_var[p][j] = __builtin_fmaxf(_s.base_sq[p][j] * ni - mu * mu, 0.0f);
+			}
 		}
 		return true;
 	}
@@ -289,7 +304,7 @@ static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_
 static void __not_in_flash_func(_ref_to_est)(void) {
 	_s.xr_i = _cs.est_i;
 	_s.xr_f = _cs.est_f;
-	_s.v = _clampf(_cs.w / _ck.k_w, _k.v_max);
+	_s.v = _clampf(_cs.w * FOC_W_TO_V, _k.v_max);
 }
 
 // the setpoint of core 0, if a new one is complete. Returns true if a setpoint was applied.
@@ -386,64 +401,65 @@ static void __not_in_flash_func(_traj_step)(void) {
 	_s.xr_f = xf - (float)k;
 }
 
+// status window: the same work in each loop (no copy at the window end, see _win_f)
 static void __not_in_flash_func(_win_add)(float ex, float wm, float iq_ref, float iq, float id, float um, float i1, float i2) {
-	float* wa = _s.wa;
+	const uint32_t wc = _win_count;
+	const uint32_t slot = wc % FOC_WIN_RING;
+	float* const wa = _win_f[slot];
 	wa[0] += 1.0f;
 	wa[1] += ex;
 	wa[2] += ex * ex;
-	if (_absf(ex) > wa[3])
-		wa[3] = _absf(ex);
+	const float ax = _absf(ex);
+	wa[3] = (ax > wa[3]) ? ax : wa[3];
 	wa[4] += wm;
 	wa[5] += iq_ref;
 	wa[6] += iq;
 	wa[7] += id;
 	wa[8] += um;
+	// the end values: the values of the last loop of the window
+	wa[9] = (float)(_cs.est_i - _s.x0) + _cs.est_f;
+	wa[10] = (float)(_s.xt - _s.x0);
+	wa[11] = _s.v * (FOC_FLOOP / (float)FOC_CPT);
 	wa[12] += i1;
 	wa[13] += i2;
 	wa[14] += _cs.kl;
 	wa[15] += _cs.ve;
 	wa[16] += _cs.dj;
-	if ((uint32_t)wa[0] >= _win_loops) {
-		const uint32_t slot = _win_count % FOC_WIN_RING;
-		wa[9] = (float)(_cs.est_i - _s.x0) + _cs.est_f;
-		wa[10] = (float)(_s.xt - _s.x0);
-		wa[11] = _s.v * (FOC_FLOOP / (float)FOC_CPT);
-		for (uint32_t i = 0; i < FOC_WIN_F; ++i) {
-			_win_f[slot][i] = wa[i];
-			wa[i] = 0.0f;
-		}
-		_win_sat[slot] = _s.w_sat;
-		_win_bad[slot] = _cs.w_bad;
-		_win_mode[slot] = (uint32_t)_s.mode;
-		_win_n[slot] = _s.n;
-		_s.w_sat = 0;
-		_cs.w_bad = 0;
-		__dmb();
-		_win_count += 1u;
-	}
+	_win_sat[slot] = _s.w_sat - _s.sat0;
+	_win_bad[slot] = _cs.w_bad - _s.bad0;
+	_win_mode[slot] = (uint32_t)_s.mode;
+	_win_n[slot] = _s.n;
+	// one element of the next slot to zero: a window has at least 100 loops, thus the next slot is zero at the window end
+	const uint32_t z = _s.wz;
+	_win_f[(wc + 1u) % FOC_WIN_RING][z] = 0.0f;
+	_s.wz = (z + 1u < FOC_WIN_F) ? (z + 1u) : 0u;
+	// window end: the next slot becomes the accumulator
+	const bool end = (wa[0] >= (float)_win_loops);
+	_s.sat0 = end ? _s.w_sat : _s.sat0;
+	_s.bad0 = end ? _cs.w_bad : _s.bad0;
+	__dmb();
+	_win_count = wc + (uint32_t)end;
 }
 
+// trace: the same work in each loop (see _tr). Slot n keeps the sample of the loop with tr_k == 0, then n advances.
 static void __not_in_flash_func(_trace_add)(float wm, float iq_ref, float iq) {
-	if (!_s.tr_on)
-		return;
-	if (_s.tr_k == 0u) {
-		const uint32_t n = _tr_n;
-		if (n >= FOC_TRACE_N) {
-			_s.tr_on = false;
-			return;
-		}
-		_tr[n][0] = (float)(_s.xr_i - _s.tr_x0) + _s.xr_f;
-		_tr[n][1] = (float)(_cs.est_i - _s.tr_x0) + _cs.est_f;
-		_tr[n][2] = wm;
-		_tr[n][3] = iq_ref;
-		_tr[n][4] = iq;
-		_tr[n][5] = _cs.stk ? -(1.0f + _cs.dj) : (1.0f + _cs.dj);
-		__dmb();
-		_tr_n = n + 1u;
-	}
-	_s.tr_k += 1u;
-	if (_s.tr_k >= _tr_dec)
-		_s.tr_k = 0;
+	const uint32_t n = _tr_n;
+	const bool on = _s.tr_on;
+	float* const t = _tr[on ? n : FOC_TRACE_N];
+	t[0] = (float)(_s.xr_i - _s.tr_x0) + _s.xr_f;
+	t[1] = (float)(_cs.est_i - _s.tr_x0) + _cs.est_f;
+	t[2] = wm;
+	t[3] = iq_ref;
+	t[4] = iq;
+	const float jj = 1.0f + _cs.dj;
+	t[5] = _cs.stk ? -jj : jj;
+	const uint32_t k = _s.tr_k;
+	const uint32_t adv = (on && (k == 0u)) ? 1u : 0u;
+	_s.tr_k = (on && (k + 1u < _tr_dec)) ? (k + 1u) : 0u;
+	const uint32_t n1 = n + adv;
+	_s.tr_on = on && (n1 < FOC_TRACE_N);
+	__dmb();
+	_tr_n = n1;
 }
 
 void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, smol_bridge_out_t* out, uint32_t mag_raw) {
@@ -454,6 +470,7 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	const uint32_t n = _s.n;
 	_s.n = n + 1u;
 	smol_ctl_enc_update(mag_raw);
+	SMOL_LOOP_GPIO_MARK();
 	if (_cs.bad_run > FOC_ENC_BAD_MAX) {
 		_fault(FOC_FAULT_ENCODER, (float)_cs.bad_run, out);
 		return;
@@ -472,6 +489,7 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	// terminal currents, Clarke, Park, Kalman measurement update (smol_ctl.c)
 	smol_ctl_meas_t mi;
 	const int p_ab = smol_ctl_measure(amps, sel, FOC_ABORT_A, &mi);
+	SMOL_LOOP_GPIO_MARK();
 	if (p_ab >= 0) {
 		_fault(FOC_FAULT_CURRENT, _cs.a[p_ab], out);
 		return;
@@ -484,13 +502,16 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	if (_take_cmd() && _tr_arm) {
 		_tr_arm = false;
 		_s.tr_on = true;
+		_s.tr_k = 0u;
+		_tr_n = 0u;
 	}
 	if (_tr_now) {
 		_tr_now = false;
 		_s.tr_on = true;
+		_s.tr_k = 0u;
+		_tr_n = 0u;
 	}
-	if (_s.tr_on && (_tr_n == 0u) && (_s.tr_k == 0u))
-		_s.tr_x0 = _cs.est_i;
+	_s.tr_x0 = (_s.tr_on && (_tr_n == 0u) && (_s.tr_k == 0u)) ? _cs.est_i : _s.tr_x0;
 
 	// reference
 	float ex = 0.0f;
@@ -536,21 +557,24 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	}
 
 	// output frame of this loop, feedforward: detent and ripple (all modes). The module adds the friction (not in the torque mode), then the LQR law, the output and the Kalman prediction (smol_ctl.c).
+	SMOL_LOOP_GPIO_MARK();
 	smol_ctl_frame();
 	const float y_det = smol_ctl_det_y();
+	SMOL_LOOP_GPIO_MARK();
 	const bool torque = (_s.mode == FOC_TORQUE);
 	const float w_ref = _s.v * _ck.k_w;
 	smol_ctl_res_t r;
 	smol_ctl_control(torque, _s.iq_set + y_det, _s.acc, ex, w_ref, y_det, out, &r);
+	SMOL_LOOP_GPIO_MARK();
 	const float i_dem = r.i_dem;
 	_s.iq_last = i_dem;
-	if (r.sat)
-		_s.w_sat += 1u;
+	_s.w_sat += r.sat ? 1u : 0u;
 
 	_win_add(ex, wm, i_dem, mi.iq, mi.id, r.um, mi.i1, mi.i2);
 	_trace_add(wm, i_dem, mi.iq);
 	if (_s.mode == FOC_MOTION)
 		smol_motion_core1_log(t_mot, p_mot, ex, i_dem);
+	SMOL_LOOP_GPIO_MARK();
 }
 
 /**
@@ -566,8 +590,8 @@ static uint32_t _dump_i, _dump_step;
 static bool _dumping;
 
 static void _print_cfg(void) {
-	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_lz %.2f A/sqrt(s), lz_w %.2f rev/s, kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_x %.2f counts, kf_xs %.1f us, kf_j %.3f /sqrt(s), j_sd %.2f",
-		_lqg.lqr_i, _lqg.lqr_x, _lqg.lqr_w, _lqg.lqr_u, _lqg.kf_v, _lqg.kf_t, _lqg.kf_l, _lqg.kf_lz, _lqg.lz_w, _lqg.kf_e, _lqg.kf_i, _lqg.kf_x, _lqg.kf_xs, _lqg.kf_j, _lqg.j_sd);
+	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_lz %.2f A/sqrt(s), lz_w %.2f rev/s, kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_b %.3f A/sqrt(s), kf_x %.2f counts, kf_xs %.1f us, kf_j %.3f /sqrt(s), j_sd %.2f",
+		_lqg.lqr_i, _lqg.lqr_x, _lqg.lqr_w, _lqg.lqr_u, _lqg.kf_v, _lqg.kf_t, _lqg.kf_l, _lqg.kf_lz, _lqg.lz_w, _lqg.kf_e, _lqg.kf_i, _lqg.kf_b, _lqg.kf_x, _lqg.kf_xs, _lqg.kf_j, _lqg.j_sd);
 	const char* i_src = "";
 	const float i_max = _i_max_eff(&i_src);
 	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_ekf %d, j_exp %d, j_gate %.2f rev/s, emf_a %d, j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, fric_w %d, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
@@ -627,6 +651,7 @@ static int _prepare(void) {
 	_k.w_trip = FOC_TWO_PI * _cfg.w_trip;
 	memset(&_s, 0, sizeof(_s));
 	smol_ctl_reset();
+	memset(_win_f, 0, sizeof(_win_f));
 	_s.cmd_seen = _cmd_seq;
 	_win_loops = _cfg.win_loops;
 	_win_read = _win_count;
@@ -741,6 +766,8 @@ static void _core0_run(void) {
 		if (ph == FOC_PH_RUN) {
 			info_println("foc: running (%.1f ms settle), baseline A %.1f B %.1f C %.1f mA, position hold at %.4f rev (encoder)",
 				1e3f * (float)_s.n / FOC_FLOOP, 500.0f * (_cs.base[0][0] + _cs.base[0][1]), 500.0f * (_cs.base[1][0] + _cs.base[1][1]), 500.0f * (_cs.base[2][0] + _cs.base[2][1]), (float)_s.x0 / (float)FOC_CPT);
+			info_println("foc: current sample noise (sd, mA, the current filter weights): A0 %.1f A1 %.1f B0 %.1f B1 %.1f C0 %.1f C1 %.1f",
+				1e3f * sqrtf(_cs.base_var[0][0]), 1e3f * sqrtf(_cs.base_var[0][1]), 1e3f * sqrtf(_cs.base_var[1][0]), 1e3f * sqrtf(_cs.base_var[1][1]), 1e3f * sqrtf(_cs.base_var[2][0]), 1e3f * sqrtf(_cs.base_var[2][1]));
 		}
 		else if (ph == FOC_PH_FAULT) {
 			const foc_fault_t f = _s.fault;
@@ -759,8 +786,9 @@ static void _core0_run(void) {
 		return;
 	}
 	const uint32_t wc = _win_count;
-	if (wc - _win_read > FOC_WIN_RING)
-		_win_read = wc - FOC_WIN_RING;
+	// slot wc accumulates, slot wc + 1 is set to zero: core 0 reads at most FOC_WIN_RING - 2 windows back
+	if (wc - _win_read > FOC_WIN_RING - 2u)
+		_win_read = wc - (FOC_WIN_RING - 2u);
 	while (_win_read != wc) {
 		__dmb();
 		if (_log_on)
@@ -819,7 +847,8 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "kf_lz") && (v >= 0.0)) _lqg.kf_lz = (float)v;
 	else if (!strcmp(name, "lz_w") && pos) _lqg.lz_w = (float)v;
 	else if (!strcmp(name, "kf_e") && pos) _lqg.kf_e = (float)v;
-	else if (!strcmp(name, "kf_i") && pos) _lqg.kf_i = (float)v;
+	else if (!strcmp(name, "kf_i") && (v >= 0.0)) _lqg.kf_i = (float)v;
+	else if (!strcmp(name, "kf_b") && (v >= 0.0)) _lqg.kf_b = (float)v;
 	else if (!strcmp(name, "kf_x") && pos) _lqg.kf_x = (float)v;
 	else if (!strcmp(name, "kf_xs") && (v >= 0.0) && (v <= 1000.0)) _lqg.kf_xs = (float)v;
 	else if (!strcmp(name, "kf_j")) _lqg.kf_j = (float)v;
@@ -931,6 +960,23 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			info_println("foc: pulse correction: %" PRIu32 " pulses, step model %.4f (-) %.4f (+) counts per loop^2 (start %.4f), height %.0f mA (start %.0f), last width %.2f loops",
 				_cs.p_cnt, (double)_cs.p_a[0], (double)_cs.p_a[1], (double)_ck.p_a0, 1e3 * (double)_cs.p_i, 1e3 * (double)_ck.p_i0, (double)_cs.p_n);
 	}
+#ifdef SMOL_CTL_BENCH
+	else if (!strcmp(cmd, "ctl_bench")) {
+		// ctl_bench [n]: cycles of the current filter with test values (bench build, the FOC off)
+		double v[1] = {1000};
+		_args_f(args, v, 1);
+		if (_running) {
+			warn_println("ctl_bench: stop the FOC first");
+			return true;
+		}
+		uint32_t c_min[3];
+		float c_mean[3];
+		smol_ctl_bench((uint32_t)v[0], c_min, c_mean);
+		info_println("ctl_bench: %u calls, cycles min / mean: _cf_update %u / %.1f, smol_ctl_measure %u / %.1f, smol_isense_ripple %u / %.1f",
+			(unsigned)v[0], (unsigned)c_min[0], (double)c_mean[0], (unsigned)c_min[1], (double)c_mean[1], (unsigned)c_min[2], (double)c_mean[2]);
+		smol_servo_loop_bench((uint32_t)v[0]);
+	}
+#endif
 	else if (!strcmp(cmd, "foc_log")) {
 		// foc_log [ms]: print each status window (0: off). The window length changes at once.
 		double v[1] = {_log_on ? 1e3 * (double)_cfg.win_loops / (double)FOC_FLOOP : 0.0};
@@ -953,7 +999,9 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			return true;
 		}
 		_tr_dec = (uint32_t)v[0];
-		_tr_n = 0;
+		// core 1 owns _tr_n while the FOC runs (it sets 0 at the trace start). Else core 0 sets it (no stale trace in foc_dump).
+		if (!_running)
+			_tr_n = 0;
 		__dmb();
 		if (now)
 			_tr_now = true;
@@ -979,7 +1027,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			return true;
 		}
 		if (_set_cfg(args) != 0)
-			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_lz|lz_w|kf_e|kf_i|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|j_ekf|j_exp|j_gate|emf_a|j_cal|j_an|j_wth|j_ww|j_lo|fric_w|stick|stick_k|stick_y|hold_ki|hold_tau|hold_tol|pulse|pulse_k|pulse_tol|pulse_ms|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, 0/1, ms)");
+			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_lz|lz_w|kf_e|kf_i|kf_b|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|j_ekf|j_exp|j_gate|emf_a|j_cal|j_an|j_wth|j_ww|j_lo|fric_w|stick|stick_k|stick_y|hold_ki|hold_tau|hold_tol|pulse|pulse_k|pulse_tol|pulse_ms|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, 0/1, ms)");
 		else
 			_print_cfg();
 	}

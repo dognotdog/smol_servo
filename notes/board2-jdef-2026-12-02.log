@@ -1,0 +1,2095 @@
+### 07:49:22 port 2 (board 1) off
+### 07:49:25 firmware fw_jdef.uf2
+The device was rebooted to start the application.
+### 0.3 s: send help
+
+DBG 3.897327 process_line: 
+DBG 3.899907 process_command: 
+WRN 3.903010 unknown command: 
+DBG 4.000247 bar 4.000246
+DBG 4.002653 t_chip 29.380
+DBG 4.005172 vbus 21.014, vdd 10.295
+### 0.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 4.334139 process_line: drv_en
+DBG 4.337238 process_command: drv_en
+DBG 4.341771 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000e FACTORY_CONF 0x0000000e
+INF 4.356316 TMC6200 enabled, VS 21000 mV
+### 1.2 s: send dyn_set phases 3
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set phdyn_set phadyn_set phasdyn_set phasedyn_set phasesdyn_set phases dyn_set phases 3dyn_set phases 3
+DBG 4.769289 process_line: dyn_set phases 3
+DBG 4.773261 process_command: dyn_set
+INF 4.776824 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 4.799535 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 5.000437 bar 5.000437
+DBG 5.002851 t_chip 29.380
+DBG 5.005353 vbus 20.994, vdd 10.295
+DBG 5.022907 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 5.031143 PD request accepted
+DBG 5.031173 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 475 us
+INF 5.099150 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 5.099214 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 508 us
+### 1.6 s: send dyn_set np 4
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ndyn_set npdyn_set np dyn_set np 4dyn_set np 4
+DBG 5.191403 process_line: dyn_set np 4
+DBG 5.195028 process_command: dyn_set
+INF 5.198636 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 5.221238 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 2.0 s: send dyn_set r 1.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r dyn_set r 1dyn_set r 1.dyn_set r 1.1dyn_set r 1.1
+DBG 5.613374 process_line: dyn_set r 1.1
+DBG 5.617092 process_command: dyn_set
+INF 5.620709 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 5.643271 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 6.000489 bar 6.000488
+DBG 6.002903 t_chip 28.911
+DBG 6.005397 vbus 20.994, vdd 10.299
+### 2.4 s: send dyn_set r_dt 0.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r_dyn_set r_ddyn_set r_dtdyn_set r_dt dyn_set r_dt 0dyn_set r_dt 0.dyn_set r_dt 0.1dyn_set r_dt 0.1
+DBG 6.042628 process_line: dyn_set r_dt 0.1
+DBG 6.046601 process_command: dyn_set
+INF 6.050217 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 6.072775 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 2.9 s: send dyn_set l_mh 0.75
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ldyn_set l_dyn_set l_mdyn_set l_mhdyn_set l_mh dyn_set l_mh 0dyn_set l_mh 0.dyn_set l_mh 0.7dyn_set l_mh 0.75dyn_set l_mh 0.75
+DBG 6.468741 process_line: dyn_set l_mh 0.75
+DBG 6.472804 process_command: dyn_set
+INF 6.476410 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 6.498973 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 3.3 s: send dyn_set psi_mwb 7.0
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set psdyn_set psidyn_set psi_dyn_set psi_mdyn_set psi_mwdyn_set psi_mwbdyn_set psi_mwb dyn_set psi_mwb 7dyn_set psi_mwb 7.dyn_set psi_mwb 7.0dyn_set psi_mwb 7.0
+DBG 6.895346 process_line: dyn_set psi_mwb 7.0
+DBG 6.899598 process_command: dyn_set
+INF 6.903198 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 6.925760 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 7.000524 bar 7.000523
+DBG 7.002938 t_chip 29.848
+DBG 7.005425 vbus 21.053, vdd 10.295
+### 3.7 s: send id_spin 1000
+iidid_id_sid_spid_spiid_spinid_spin id_spin 1id_spin 10id_spin 100id_spin 1000id_spin 1000
+DBG 7.310627 process_line: id_spin 1000
+DBG 7.314249 process_command: id_spin
+INF 7.318972 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 21.01 V
+DBG 7.332841 loop state request motor_id
+DBG 8.000581 bar 8.000580
+DBG 8.002992 t_chip 29.380
+DBG 8.005491 vbus 20.935, vdd 10.273
+DBG 9.000619 bar 9.000618
+DBG 9.003020 t_chip 28.911
+DBG 9.005513 vbus 20.935, vdd 10.295
+DBG 10.000631 bar 10.000631
+DBG 10.003205 t_chip 29.380
+DBG 10.005785 vbus 20.935, vdd 10.278
+DBG 10.023036 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 10.031345 PD request accepted
+DBG 10.031374 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 464 us
+INF 10.099065 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 10.099133 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 511 us
+DBG 11.000692 bar 11.000691
+DBG 11.003272 t_chip 29.380
+DBG 11.005867 vbus 20.915, vdd 10.295
+DBG 12.000740 bar 12.000740
+DBG 12.003318 t_chip 29.848
+DBG 12.005897 vbus 20.974, vdd 10.295
+DBG 13.000845 bar 13.000845
+DBG 13.003421 t_chip 29.380
+DBG 13.005998 vbus 20.875, vdd 10.290
+DBG 14.000878 bar 14.000878
+DBG 14.003450 t_chip 28.911
+DBG 14.006026 vbus 20.935, vdd 10.303
+DBG 15.000919 bar 15.000919
+DBG 15.003493 t_chip 29.848
+DBG 15.006071 vbus 20.954, vdd 10.303
+DBG 15.023142 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 15.031404 PD request accepted
+DBG 15.031435 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 457 us
+INF 15.098524 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 15.098583 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 491 us
+DBG 16.001001 bar 16.001001
+DBG 16.003583 t_chip 29.380
+DBG 16.006175 vbus 20.935, vdd 10.286
+DBG 17.001070 bar 17.001070
+DBG 17.003641 t_chip 29.380
+DBG 17.006219 vbus 20.895, vdd 10.286
+DBG 18.001148 bar 18.001148
+DBG 18.003722 t_chip 29.380
+DBG 18.006303 vbus 20.915, vdd 10.282
+DBG 19.001202 bar 19.001202
+DBG 19.003777 t_chip 29.380
+DBG 19.006351 vbus 20.935, vdd 10.282
+DBG 20.001294 bar 20.001293
+DBG 20.003866 t_chip 28.911
+DBG 20.006442 vbus 20.954, vdd 10.295
+DBG 20.023158 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 20.031413 PD request accepted
+DBG 20.031441 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 453 us
+INF 20.098193 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 20.098253 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 492 us
+DBG 20.342960 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -135.70 / -96.97 B -131.37 / 22.47 C -115.49 / -7.33 mA
+INF 20.358892 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260201 valid, 0 not valid, i rms 0.885 / 0.882 A
+INF 20.372487 motor dyn: spin: forward part: encoder +16382 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 20.435112 motor dyn: spin: INL 4/turn (28.65 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 20.529822 motor dyn: spin: theta0 -152.40 deg el. (before 0.00), mean i_q forward 183.73 mA, back -183.06 mA: friction 183.39 mA = 7.703 mN m (k_t 0.0420 N m/A from psi 7.00 mWb), offset 0.33 mA
+INF 20.547399 motor dyn: spin: torque current harmonic 1 per electrical period: 40.00 mA = 1.680 mN m, theta_det 142.20 deg el. (of 360)
+INF 20.559513 motor dyn: spin: torque current harmonic 2 per electrical period: 9.53 mA = 0.400 mN m, theta_det 51.61 deg el. (of 180)
+INF 20.571435 motor dyn: spin: torque current harmonic 6 per electrical period: 255.41 mA = 10.727 mN m, theta_det 0.09 deg el. (of 60)
+INF 20.583439 motor dyn: spin: torque current harmonic 12 per electrical period: 43.17 mA = 1.813 mN m, theta_det 0.17 deg el. (of 30)
+INF 20.595393 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 255.46 mA, sd 2.31 mA, min 252.73, max 258.11 mA
+INF 20.607417 motor dyn: spin: encoder INL 1/turn 19.63 counts at -139.9 deg, 2/turn 11.77 counts at 63.4 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 4.60 counts
+INF 20.624622 motor dyn: spin: parameters set: theta0 207.60 deg el., INL. Detent (h 6, 12) kept for the coast fit
+DBG 20.634810 loop state request off
+INF 20.638169 motor dyn: sequence done
+### 17.1 s: send id_dyn
+iidid_id_did_dyid_dynid_dyn
+DBG 20.681024 process_line: id_dyn
+DBG 20.684224 process_command: id_dyn
+INF 20.687820 motor dyn: J start value 40.63 g cm^2, sd 0.25 g cm^2, from the stored ramps result (J 41.14 g cm^2 at k_t 0.0425 N m/A, now k_t 0.0420 N m/A, 9 results)
+INF 20.702664 motor dyn: id_dyn: no J pulses, start J 40.63 g cm^2 from: stored ramps result (id_dyn full: with the J pulses)
+INF 20.714313 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 21.05 V
+DBG 20.728264 loop state request motor_id
+DBG 21.001377 bar 21.001376
+DBG 21.003966 t_chip 29.380
+DBG 21.006552 vbus 20.915, vdd 10.273
+DBG 22.001438 bar 22.001437
+DBG 22.004020 t_chip 29.380
+DBG 22.006595 vbus 20.935, vdd 10.290
+DBG 23.001548 bar 23.001547
+DBG 23.004127 t_chip 29.848
+DBG 23.006702 vbus 20.935, vdd 10.282
+DBG 24.001616 bar 24.001615
+DBG 24.004191 t_chip 29.848
+DBG 24.006770 vbus 20.915, vdd 10.282
+DBG 25.001805 bar 25.001804
+DBG 25.004378 t_chip 29.380
+DBG 25.006953 vbus 20.895, vdd 10.286
+DBG 25.023246 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 25.031656 PD request accepted
+DBG 25.031687 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 468 us
+INF 25.097966 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 25.098032 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 503 us
+DBG 26.001841 bar 26.001840
+DBG 26.004419 t_chip 30.316
+DBG 26.007006 vbus 20.895, vdd 10.286
+DBG 27.001901 bar 27.001900
+DBG 27.004478 t_chip 29.380
+DBG 27.007056 vbus 20.895, vdd 10.286
+DBG 28.001940 bar 28.001940
+DBG 28.004515 t_chip 29.848
+DBG 28.007092 vbus 20.915, vdd 10.312
+DBG 29.001943 bar 29.001943
+DBG 29.004518 t_chip 29.848
+DBG 29.007097 vbus 20.895, vdd 10.290
+DBG 30.002052 bar 30.002051
+DBG 30.004629 t_chip 29.848
+DBG 30.007205 vbus 20.935, vdd 10.295
+DBG 30.023245 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 30.031505 PD request accepted
+DBG 30.031537 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 458 us
+INF 30.098161 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 30.098221 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 493 us
+DBG 31.002097 bar 31.002096
+DBG 31.004676 t_chip 29.848
+DBG 31.007260 vbus 20.895, vdd 10.295
+DBG 32.002210 bar 32.002210
+DBG 32.004785 t_chip 30.316
+DBG 32.007366 vbus 20.935, vdd 10.303
+DBG 33.002264 bar 33.002264
+DBG 33.004841 t_chip 28.911
+DBG 33.007418 vbus 20.954, vdd 10.299
+DBG 33.744479 motor dyn: settle 2321 loops, current baseline (sample 0 / sample 1) A -60.50 / -13.98 B -59.39 / 91.91 C -10.63 / 98.95 mA
+INF 33.760133 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260322 valid, 0 not valid, i rms 0.881 / 0.879 A
+INF 33.773728 motor dyn: spin: forward part: encoder +16384 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 33.836335 motor dyn: spin: INL 4/turn (33.74 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 33.931061 motor dyn: spin: theta0 -152.58 deg el. (before 207.60), mean i_q forward 183.02 mA, back -182.63 mA: friction 182.82 mA = 7.679 mN m (k_t 0.0420 N m/A from psi 7.00 mWb), offset 0.19 mA
+INF 33.948792 motor dyn: spin: torque current harmonic 1 per electrical period: 46.86 mA = 1.968 mN m, theta_det 161.82 deg el. (of 360)
+INF 33.960909 motor dyn: spin: torque current harmonic 2 per electrical period: 11.51 mA = 0.484 mN m, theta_det 54.17 deg el. (of 180)
+INF 33.972921 motor dyn: spin: torque current harmonic 6 per electrical period: 256.41 mA = 10.769 mN m, theta_det 0.28 deg el. (of 60)
+INF 33.984933 motor dyn: spin: torque current harmonic 12 per electrical period: 43.82 mA = 1.840 mN m, theta_det 0.32 deg el. (of 30)
+INF 33.996886 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 256.49 mA, sd 3.93 mA, min 252.81, max 262.27 mA
+INF 34.008907 motor dyn: spin: encoder INL 1/turn 19.91 counts at -141.4 deg, 2/turn 8.65 counts at 53.5 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 2.57 counts
+INF 34.026021 motor dyn: spin: parameters set: theta0 207.42 deg el., INL. Detent (h 6, 12) kept for the coast fit
+DBG 34.036208 loop state request off
+INF 34.040014 motor dyn: speed levels, 17 segments, approx. 45.5 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 21.03 V, |u| limit 11.66 V
+DBG 34.053580 loop state request motor_id
+DBG 34.057408 bar 34.057405
+DBG 34.059974 t_chip 29.848
+DBG 34.062549 vbus 20.935, vdd 10.295
+DBG 35.023325 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 35.031642 PD request accepted
+DBG 35.031678 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 471 us
+DBG 35.057440 bar 35.057440
+DBG 35.060022 t_chip 29.848
+DBG 35.062613 vbus 20.935, vdd 10.312
+INF 35.098219 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 35.098284 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 504 us
+DBG 36.057515 bar 36.057515
+DBG 36.060095 t_chip 30.316
+DBG 36.062684 vbus 20.935, vdd 10.299
+DBG 37.057537 bar 37.057537
+DBG 37.060112 t_chip 30.784
+DBG 37.062691 vbus 20.915, vdd 10.290
+DBG 38.057653 bar 38.057653
+DBG 38.060229 t_chip 29.848
+DBG 38.062808 vbus 20.915, vdd 10.290
+DBG 39.057746 bar 39.057745
+DBG 39.060322 t_chip 30.316
+DBG 39.062900 vbus 20.935, vdd 10.290
+DBG 40.023414 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 40.031682 PD request accepted
+DBG 40.031710 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 458 us
+DBG 40.057816 bar 40.057816
+DBG 40.060395 t_chip 29.848
+DBG 40.062981 vbus 20.915, vdd 10.303
+INF 40.098214 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 40.098272 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 489 us
+DBG 41.057902 bar 41.057902
+DBG 41.060480 t_chip 29.848
+DBG 41.063066 vbus 20.974, vdd 10.278
+DBG 42.057949 bar 42.057948
+DBG 42.060525 t_chip 29.848
+DBG 42.063103 vbus 20.935, vdd 10.278
+DBG 43.058023 bar 43.058023
+DBG 43.060598 t_chip 29.380
+DBG 43.063181 vbus 20.915, vdd 10.286
+DBG 44.058085 bar 44.058085
+DBG 44.060660 t_chip 29.848
+DBG 44.063242 vbus 20.954, vdd 10.303
+DBG 45.023468 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 45.031725 PD request accepted
+DBG 45.031755 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 454 us
+DBG 45.058101 bar 45.058100
+DBG 45.060676 t_chip 29.380
+DBG 45.063262 vbus 20.954, vdd 10.286
+INF 45.099081 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 45.099137 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 488 us
+DBG 46.058149 bar 46.058149
+DBG 46.060731 t_chip 30.316
+DBG 46.063316 vbus 20.915, vdd 10.299
+DBG 47.058250 bar 47.058250
+DBG 47.060825 t_chip 29.848
+DBG 47.063400 vbus 20.915, vdd 10.290
+DBG 48.058344 bar 48.058344
+DBG 48.060917 t_chip 29.848
+DBG 48.063495 vbus 20.935, vdd 10.303
+DBG 49.058391 bar 49.058390
+DBG 49.060968 t_chip 30.316
+DBG 49.063544 vbus 20.935, vdd 10.282
+DBG 50.023578 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 50.031834 PD request accepted
+DBG 50.031863 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 456 us
+DBG 50.058433 bar 50.058432
+DBG 50.061008 t_chip 30.316
+DBG 50.063593 vbus 20.974, vdd 10.278
+INF 50.099293 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 50.099346 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 484 us
+DBG 51.058536 bar 51.058536
+DBG 51.061118 t_chip 30.316
+DBG 51.063705 vbus 20.737, vdd 10.278
+DBG 52.058648 bar 52.058648
+DBG 52.061223 t_chip 30.316
+DBG 52.063804 vbus 20.915, vdd 10.312
+DBG 53.058733 bar 53.058733
+DBG 53.061310 t_chip 30.316
+DBG 53.063890 vbus 20.935, vdd 10.278
+DBG 54.058752 bar 54.058752
+DBG 54.061327 t_chip 30.316
+DBG 54.063905 vbus 20.717, vdd 10.278
+DBG 55.023642 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 55.031900 PD request accepted
+DBG 55.031929 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 455 us
+DBG 55.058859 bar 55.058859
+DBG 55.061435 t_chip 29.848
+DBG 55.064021 vbus 20.460, vdd 10.299
+INF 55.099011 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 55.099070 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 490 us
+DBG 56.058880 bar 56.058880
+DBG 56.061462 t_chip 30.316
+DBG 56.064048 vbus 20.954, vdd 10.312
+DBG 57.059047 bar 57.059047
+DBG 57.061623 t_chip 30.316
+DBG 57.064204 vbus 20.935, vdd 10.303
+DBG 58.059050 bar 58.059050
+DBG 58.061626 t_chip 29.848
+DBG 58.064204 vbus 20.935, vdd 10.295
+DBG 59.059111 bar 59.059111
+DBG 59.061689 t_chip 29.848
+DBG 59.064264 vbus 20.915, vdd 10.303
+DBG 60.023663 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 60.031920 PD request accepted
+DBG 60.031948 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 456 us
+DBG 60.059229 bar 60.059229
+DBG 60.061808 t_chip 29.848
+DBG 60.064395 vbus 20.954, vdd 10.286
+INF 60.098696 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 60.098752 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 489 us
+DBG 61.059310 bar 61.059310
+DBG 61.061894 t_chip 30.316
+DBG 61.064481 vbus 20.935, vdd 10.295
+DBG 62.059326 bar 62.059326
+DBG 62.061904 t_chip 29.380
+DBG 62.064483 vbus 20.895, vdd 10.282
+DBG 63.059440 bar 63.059440
+DBG 63.062017 t_chip 29.848
+DBG 63.064593 vbus 20.954, vdd 10.278
+DBG 64.059525 bar 64.059525
+DBG 64.062100 t_chip 28.911
+DBG 64.064680 vbus 20.935, vdd 10.278
+DBG 65.023703 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 65.031958 PD request accepted
+DBG 65.031986 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 453 us
+DBG 65.059528 bar 65.059528
+DBG 65.062107 t_chip 30.316
+DBG 65.064692 vbus 20.935, vdd 10.286
+INF 65.098148 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 65.098210 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 494 us
+DBG 66.059645 bar 66.059644
+DBG 66.062225 t_chip 29.848
+DBG 66.064809 vbus 20.935, vdd 10.286
+DBG 67.059741 bar 67.059741
+DBG 67.062319 t_chip 30.316
+DBG 67.064897 vbus 20.915, vdd 10.278
+DBG 68.059804 bar 68.059804
+DBG 68.062380 t_chip 30.316
+DBG 68.064955 vbus 20.915, vdd 10.290
+DBG 69.059847 bar 69.059846
+DBG 69.062421 t_chip 30.784
+DBG 69.064997 vbus 20.895, vdd 10.286
+DBG 70.023894 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 70.032156 PD request accepted
+DBG 70.032187 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 458 us
+DBG 70.059952 bar 70.059951
+DBG 70.062530 t_chip 30.784
+DBG 70.065107 vbus 20.915, vdd 10.282
+INF 70.099285 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 70.099341 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 488 us
+DBG 71.059963 bar 71.059963
+DBG 71.062545 t_chip 29.848
+DBG 71.065135 vbus 20.954, vdd 10.282
+DBG 72.060070 bar 72.060070
+DBG 72.062645 t_chip 30.784
+DBG 72.065228 vbus 20.856, vdd 10.278
+DBG 73.060143 bar 73.060143
+DBG 73.062718 t_chip 30.784
+DBG 73.065301 vbus 20.836, vdd 10.290
+DBG 74.060264 bar 74.060263
+DBG 74.062840 t_chip 30.316
+DBG 74.065423 vbus 20.697, vdd 10.273
+DBG 75.023912 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 75.032170 PD request accepted
+DBG 75.032199 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 456 us
+DBG 75.060344 bar 75.060344
+DBG 75.062922 t_chip 30.316
+DBG 75.065503 vbus 20.776, vdd 10.290
+INF 75.099189 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 75.099251 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 493 us
+DBG 76.060380 bar 76.060379
+DBG 76.062960 t_chip 30.316
+DBG 76.065552 vbus 20.915, vdd 10.299
+DBG 77.060399 bar 77.060398
+DBG 77.062976 t_chip 30.316
+DBG 77.065557 vbus 20.954, vdd 10.295
+DBG 78.060415 bar 78.060415
+DBG 78.062991 t_chip 29.848
+DBG 78.065567 vbus 20.935, vdd 10.316
+DBG 79.060486 bar 79.060485
+DBG 79.063061 t_chip 30.316
+DBG 79.065638 vbus 20.875, vdd 10.290
+DBG 79.666946 motor dyn: settle 2265 loops, current baseline (sample 0 / sample 1) A -11.81 / 36.79 B -35.13 / 121.44 C 48.75 / 154.92 mA
+INF 79.679183 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 79.703715 motor dyn: speed:  0  +0.499 +0.0001 +0.1083    -0.00   +14.63    0  friction current   +91.49 mA
+INF 79.713687 motor dyn: speed:  1  +0.999 +0.0035 +0.2547    +0.01   +60.48    0  friction current   +88.11 mA
+INF 79.723643 motor dyn: speed:  2  +1.497 -0.0002 +0.3818    +0.01   +90.12    0  friction current   +89.14 mA
+INF 79.733595 motor dyn: speed:  3  +2.499 -0.0026 +0.5719    -0.01   +96.15    0  friction current   +85.23 mA
+INF 79.743554 motor dyn: speed:  4 +12.000 -0.0100 +2.2713    -0.02  +121.20    0  friction current  +120.44 mA
+INF 79.753508 motor dyn: speed:  5 +18.001 -0.0174 +3.3480    +0.00  +128.63    0  friction current  +128.34 mA
+INF 79.763459 motor dyn: speed:  6 +24.002 -0.0245 +4.4234    -0.00  +123.18    0  friction current  +123.27 mA
+INF 79.773412 motor dyn: speed:  7 +30.002 -0.0347 +5.4957    +0.02  +136.57    0  friction current  +136.70 mA
+INF 79.783372 motor dyn: speed:  8  -0.499 +0.0043 -0.1063    -0.00   -16.15    0  friction current   -92.06 mA
+INF 79.793330 motor dyn: speed:  9  -0.998 +0.0111 -0.2470    +0.01   -57.41    0  friction current   -86.96 mA
+INF 79.803285 motor dyn: speed: 10  -1.499 +0.0011 -0.3794    +0.01   -90.13    0  friction current   -86.93 mA
+INF 79.813247 motor dyn: speed: 11  -2.504 -0.0021 -0.5720    -0.01   -94.48    0  friction current   -83.79 mA
+INF 79.823200 motor dyn: speed: 12 -12.001 -0.0100 -2.2704    -0.00  -120.53    0  friction current  -119.74 mA
+INF 79.833153 motor dyn: speed: 13 -18.001 -0.0171 -3.3444    -0.01  -127.49    0  friction current  -127.30 mA
+INF 79.843110 motor dyn: speed: 14 -23.998 -0.0243 -4.4153    -0.02  -121.01    0  friction current  -121.02 mA
+INF 79.853062 motor dyn: speed: 15 -29.998 -0.0359 -5.4857    +0.00  -131.42    0  friction current  -131.51 mA
+INF 79.863195 motor dyn: speed: psi_m 7.0934 mWb (R 1.100 Ohm fixed, rms 10.14 mV), with R free: psi_m 7.0586 mWb, R 1.253 Ohm (rms 6.37 mV)
+INF 79.875881 motor dyn: speed: frame error eps0 0.011 deg el., speed term 11.47 us: delay t_d 267.7 us (output advance 279.2 us, timing 279.2 us, current advance 143.9 us), rms 6.51 mV
+INF 79.892282 motor dyn: speed: t_d - timing -11.5 us (timing sd 0.008 us). L sensitivity of t_d -27.7 us/mH (model L 0.750 mH): t_d = timing at L 0.336 mH. t_d sets no parameter
+INF 79.908326 motor dyn: speed: with the iron-loss term a |w_e|: t_d 280.8 us (sd 2.3, t_d - timing +1.6 us), iron-loss current a psi / L 81.3 mA (sd 13.7, model L 0.750 mH), flux lag 0.49 deg el., eps0 0.011 deg el., rms 3.39 mV (without the term 6.51 mV). Sets no parameter
+INF 79.932663 motor dyn: speed: friction from the measured current: tau_c 3.756 mN m, B 0.0114 mN m s (0.0713 mN m per rev/s), rms 0.293 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 79.953849 motor dyn: speed: detent torque current (J 4.06e-06 kg m^2): level  w rev/s  h 6: amplitude mA, phase deg (of the h phi frame), J part mA  h 12: amplitude mA, phase deg
+INF 79.970047 motor dyn: speed: detent  0  +0.499   185.30    -0.7  44.95    10.61   +80.2
+INF 79.978214 motor dyn: speed: detent  1  +0.999   186.34    +0.6  54.79    12.23   +78.4
+INF 79.986345 motor dyn: speed: detent  2  +1.497   190.38    +2.4  59.80    17.38   +70.6
+INF 79.994466 motor dyn: speed: detent  8  -0.499   185.27    -2.0  44.99    12.31   -82.6
+INF 80.002582 motor dyn: speed: detent  9  -0.998   187.14    -3.8  53.76    16.48   -79.5
+INF 80.010705 motor dyn: speed: detent 10  -1.499   188.94    -5.0  59.68    18.34   -76.9
+INF 80.018877 motor dyn: speed: detent with J free: h 6 178.31 mA, phase -1.4 deg, J 4.84e-06 kg m^2 (J used: 4.06e-06)
+INF 80.029561 motor dyn: speed: detent mean: h 6 187.04 mA, phase -1.4 deg, sd of the levels 8.44 mA; h 12 3.36 mA, phase -21.6 deg. Spin test: h 6 256.41 mA, phase -1.7 deg
+INF 80.044949 motor dyn: J 4.063e-06 -> 4.117e-06 kg m^2 (k_t 0.0426 N m/A from psi_m 7.0934 mWb)
+INF 80.053683 motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)
+INF 80.066535 motor dyn: speed: parameters set: psi_m 7.0934 mWb, theta0 207.43 deg el., current friction tau_ci 3.756 mN m, B_i 0.0114 mN m s (output advance 279.2 us, not changed)
+DBG 80.082585 loop state request off
+INF 80.086405 motor dyn: speed ramps 6.0 <-> 24.0 rev/s at 576 rev/s^2, 63 segments, approx. 8.5 s, J start value 4.12e-06 kg m^2, k_t 0.0426 N m/A
+DBG 80.099591 loop state request motor_id
+DBG 80.103416 bar 80.103412
+DBG 80.105982 t_chip 30.784
+DBG 80.108559 vbus 20.875, vdd 10.278
+DBG 80.112670 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 80.121169 PD request accepted
+DBG 80.121200 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 474 us
+INF 80.187510 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 80.187578 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 507 us
+DBG 81.103528 bar 81.103528
+DBG 81.106107 t_chip 30.316
+DBG 81.108699 vbus 20.915, vdd 10.278
+DBG 82.103600 bar 82.103600
+DBG 82.106173 t_chip 30.316
+DBG 82.108756 vbus 20.915, vdd 10.295
+DBG 83.103692 bar 83.103692
+DBG 83.106268 t_chip 30.316
+DBG 83.108848 vbus 20.915, vdd 10.286
+DBG 84.103696 bar 84.103696
+DBG 84.106271 t_chip 30.316
+DBG 84.108856 vbus 20.935, vdd 10.282
+DBG 85.103811 bar 85.103810
+DBG 85.106388 t_chip 30.316
+DBG 85.108965 vbus 20.994, vdd 10.282
+DBG 85.112982 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 85.121352 PD request accepted
+DBG 85.121385 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 463 us
+INF 85.187266 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 85.187327 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 495 us
+DBG 86.103829 bar 86.103829
+DBG 86.106409 t_chip 30.784
+DBG 86.109000 vbus 20.895, vdd 10.295
+DBG 87.103880 bar 87.103880
+DBG 87.106456 t_chip 30.316
+DBG 87.109042 vbus 20.994, vdd 10.290
+DBG 88.103915 bar 88.103915
+DBG 88.106494 t_chip 30.316
+DBG 88.109075 vbus 20.935, vdd 10.269
+DBG 89.103925 bar 89.103925
+DBG 89.106500 t_chip 30.316
+DBG 89.109077 vbus 20.935, vdd 10.295
+DBG 89.167784 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A 83.34 / 129.38 B -0.12 / 154.98 C 99.66 / 212.75 mA
+INF 89.182625 motor dyn: ramps: J of each ramp (g cm^2): 41 41 43 41 41 40 41 41 41 39 40 40 41 41 40 40 41 42 43 40 43 39 41 41 39 40 42 40 39 41 42 40 41 42 41 42 43 41 40 41. 0 loops at the voltage limit
+INF 89.200813 motor dyn: ramps: J 4.087e-06 kg m^2 (40.87 g cm^2), up 40.90, down 40.85 g cm^2, 40 ramps, sd of one ramp 1.02 g cm^2 (sd of the mean 0.16), k_t 0.0426 N m/A
+INF 89.216129 motor dyn: ramps: (up - down) / 2 0.03 g cm^2: friction error or a speed-dependent torque
+INF 89.225367 motor dyn: ramps: parameter set: J 4.087e-06 kg m^2, sd 0.22 g cm^2 (sd of the mean 0.16, (up - down) / 2 0.03, (J - J before) / 2 -0.15, J before 41.17 g cm^2 from: stored ramps result)
+INF 89.243063 motor J store: ramps result stored: J 40.87 g cm^2, sd 0.22 g cm^2 (the file write follows when the loop is off)
+DBG 89.254307 loop state request off
+INF 89.258041 motor dyn: coast from 30.00 rev/s, bridge off for 0.20 s, J 4.087e-06 kg m^2, k_t 0.0426 N m/A
+DBG 89.267828 loop state request motor_id
+DBG 90.103975 bar 90.103974
+DBG 90.106562 t_chip 30.784
+DBG 90.109153 vbus 20.954, vdd 10.278
+DBG 90.113216 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 90.121637 PD request accepted
+DBG 90.121670 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 476 us
+INF 90.188459 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 90.188523 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 503 us
+DBG 91.104042 bar 91.104042
+DBG 91.106623 t_chip 30.784
+DBG 91.109215 vbus 20.816, vdd 10.286
+DBG 91.382027 motor dyn: settle 2283 loops, current baseline (sample 0 / sample 1) A 84.43 / 174.82 B 26.49 / 182.53 C 94.38 / 203.27 mA
+INF 94.888649 motor dyn: coast: start 29.721 rev/s, 95.1 ms to 30 % (1902 samples, 0 not valid), 1.802 turns: tau_c 4.458 +- 0.014 mN m, B 0.0099 +- 0.0001 mN m s, detent scale -0.8798 +- 0.0717, rms 11.21 counts (J 4.087e-06 fixed)
+INF 94.909173 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: -138.65 mA (model 187.04 mA x s_det -0.8798 x tau_ci / tau_c 0.8426, mean speed 18.95 rev/s); J that agrees with the speed-level friction: 3.444e-06 kg m^2
+DBG 95.199707 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 95.601638 PD request accepted
+DBG 95.601676 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 480 us
+INF 95.602277 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 95.602336 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 487 us
+DBG 95.602493 PD RX 3 messages in one run, 401425 us since the last run
+DBG 100.570077 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 100.997686 PD request accepted
+DBG 100.997724 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 469 us
+INF 100.998316 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 100.998363 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 473 us
+DBG 100.998517 PD RX 3 messages in one run, 427103 us since the last run
+INF 103.361208 motor dyn: coast: detent phase check: rms 11.19 / 11.21 / 11.18 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 103.374758 motor dyn: coast: 1 forward, 0 back: tau_c 4.458 mN m (forward 4.458, back 0.000), B 0.0099 mN m s (forward 0.0099, back 0.0000): parameters set
+DBG 103.388897 loop state request off
+INF 103.392734 motor dyn: coast from -30.00 rev/s, bridge off for 0.20 s, J 4.087e-06 kg m^2, k_t 0.0426 N m/A
+DBG 103.402737 loop state request motor_id
+DBG 103.406650 bar 103.406646
+DBG 103.409391 t_chip 30.316
+DBG 103.412059 vbus 20.915, vdd 10.295
+DBG 104.406668 bar 104.406668
+DBG 104.409426 t_chip 30.316
+DBG 104.412096 vbus 20.935, vdd 10.290
+DBG 105.406682 bar 105.406682
+DBG 105.409433 t_chip 30.784
+DBG 105.412105 vbus 20.974, vdd 10.286
+INF 105.532802 motor dyn: settle phase 130 ms (the rotor moved at the start)
+DBG 105.539680 motor dyn: settle 2600 loops, current baseline (sample 0 / sample 1) A 7.43 / 56.77 B -66.89 / 97.38 C -2.30 / 111.83 mA
+DBG 105.722733 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 105.897209 PD request accepted
+DBG 105.897249 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 478 us
+INF 105.897844 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 105.897894 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 478 us
+DBG 105.898052 PD RX 3 messages in one run, 173979 us since the last run
+INF 108.647199 motor dyn: coast: start -30.347 rev/s, 95.7 ms to 30 % (1914 samples, 0 not valid), -1.850 turns: tau_c 3.795 +- 0.018 mN m, B 0.0143 +- 0.0001 mN m s, detent scale 1.7001 +- 0.1091, rms 10.66 counts (J 4.087e-06 fixed)
+INF 108.667890 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 314.75 mA (model 187.04 mA x s_det 1.7001 x tau_ci / tau_c 0.9898, mean speed 19.33 rev/s); J that agrees with the speed-level friction: 4.046e-06 kg m^2
+DBG 110.900415 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 111.268099 PD request accepted
+DBG 111.268139 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 471 us
+INF 111.268742 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 111.268794 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 484 us
+DBG 111.268951 PD RX 3 messages in one run, 367182 us since the last run
+INF 115.447184 motor dyn: coast: detent phase check: rms 10.61 / 10.66 / 10.61 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 115.460727 motor dyn: coast: 1 forward, 1 back: tau_c 4.126 mN m (forward 4.458, back 3.795), B 0.0121 mN m s (forward 0.0099, back 0.0143): parameters set
+DBG 115.474865 loop state request off
+INF 115.478708 motor dyn: coast from 30.00 rev/s, bridge off for 0.20 s, J 4.087e-06 kg m^2, k_t 0.0426 N m/A
+DBG 115.488599 loop state request motor_id
+DBG 115.492511 bar 115.492507
+DBG 115.495253 t_chip 30.784
+DBG 115.497918 vbus 20.935, vdd 10.282
+DBG 115.900516 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 115.908921 PD request accepted
+DBG 115.908954 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 472 us
+INF 115.975420 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 115.975481 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 495 us
+DBG 116.492643 bar 116.492642
+DBG 116.495397 t_chip 29.380
+DBG 116.498081 vbus 20.935, vdd 10.278
+DBG 117.492694 bar 117.492693
+DBG 117.495446 t_chip 30.784
+DBG 117.498118 vbus 21.033, vdd 10.295
+DBG 117.603294 motor dyn: settle 2290 loops, current baseline (sample 0 / sample 1) A -45.34 / 16.26 B -61.75 / 91.92 C -17.85 / 90.93 mA
+INF 121.039581 motor dyn: coast: start 29.707 rev/s, 89.8 ms to 30 % (1797 samples, 0 not valid), 1.760 turns: tau_c 4.666 +- 0.022 mN m, B 0.0081 +- 0.0002 mN m s, detent scale -0.6493 +- 0.0872, rms 10.15 counts (J 4.087e-06 fixed)
+INF 121.060183 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: -97.76 mA (model 187.04 mA x s_det -0.6493 x tau_ci / tau_c 0.8050, mean speed 19.59 rev/s); J that agrees with the speed-level friction: 3.290e-06 kg m^2
+DBG 121.082903 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 121.295429 PD request accepted
+DBG 121.295470 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 482 us
+INF 121.296072 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 121.296124 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 482 us
+DBG 121.296280 PD RX 3 messages in one run, 212023 us since the last run
+DBG 126.444715 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 126.846690 PD request accepted
+DBG 126.846732 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 473 us
+INF 126.847324 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 126.847370 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 472 us
+DBG 126.847525 PD RX 3 messages in one run, 401472 us since the last run
+INF 128.887295 motor dyn: coast: detent phase check: rms 10.14 / 10.15 / 10.17 counts at -5 / 0 / +5 deg: best shift -4.1 deg (h phi frame)
+INF 128.899707 motor dyn: coast: 2 forward, 1 back: tau_c 4.178 mN m (forward 4.562, back 3.795), B 0.0117 mN m s (forward 0.0090, back 0.0143): parameters set
+DBG 128.913845 loop state request off
+INF 128.917676 motor dyn: coast from -30.00 rev/s, bridge off for 0.20 s, J 4.087e-06 kg m^2, k_t 0.0426 N m/A
+DBG 128.927658 loop state request motor_id
+DBG 128.931573 bar 128.931569
+DBG 128.934315 t_chip 30.784
+DBG 128.936985 vbus 20.954, vdd 10.290
+DBG 129.931617 bar 129.931617
+DBG 129.934371 t_chip 30.316
+DBG 129.937040 vbus 20.895, vdd 10.278
+DBG 130.931684 bar 130.931684
+DBG 130.934436 t_chip 30.784
+DBG 130.937111 vbus 21.033, vdd 10.278
+INF 131.048710 motor dyn: settle phase 121 ms (the rotor moved at the start)
+DBG 131.055586 motor dyn: settle 2418 loops, current baseline (sample 0 / sample 1) A -27.02 / -7.22 B -86.12 / 74.49 C -29.20 / 83.14 mA
+DBG 131.794953 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 132.014923 PD request accepted
+DBG 132.014966 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 485 us
+INF 132.015563 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 132.015616 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 480 us
+DBG 132.015774 PD RX 3 messages in one run, 219471 us since the last run
+INF 134.158091 motor dyn: coast: start -30.300 rev/s, 96.9 ms to 30 % (1938 samples, 0 not valid), -1.865 turns: tau_c 3.970 +- 0.012 mN m, B 0.0129 +- 0.0001 mN m s, detent scale 0.9487 +- 0.0674, rms 11.26 counts (J 4.087e-06 fixed)
+INF 134.178767 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 167.88 mA (model 187.04 mA x s_det 0.9487 x tau_ci / tau_c 0.9460, mean speed 19.24 rev/s); J that agrees with the speed-level friction: 3.867e-06 kg m^2
+DBG 137.037044 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 137.409408 PD request accepted
+DBG 137.409447 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 474 us
+INF 137.410045 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 137.410096 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 481 us
+DBG 137.410255 PD RX 3 messages in one run, 371861 us since the last run
+INF 141.349735 motor dyn: coast: detent phase check: rms 11.25 / 11.26 / 11.25 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 141.363274 motor dyn: coast: 2 forward, 2 back: tau_c 4.222 mN m (forward 4.562, back 3.882), B 0.0113 mN m s (forward 0.0090, back 0.0136): parameters set
+DBG 141.377413 loop state request off
+INF 141.381246 motor dyn: coast from 30.00 rev/s, bridge off for 0.20 s, J 4.087e-06 kg m^2, k_t 0.0426 N m/A
+DBG 141.391148 loop state request motor_id
+DBG 141.395062 bar 141.395058
+DBG 141.397805 t_chip 30.784
+DBG 141.400471 vbus 20.895, vdd 10.278
+DBG 142.037089 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 142.045602 PD request accepted
+DBG 142.045634 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 475 us
+INF 142.113221 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 142.113282 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 496 us
+DBG 142.395165 bar 142.395164
+DBG 142.397918 t_chip 30.784
+DBG 142.400597 vbus 20.954, vdd 10.295
+DBG 143.395174 bar 143.395173
+DBG 143.397925 t_chip 29.848
+DBG 143.400593 vbus 21.033, vdd 10.278
+DBG 143.501260 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -30.22 / 33.00 B -75.26 / 80.08 C -42.71 / 64.84 mA
+DBG 147.169600 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+INF 147.601707 motor dyn: coast: start 29.915 rev/s, 96.8 ms to 30 % (1937 samples, 0 not valid), 1.839 turns: tau_c 4.523 +- 0.012 mN m, B 0.0092 +- 0.0001 mN m s, detent scale -0.5874 +- 0.0862, rms 10.52 counts (J 4.087e-06 fixed)
+INF 147.622293 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: -91.24 mA (model 187.04 mA x s_det -0.5874 x tau_ci / tau_c 0.8304, mean speed 18.99 rev/s); J that agrees with the speed-level friction: 3.394e-06 kg m^2
+DBG 147.645843 PD request accepted
+DBG 147.645877 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 471 us
+INF 147.646475 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 147.646528 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 483 us
+DBG 147.646686 PD RX 3 messages in one run, 475740 us since the last run
+DBG 152.460506 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 152.893743 PD request accepted
+DBG 152.893780 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 467 us
+INF 152.894378 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 152.894431 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 481 us
+DBG 152.894584 PD RX 3 messages in one run, 432741 us since the last run
+INF 156.563426 motor dyn: coast: detent phase check: rms 10.52 / 10.52 / 10.53 counts at -5 / 0 / +5 deg: best shift -0.3 deg (h phi frame)
+INF 156.575838 motor dyn: coast: 3 forward, 2 back: tau_c 4.216 mN m (forward 4.549, back 3.882), B 0.0114 mN m s (forward 0.0091, back 0.0136): parameters set
+DBG 156.589973 loop state request off
+INF 156.593807 motor dyn: coast from -30.00 rev/s, bridge off for 0.20 s, J 4.087e-06 kg m^2, k_t 0.0426 N m/A
+DBG 156.603791 loop state request motor_id
+DBG 156.607703 bar 156.607699
+DBG 156.610442 t_chip 30.316
+DBG 156.613110 vbus 20.954, vdd 10.278
+DBG 157.460576 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 157.469090 PD request accepted
+DBG 157.469121 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 471 us
+INF 157.534987 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 157.535047 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 494 us
+DBG 157.607798 bar 157.607798
+DBG 157.610554 t_chip 30.316
+DBG 157.613236 vbus 20.915, vdd 10.290
+DBG 158.607871 bar 158.607871
+DBG 158.610622 t_chip 30.784
+DBG 158.613292 vbus 20.994, vdd 10.290
+INF 158.725035 motor dyn: settle phase 121 ms (the rotor moved at the start)
+DBG 158.731912 motor dyn: settle 2422 loops, current baseline (sample 0 / sample 1) A -48.74 / -21.36 B -106.49 / 54.43 C -47.32 / 64.88 mA
+INF 161.711059 motor dyn: coast: start -30.338 rev/s, 95.7 ms to 30 % (1915 samples, 0 not valid), -1.853 turns: tau_c 3.891 +- 0.012 mN m, B 0.0137 +- 0.0001 mN m s, detent scale 0.7762 +- 0.0543, rms 11.04 counts (J 4.087e-06 fixed)
+INF 161.731731 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 140.13 mA (model 187.04 mA x s_det 0.7762 x tau_ci / tau_c 0.9652, mean speed 19.36 rev/s); J that agrees with the speed-level friction: 3.945e-06 kg m^2
+DBG 162.474383 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 162.821020 PD request accepted
+DBG 162.821061 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 477 us
+INF 162.821667 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 162.821718 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 485 us
+DBG 162.821878 PD RX 3 messages in one run, 346143 us since the last run
+DBG 167.793780 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 168.118594 PD request accepted
+DBG 168.118633 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 471 us
+INF 168.119228 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 168.119277 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 476 us
+INF 169.176111 motor dyn: coast: detent phase check: rms 11.05 / 11.04 / 11.03 counts at -5 / 0 / +5 deg: best shift +41.5 deg (h phi frame)
+INF 169.188609 motor dyn: coast: 3 forward, 3 back: tau_c 4.217 mN m (forward 4.549, back 3.885), B 0.0114 mN m s (forward 0.0091, back 0.0137): parameters set
+DBG 169.202748 loop state request off
+INF 169.206197 motor dyn: sequence done
+DBG 169.209835 bar 169.209832
+DBG 169.212573 t_chip 30.784
+DBG 169.215238 vbus 20.994, vdd 10.286
+DBG 168.119432 PD RX 3 messages in one run, 324311 us since the last run
+INF 169.232142 motor J store: /motor_j.bin written, 76 bytes
+DBG 170.209837 bar 170.209836
+DBG 170.212609 t_chip 30.784
+DBG 170.215331 vbus 20.994, vdd 10.278
+### exit 0
+### 07:52:21 J test sequence
+### 0.3 s: send help
+hhehelhelphelp
+DBG 170.636834 process_line: help
+DBG 170.639946 process_command: help
+WRN 170.643565 unknown command: help
+### 0.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 171.065347 process_line: drv_en
+DBG 171.068623 process_command: drv_en
+INF 171.072306 TMC6200 already enabled
+DBG 171.210029 bar 171.210029
+DBG 171.212791 t_chip 30.784
+DBG 171.215490 vbus 20.994, vdd 10.282
+### 1.2 s: send foc_set v_max 6.5
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set vfoc_set v_foc_set v_mfoc_set v_mafoc_set v_maxfoc_set v_max foc_set v_max 6foc_set v_max 6.foc_set v_max 6.5foc_set v_max 6.5
+DBG 171.507818 process_line: foc_set v_max 6.5
+DBG 171.512047 process_command: foc_set
+INF 171.515933 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 171.543562 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 6.50 rev/s, a_max 50.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.50 rev/s, emf_a 0, j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 1.3 s: send foc_set a_max 1500
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set afoc_set a_foc_set a_mfoc_set a_mafoc_set a_maxfoc_set a_max foc_set a_max 1foc_set a_max 15foc_set a_max 150foc_set a_max 1500foc_set a_max 1500
+DBG 171.662317 process_line: foc_set a_max 1500
+DBG 171.666648 process_command: foc_set
+INF 171.670498 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 171.698112 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 6.50 rev/s, a_max 1500.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.50 rev/s, emf_a 0, j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 1.5 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 171.804349 process_line: foc_start
+DBG 171.807891 process_command: foc_start
+INF 171.812837 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 171.835786 foc: LQG: current filter: each valid sample, state [i_d, v_ed, i_q, v_eq, b] at the mean sample time (60.3 us before the state). Process noise per loop: i 33.4 mA, v_e 0.71 mV, b 0.71 mA. Sample noise: the baseline window plus kf_i 0.000 A
+INF 171.858213 foc: LQG: mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 40.9 g cm^2, J estimate on, delta sd 0.01, random walk 0.020 / sqrt(s)
+INF 171.872144 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 17.5 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 171.890480 foc: LQG: delta start sd 0.005 (calibration), limit 1.000
+INF 171.896981 foc: LQG: LQR at J_0 (11, 9 steps) q: f_i 0.936 V/A, f_p 0.0624, f_th 42.08 V/rad, f_w 0.1313 V s/rad, g 2.104 V/A. Current only: f_i 0.342 V/A, f_p 0.0236, g 1.468 V/A
+INF 171.913360 foc: motor: 3-phase A B C, np 4, R 1.100 Ohm, L 0.750 mH, psi_m 7.0934 mWb (k_t 0.0426 N m/A), theta0 207.43 deg el., t_adv 279.2 us, J 4.087e-06 kg m^2, tau_ci 3.756 mN m, B_i 0.0114 mN m s
+INF 171.931501 foc: |u| max 11.65 V
+INF 171.934779 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 171.962364 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 6.50 rev/s, a_max 1500.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.50 rev/s, emf_a 0, j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 172.006550 loop state request control
+INF 172.010338 foc: start: settle and current baseline, then position hold
+INF 172.116546 foc: running (110.1 ms settle), baseline A -51.1 B -30.4 C -3.9 mA, position hold at 0.3093 rev (encoder)
+INF 172.127305 foc: current sample noise (sd, mA, the current filter weights): A0 98.6 A1 108.5 B0 32.5 B1 29.7 C0 29.7 C1 30.2
+DBG 172.210186 bar 172.210185
+DBG 172.212939 t_chip 30.784
+DBG 172.215609 vbus 20.935, vdd 10.316
+DBG 172.793872 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 172.802283 PD request accepted
+DBG 172.802315 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 475 us
+INF 172.869518 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 172.869584 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 509 us
+DBG 173.210229 bar 173.210229
+DBG 173.212982 t_chip 30.784
+DBG 173.215661 vbus 20.915, vdd 10.312
+### 3.0 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 173.275978 process_line: foc_status
+DBG 173.279610 process_command: foc_status
+INF 173.283710 foc: 1.21 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.08 rms 0.92 max 2.48 counts, w -0.001 rev/s, i_q 2.4 mA (ref 1.7), i_d 4.1 mA, load 2.3 mA, v_e 0.016 V, |u| 0.03 V, i1 -0.1 i2 -4.8 mA, sat 0, enc bad 0, J 40.9 g cm^2
+INF 173.307276 foc: J estimate: J 40.9 g cm^2, sd 0.9 (start 40.9)
+### 3.4 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 173.710975 process_line: loop_end_delay 0
+DBG 173.715123 process_command: loop_end_delay
+INF 173.719389 loop end delay set to 0 clocks
+DBG 174.210303 bar 174.210303
+DBG 174.213054 t_chip 30.316
+DBG 174.215731 vbus 20.974, vdd 10.286
+### 4.1 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 174.441967 process_line: foc_status
+DBG 174.445584 process_command: foc_status
+INF 174.449613 foc: 2.41 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.12 rms 0.91 max 2.80 counts, w -0.001 rev/s, i_q -3.4 mA (ref -3.3), i_d 0.4 mA, load -2.5 mA, v_e 0.011 V, |u| 0.03 V, i1 -3.1 i2 1.4 mA, sat 0, enc bad 0, J 40.9 g cm^2
+INF 174.473253 foc: J estimate: J 40.9 g cm^2, sd 1.3 (start 40.9)
+### 4.6 s: send mot_enable
+mmomotmot_mot_emot_enmot_enamot_enabmot_enablmot_enablemot_enable
+DBG 174.873590 process_line: mot_enable
+DBG 174.877214 process_command: mot_enable
+INF 174.881549 mot: enabled, origin at the position reference, hold
+DBG 175.210418 bar 175.210417
+DBG 175.213173 t_chip 31.721
+DBG 175.215853 vbus 20.895, vdd 10.286
+### 5.5 s: send mot_move 0.3 600
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.3mot_move 0.3 mot_move 0.3 6mot_move 0.3 60mot_move 0.3 600mot_move 0.3 600
+DBG 175.852418 process_line: mot_move 0.3 600
+DBG 175.856566 process_command: mot_move
+INF 175.860907 mot: push ok queued=1
+DBG 176.210471 bar 176.210470
+DBG 176.213235 t_chip 31.721
+DBG 176.215948 vbus 20.915, vdd 10.273
+DBG 177.210554 bar 177.210554
+DBG 177.213310 t_chip 30.316
+DBG 177.215975 vbus 20.915, vdd 10.282
+### 7.0 s: send mot_move -1.2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -1mot_move -1.mot_move -1.2mot_move -1.2 mot_move -1.2 1mot_move -1.2 10mot_move -1.2 100mot_move -1.2 1000mot_move -1.2 1000
+DBG 177.331326 process_line: mot_move -1.2 1000
+DBG 177.335650 process_command: mot_move
+INF 177.339958 mot: push ok queued=1
+DBG 177.793989 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 177.802507 PD request accepted
+DBG 177.802541 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 468 us
+INF 177.870227 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 177.870294 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 506 us
+DBG 178.210709 bar 178.210708
+DBG 178.213466 t_chip 30.784
+DBG 178.216170 vbus 20.895, vdd 10.269
+### 8.8 s: send mot_move 2.2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 2mot_move 2.mot_move 2.2mot_move 2.2 mot_move 2.2 1mot_move 2.2 10mot_move 2.2 100mot_move 2.2 1000mot_move 2.2 1000
+DBG 179.171957 process_line: mot_move 2.2 1000
+DBG 179.176200 process_command: mot_move
+INF 179.180514 mot: push ok queued=1
+DBG 179.210801 bar 179.210801
+DBG 179.213565 t_chip 31.253
+DBG 179.216266 vbus 20.954, vdd 10.290
+DBG 180.210903 bar 180.210902
+DBG 180.213657 t_chip 30.784
+DBG 180.216332 vbus 20.915, vdd 10.278
+### 10.7 s: send mot_move -1.3 700
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -1mot_move -1.mot_move -1.3mot_move -1.3 mot_move -1.3 7mot_move -1.3 70mot_move -1.3 700mot_move -1.3 700
+DBG 181.037524 process_line: mot_move -1.3 700
+DBG 181.041764 process_command: mot_move
+INF 181.046033 mot: push ok queued=1
+DBG 181.210912 bar 181.210911
+DBG 181.213671 t_chip 30.316
+DBG 181.216373 vbus 20.954, vdd 10.303
+DBG 182.210927 bar 182.210926
+DBG 182.213680 t_chip 30.784
+DBG 182.216350 vbus 20.915, vdd 10.278
+### 12.2 s: send mot_move 0.02 200
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.0mot_move 0.02mot_move 0.02 mot_move 0.02 2mot_move 0.02 20mot_move 0.02 200mot_move 0.02 200
+DBG 182.570372 process_line: mot_move 0.02 200
+DBG 182.574618 process_command: mot_move
+INF 182.578925 mot: push ok queued=1
+DBG 182.794028 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 182.802441 PD request accepted
+DBG 182.802480 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 475 us
+INF 182.868974 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 182.869042 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 508 us
+DBG 183.210931 bar 183.210929
+DBG 183.213682 t_chip 30.784
+DBG 183.216388 vbus 20.895, vdd 10.278
+### 13.3 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 183.624677 process_line: mot_status
+DBG 183.628307 process_command: mot_status
+INF 183.632372 mot: status st=hold fault=0 queued=0 done=5 pushed=5 now=184868601894 tail_end=184034890446 ref=20000000 err=-1.655 log=4375
+### 13.7 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 184.053340 process_line: foc_status
+DBG 184.056981 process_command: foc_status
+INF 184.061012 foc: 12.01 s motion: x 0.0200 rev (target 0.0200, v_ref 0.000 rev/s), e_x mean 0.19 rms 0.99 max 3.35 counts, w 0.001 rev/s, i_q 151.0 mA (ref 151.2), i_d -0.9 mA, load 29.9 mA, v_e -0.040 V, |u| 0.21 V, i1 150.8 i2 -7.8 mA, sat 0, enc bad 0, J 40.8 g cm^2
+INF 184.084912 foc: J estimate: J 40.8 g cm^2, sd 2.8 (start 40.9)
+DBG 184.210982 bar 184.210982
+DBG 184.213742 t_chip 30.784
+DBG 184.216419 vbus 20.895, vdd 10.286
+### 14.2 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 184.480774 process_line: foc_status
+DBG 184.484413 process_command: foc_status
+INF 184.488432 foc: 12.41 s motion: x 0.0200 rev (target 0.0200, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.97 max 2.54 counts, w 0.001 rev/s, i_q 164.7 mA (ref 163.2), i_d -0.1 mA, load 43.7 mA, v_e -0.027 V, |u| 0.21 V, i1 164.4 i2 -9.3 mA, sat 0, enc bad 0, J 40.8 g cm^2
+INF 184.512415 foc: J estimate: J 40.8 g cm^2, sd 2.9 (start 40.9)
+### 14.6 s: send mot_set v_max 6.5
+mmomotmot_mot_smot_semot_setmot_set mot_set vmot_set v_mot_set v_mmot_set v_mamot_set v_maxmot_set v_max mot_set v_max 6mot_set v_max 6.mot_set v_max 6.5mot_set v_max 6.5
+DBG 184.916810 process_line: mot_set v_max 6.5
+DBG 184.921045 process_command: mot_set
+INF 184.924941 mot: limits v_max 6.500 rev/s, a_max 500.0 rev/s^2, j_max 1000000 rev/s^3, brake 100.0 rev/s^2, log each 40 loops
+DBG 185.211080 bar 185.211079
+DBG 185.213843 t_chip 30.316
+DBG 185.216511 vbus 20.935, vdd 10.303
+### 15.0 s: send mot_set a_max 1600
+mmomotmot_mot_smot_semot_setmot_set mot_set amot_set a_mot_set a_mmot_set a_mamot_set a_maxmot_set a_max mot_set a_max 1mot_set a_max 16mot_set a_max 160mot_set a_max 1600mot_set a_max 1600
+DBG 185.342479 process_line: mot_set a_max 1600
+DBG 185.346817 process_command: mot_set
+INF 185.350682 mot: limits v_max 6.500 rev/s, a_max 1600.0 rev/s^2, j_max 1000000 rev/s^3, brake 100.0 rev/s^2, log each 40 loops
+### 15.4 s: send mot_move 0.075 34
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.0mot_move 0.07mot_move 0.075mot_move 0.075 mot_move 0.075 3mot_move 0.075 34mot_move 0.075 34
+DBG 185.765928 process_line: mot_move 0.075 34
+DBG 185.770169 process_command: mot_move
+INF 185.774469 mot: push ok queued=1
+DBG 186.211131 bar 186.211130
+DBG 186.213899 t_chip 30.784
+DBG 186.216600 vbus 20.915, vdd 10.295
+### 16.2 s: send mot_move -0.06 22
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -0mot_move -0.mot_move -0.0mot_move -0.06mot_move -0.06 mot_move -0.06 2mot_move -0.06 22mot_move -0.06 22
+DBG 186.550807 process_line: mot_move -0.06 22
+DBG 186.555042 process_command: mot_move
+INF 186.559366 mot: push ok queued=1
+DBG 187.211234 bar 187.211233
+DBG 187.213996 t_chip 30.784
+DBG 187.216695 vbus 20.935, vdd 10.282
+### 17.0 s: send mot_move 0.044 15
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.0mot_move 0.04mot_move 0.044mot_move 0.044 mot_move 0.044 1mot_move 0.044 15mot_move 0.044 15
+DBG 187.337302 process_line: mot_move 0.044 15
+DBG 187.341540 process_command: mot_move
+INF 187.345843 mot: push ok queued=1
+DBG 187.794138 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 187.802549 PD request accepted
+DBG 187.802583 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 470 us
+INF 187.869417 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 187.869486 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 512 us
+### 17.8 s: send mot_move -0.1 45
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -0mot_move -0.mot_move -0.1mot_move -0.1 mot_move -0.1 4mot_move -0.1 45mot_move -0.1 45
+DBG 188.132480 process_line: mot_move -0.1 45
+DBG 188.136634 process_command: mot_move
+INF 188.140930 mot: push ok queued=1
+DBG 188.211318 bar 188.211317
+DBG 188.214082 t_chip 30.784
+DBG 188.216786 vbus 20.895, vdd 10.286
+### 18.6 s: send mot_move 0.03 12
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.0mot_move 0.03mot_move 0.03 mot_move 0.03 1mot_move 0.03 12mot_move 0.03 12
+DBG 188.941826 process_line: mot_move 0.03 12
+DBG 188.945978 process_command: mot_move
+INF 188.950297 mot: push ok queued=1
+DBG 189.211378 bar 189.211377
+DBG 189.214142 t_chip 30.784
+DBG 189.216842 vbus 20.915, vdd 10.282
+### 19.4 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 189.724265 process_line: mot_status
+DBG 189.727893 process_command: mot_status
+INF 189.731939 mot: status st=hold fault=0 queued=0 done=10 pushed=10 now=190968170427 tail_end=190218250844 ref=9000000 err=-0.332 log=7425
+### 19.8 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 190.146723 process_line: foc_status
+DBG 190.150383 process_command: foc_status
+INF 190.154408 foc: 18.11 s motion: x 0.0090 rev (target 0.0090, v_ref 0.000 rev/s), e_x mean 0.01 rms 0.92 max 2.89 counts, w -0.002 rev/s, i_q 303.9 mA (ref 305.6), i_d 4.0 mA, load 80.4 mA, v_e -0.054 V, |u| 0.39 V, i1 285.8 i2 -103.4 mA, sat 0, enc bad 0, J 43.3 g cm^2
+INF 190.178485 foc: J estimate: J 43.3 g cm^2, sd 1.0 (start 40.9)
+DBG 190.211428 bar 190.211427
+DBG 190.214185 t_chip 30.784
+DBG 190.216865 vbus 20.935, vdd 10.303
+### 20.3 s: send mot_disable
+mmomotmot_mot_dmot_dimot_dismot_disamot_disabmot_disablmot_disablemot_disable
+DBG 190.582989 process_line: mot_disable
+DBG 190.586701 process_command: mot_disable
+INF 190.590772 mot: disable: position hold of the FOC servo
+DBG 191.211481 bar 191.211480
+DBG 191.214244 t_chip 30.784
+DBG 191.216921 vbus 20.915, vdd 10.265
+### 21.0 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 191.321565 process_line: foc_status
+DBG 191.325183 process_command: foc_status
+INF 191.329185 foc: 19.31 s position: x 0.0090 rev (target 0.0090, v_ref 0.000 rev/s), e_x mean -0.04 rms 0.88 max 2.66 counts, w 0.001 rev/s, i_q 296.9 mA (ref 294.9), i_d 3.8 mA, load 71.7 mA, v_e -0.060 V, |u| 0.38 V, i1 279.2 i2 -101.1 mA, sat 0, enc bad 0, J 43.3 g cm^2
+INF 191.353430 foc: J estimate: J 43.3 g cm^2, sd 1.4 (start 40.9)
+### 21.4 s: send foc_speed 2
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 2foc_speed 2
+DBG 191.751373 process_line: foc_speed 2
+DBG 191.755083 process_command: foc_speed
+DBG 192.211517 bar 192.211516
+DBG 192.214294 t_chip 30.784
+DBG 192.216974 vbus 20.875, vdd 10.290
+### 22.4 s: send foc_speed 5
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 5foc_speed 5
+DBG 192.714847 process_line: foc_speed 5
+DBG 192.718559 process_command: foc_speed
+DBG 192.794211 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 192.802634 PD request accepted
+DBG 192.802673 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 475 us
+INF 192.869969 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 192.870032 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 504 us
+DBG 193.211530 bar 193.211530
+DBG 193.214286 t_chip 30.784
+DBG 193.216969 vbus 20.895, vdd 10.290
+### 23.3 s: send foc_speed 1.5
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 1foc_speed 1.foc_speed 1.5foc_speed 1.5
+DBG 193.660231 process_line: foc_speed 1.5
+DBG 193.664116 process_command: foc_speed
+DBG 194.211604 bar 194.211603
+DBG 194.214380 t_chip 31.253
+DBG 194.217063 vbus 20.935, vdd 10.299
+### 24.3 s: send foc_speed 4.5
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 4foc_speed 4.foc_speed 4.5foc_speed 4.5
+DBG 194.605917 process_line: foc_speed 4.5
+DBG 194.609814 process_command: foc_speed
+DBG 195.211697 bar 195.211697
+DBG 195.214476 t_chip 30.316
+DBG 195.217156 vbus 20.935, vdd 10.286
+### 25.2 s: send foc_speed 0
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 0foc_speed 0
+DBG 195.562322 process_line: foc_speed 0
+DBG 195.566031 process_command: foc_speed
+DBG 196.211722 bar 196.211721
+DBG 196.214496 t_chip 30.784
+DBG 196.217177 vbus 20.915, vdd 10.290
+### 26.2 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 196.526536 process_line: foc_status
+DBG 196.530163 process_command: foc_status
+INF 196.534175 foc: 24.51 s speed: x 12.3906 rev (target 0.0090, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w -0.000 rev/s, i_q 93.9 mA (ref 93.6), i_d 0.6 mA, load -26.2 mA, v_e -0.076 V, |u| 0.18 V, i1 -92.5 i2 16.1 mA, sat 0, enc bad 0, J 44.0 g cm^2
+INF 196.557993 foc: J estimate: J 44.0 g cm^2, sd 1.2 (start 40.9)
+### 26.6 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 196.957923 process_line: loop_end_delay
+DBG 196.961898 process_command: loop_end_delay
+INF 196.966148 loop end delay 0 clocks, loop end after the wrap: min 38.533 mean 40.969 max 42.307 us (464935 loops)
+INF 196.976558 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 196.984619 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 197.211825 bar 197.211825
+DBG 197.214576 t_chip 30.784
+DBG 197.217242 vbus 20.915, vdd 10.282
+### 27.1 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 197.377387 process_line: foc_status
+DBG 197.381003 process_command: foc_status
+INF 197.385033 foc: 25.31 s speed: x 12.3908 rev (target 0.0090, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.002 rev/s, i_q 106.9 mA (ref 106.0), i_d -1.3 mA, load -12.4 mA, v_e -0.067 V, |u| 0.19 V, i1 -105.7 i2 16.2 mA, sat 0, enc bad 0, J 44.0 g cm^2
+INF 197.409094 foc: J estimate: J 44.0 g cm^2, sd 1.4 (start 40.9)
+### 27.5 s: send stop
+sststostopDBG 197.794267 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+stop
+DBG 197.802015 process_line: stop
+DBG 197.805106 process_command: stop
+DBG 197.808481 loop state request off
+DBG 197.813351 PD request accepted
+INF 197.816919 foc: stopped (loop state off)
+DBG 197.813380 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 463 us
+DBG 197.813548 PD RX 2 messages in one run, 18586 us since the last run
+INF 197.870409 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 197.870472 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 506 us
+DBG 198.211885 bar 198.211885
+DBG 198.214639 t_chip 31.253
+DBG 198.217323 vbus 20.994, vdd 10.286
+### 28.4 s: send foc_set a_max 2500
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set afoc_set a_foc_set a_mfoc_set a_mafoc_set a_maxfoc_set a_max foc_set a_max 2foc_set a_max 25foc_set a_max 250foc_set a_max 2500foc_set a_max 2500
+DBG 198.762530 process_line: foc_set a_max 2500
+DBG 198.766850 process_command: foc_set
+INF 198.770747 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 198.798381 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 6.50 rev/s, a_max 2500.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.50 rev/s, emf_a 0, j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 28.6 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 198.897480 process_line: drv_en
+DBG 198.900766 process_command: drv_en
+INF 198.904450 TMC6200 already enabled
+DBG 199.212007 bar 199.212006
+DBG 199.214767 t_chip 30.784
+DBG 199.217448 vbus 20.994, vdd 10.278
+### 29.3 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 199.638223 process_line: foc_start
+DBG 199.641756 process_command: foc_start
+INF 199.645974 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 199.668920 foc: LQG: current filter: each valid sample, state [i_d, v_ed, i_q, v_eq, b] at the mean sample time (60.3 us before the state). Process noise per loop: i 33.4 mA, v_e 0.71 mV, b 0.71 mA. Sample noise: the baseline window plus kf_i 0.000 A
+INF 199.691339 foc: LQG: mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 40.9 g cm^2, J estimate on, delta sd 0.01, random walk 0.020 / sqrt(s)
+INF 199.705271 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 17.5 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 199.723608 foc: LQG: delta start sd 0.005 (calibration), limit 1.000
+INF 199.730112 foc: LQG: LQR at J_0 (11, 9 steps) q: f_i 0.936 V/A, f_p 0.0624, f_th 42.08 V/rad, f_w 0.1313 V s/rad, g 2.104 V/A. Current only: f_i 0.342 V/A, f_p 0.0236, g 1.468 V/A
+INF 199.746484 foc: motor: 3-phase A B C, np 4, R 1.100 Ohm, L 0.750 mH, psi_m 7.0934 mWb (k_t 0.0426 N m/A), theta0 207.43 deg el., t_adv 279.2 us, J 4.087e-06 kg m^2, tau_ci 3.756 mN m, B_i 0.0114 mN m s
+INF 199.764631 foc: |u| max 11.67 V
+INF 199.767903 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 199.795481 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 6.50 rev/s, a_max 2500.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.50 rev/s, emf_a 0, j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 199.839680 loop state request control
+INF 199.843469 foc: start: settle and current baseline, then position hold
+INF 199.949779 foc: running (110.1 ms settle), baseline A 71.3 B 32.9 C 93.4 mA, position hold at 0.6876 rev (encoder)
+INF 199.960369 foc: current sample noise (sd, mA, the current filter weights): A0 104.4 A1 109.5 B0 33.6 B1 32.1 C0 29.2 C1 29.3
+DBG 200.212032 bar 200.212031
+DBG 200.214788 t_chip 30.316
+DBG 200.217464 vbus 20.915, vdd 10.299
+DBG 201.212117 bar 201.212116
+DBG 201.214872 t_chip 30.784
+DBG 201.217542 vbus 20.915, vdd 10.282
+### 31.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 201.589882 process_line: foc_status
+DBG 201.593521 process_command: foc_status
+INF 201.597614 foc: 1.71 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.04 rms 0.80 max 2.47 counts, w 0.001 rev/s, i_q 7.5 mA (ref 6.7), i_d 0.4 mA, load 2.3 mA, v_e 0.001 V, |u| 0.02 V, i1 -6.5 i2 3.8 mA, sat 0, enc bad 0, J 40.9 g cm^2
+INF 201.620920 foc: J estimate: J 40.9 g cm^2, sd 1.1 (start 40.9)
+### 31.7 s: send foc_speed -5
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed -foc_speed -5foc_speed -5
+DBG 202.014411 process_line: foc_speed -5
+DBG 202.018213 process_command: foc_speed
+DBG 202.212225 bar 202.212224
+DBG 202.214999 t_chip 30.316
+DBG 202.217685 vbus 20.935, vdd 10.278
+DBG 202.794321 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 202.802739 PD request accepted
+DBG 202.802774 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 478 us
+INF 202.870076 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 202.870144 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 512 us
+### 32.7 s: send foc_speed -2
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed -foc_speed -2foc_speed -2
+DBG 202.971134 process_line: foc_speed -2
+DBG 202.974938 process_command: foc_speed
+DBG 203.212308 bar 203.212308
+DBG 203.215085 t_chip 30.316
+DBG 203.217774 vbus 20.974, vdd 10.290
+### 33.6 s: send foc_trace 1 now
+ffofocfoc_foc_tfoc_trfoc_trafoc_tracfoc_tracefoc_trace foc_trace 1foc_trace 1 foc_trace 1 nfoc_trace 1 nofoc_trace 1 nowfoc_trace 1 now
+DBG 203.927777 process_line: foc_trace 1 now
+DBG 203.931848 process_command: foc_trace
+INF 203.935817 foc: trace: 1536 samples, each 0.05 ms, start now
+DBG 204.212392 bar 204.212391
+DBG 204.215154 t_chip 30.784
+DBG 204.217833 vbus 20.974, vdd 10.286
+### 34.0 s: send foc_speed -6
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed -foc_speed -6foc_speed -6
+DBG 204.343387 process_line: foc_speed -6
+DBG 204.347184 process_command: foc_speed
+DBG 205.212450 bar 205.212449
+DBG 205.215227 t_chip 30.316
+DBG 205.217907 vbus 20.974, vdd 10.282
+### 35.0 s: send foc_speed -1
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed -foc_speed -1foc_speed -1
+DBG 205.298437 process_line: foc_speed -1
+DBG 205.302237 process_command: foc_speed
+DBG 206.212478 bar 206.212478
+DBG 206.215254 t_chip 30.784
+DBG 206.217931 vbus 20.954, vdd 10.286
+### 35.9 s: send foc_speed 0
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 0foc_speed 0
+DBG 206.258148 process_line: foc_speed 0
+DBG 206.261860 process_command: foc_speed
+### 36.9 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statuDBG 207.213629 bar 207.213628
+DBG 207.216389 t_chip 30.784
+DBG 207.219062 vbus 20.935, vdd 10.290
+foc_statusfoc_status
+DBG 207.225093 process_line: foc_status
+DBG 207.228715 process_command: foc_status
+INF 207.232730 foc: 7.31 s speed: x -14.2156 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w -0.001 rev/s, i_q -127.7 mA (ref -127.0), i_d 1.5 mA, load 41.8 mA, v_e 0.053 V, |u| 0.19 V, i1 117.7 i2 49.4 mA, sat 0, enc bad 0, J 43.6 g cm^2
+INF 207.256718 foc: J estimate: J 43.6 g cm^2, sd 1.3 (start 40.9)
+### 37.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 207.642885 process_line: foc_status
+DBG 207.646509 process_command: foc_status
+INF 207.650520 foc: 7.81 s speed: x -14.2156 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w -0.001 rev/s, i_q -124.0 mA (ref -122.3), i_d 1.2 mA, load 45.2 mA, v_e 0.056 V, |u| 0.19 V, i1 114.3 i2 47.9 mA, sat 0, enc bad 0, J 43.6 g cm^2
+INF 207.674504 foc: J estimate: J 43.6 g cm^2, sd 1.4 (start 40.9)
+DBG 207.794455 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 207.802842 PD request accepted
+DBG 207.802875 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 465 us
+INF 207.869809 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 207.869873 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 504 us
+### 37.8 s: send foc_move 0
+ffofocfoc_foc_mfoc_mofoc_movfoc_movefoc_move foc_move 0foc_move 0
+DBG 208.067240 process_line: foc_move 0
+DBG 208.070862 process_command: foc_move
+DBG 208.213728 bar 208.213728
+DBG 208.216504 t_chip 30.784
+DBG 208.219189 vbus 20.915, vdd 10.286
+### 38.7 s: send mot_enable
+mmomotmot_mot_emot_enmot_enamot_enabmot_enablmot_enablemot_enable
+DBG 209.023712 process_line: mot_enable
+DBG 209.027378 process_command: mot_enable
+INF 209.031708 mot: enabled, origin at the position reference, hold
+DBG 209.213777 bar 209.213777
+DBG 209.216532 t_chip 30.784
+DBG 209.219206 vbus 20.935, vdd 10.295
+### 39.5 s: send mot_move 0.5 400
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.5mot_move 0.5 mot_move 0.5 4mot_move 0.5 40mot_move 0.5 400mot_move 0.5 400
+DBG 209.781229 process_line: mot_move 0.5 400
+DBG 209.785388 process_command: mot_move
+INF 209.789697 mot: push ok queued=1
+DBG 210.213796 bar 210.213795
+DBG 210.216560 t_chip 31.253
+DBG 210.219272 vbus 20.875, vdd 10.282
+### 40.8 s: send mot_disable
+mmomotmot_mot_dmot_dimot_dismot_disamot_disabmot_disablmot_disablemot_disable
+DBG 211.113493 process_line: mot_disable
+DBG 211.117207 process_command: mot_disable
+INF 211.121311 mot: disable: position hold of the FOC servo
+DBG 211.213857 bar 211.213857
+DBG 211.216613 t_chip 31.253
+DBG 211.219297 vbus 20.954, vdd 10.286
+DBG 212.213893 bar 212.213893
+DBG 212.216647 t_chip 29.848
+DBG 212.219315 vbus 20.935, vdd 10.295
+### 42.2 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 212.547684 process_line: foc_status
+DBG 212.551307 process_command: foc_status
+INF 212.555333 foc: 12.71 s position: x -13.7157 rev (target -13.7157, v_ref 0.000 rev/s), e_x mean 0.04 rms 1.01 max 3.42 counts, w 0.000 rev/s, i_q -29.0 mA (ref -29.7), i_d -0.3 mA, load 139.9 mA, v_e 0.023 V, |u| 0.06 V, i1 27.0 i2 10.7 mA, sat 0, enc bad 0, J 43.6 g cm^2
+INF 212.579666 foc: J estimate: J 43.6 g cm^2, sd 2.3 (start 40.9)
+DBG 212.794520 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 212.802923 PD request accepted
+DBG 212.802954 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 465 us
+INF 212.870374 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 212.870446 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 513 us
+### 42.7 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 212.977607 process_line: loop_end_delay
+DBG 212.981583 process_command: loop_end_delay
+INF 212.985835 loop end delay 0 clocks, loop end after the wrap: min 11.900 mean 40.312 max 42.340 us (744704 loops)
+INF 212.996254 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 213.004315 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 213.213932 bar 213.213931
+DBG 213.216684 t_chip 31.253
+DBG 213.219354 vbus 20.935, vdd 10.278
+### 43.1 s: send foc_dump
+ffofocfoc_foc_dfoc_dufoc_dumfoc_dumpfoc_dump
+DBG 213.393662 process_line: foc_dump
+DBG 213.397108 process_command: foc_dump
+INF 213.400991 foc: trace: 1536 samples, each 0.05 ms: index x_ref x (counts) w (rad/s) i_q_ref i_q (A) J/J_0
+INF 213.411095 foc: trace    0 0.60 -1.10 -13.046 0.0244 0.0028 1.0734
+INF 213.417494 foc: trace    1 -1.33 -3.04 -13.105 0.0327 0.0401 1.0734
+INF 213.423930 foc: trace    2 -3.47 -5.19 -13.203 0.0454 0.0492 1.0734
+INF 213.430360 foc: trace    3 -5.42 -7.15 -13.246 0.0527 0.0258 1.0734
+INF 213.436786 foc: trace    4 -7.48 -9.21 -13.330 0.0635 0.0538 1.0734
+INF 213.443210 foc: trace    5 -9.36 -11.10 -13.350 0.0684 0.0410 1.0734
+INF 213.449723 foc: trace    6 -11.35 -13.10 -13.406 0.0766 0.0403 1.0734
+INF 213.456325 foc: trace    7 -13.16 -14.91 -13.413 0.0800 0.0398 1.0734
+INF 213.462927 foc: trace    8 -15.00 -16.75 -13.426 0.0839 0.0744 1.0734
+INF 213.469530 foc: trace    9 -16.76 -18.50 -13.404 0.0848 0.0737 1.0734
+INF 213.476128 foc: trace   10 -18.35 -20.09 -13.337 0.0812 0.0720 1.0734
+INF 213.482729 foc: trace   11 -20.06 -21.79 -13.308 0.0813 0.0599 1.0734
+INF 213.489332 foc: trace   12 -21.61 -23.33 -13.241 0.0774 0.0791 1.0734
+INF 213.495932 foc: trace   13 -23.19 -24.90 -13.177 0.0740 0.0831 1.0734
+INF 213.502532 foc: trace   14 -24.61 -26.31 -13.070 0.0665 0.0638 1.0734
+INF 213.509138 foc: trace   15 -26.34 -28.05 -13.064 0.0684 0.0862 1.0734
+INF 213.515738 foc: trace   16 -27.92 -29.61 -13.004 0.0654 0.0983 1.0734
+INF 213.522343 foc: trace   17 -29.89 -31.59 -13.055 0.0731 0.1409 1.0734
+INF 213.528944 foc: trace   18 -31.69 -33.39 -13.039 0.0748 0.1065 1.0734
+INF 213.535542 foc: trace   19 -33.32 -35.02 -12.993 0.0732 0.0808 1.0734
+INF 213.542144 foc: trace   20 -35.17 -36.87 -13.021 0.0782 0.0593 1.0734
+INF 213.548743 foc: trace   21 -36.85 -38.54 -13.010 0.0792 0.0626 1.0734
+INF 213.555344 foc: trace   22 -39.02 -40.73 -13.136 0.0933 0.0668 1.0734
+INF 213.561949 foc: trace   23 -41.01 -42.73 -13.207 0.1022 0.0804 1.0734
+INF 213.568549 foc: trace   24 -43.01 -44.74 -13.275 0.1108 0.1120 1.0734
+INF 213.575151 foc: trace   25 -44.94 -46.67 -13.304 0.1161 0.0721 1.0734
+INF 213.581753 foc: trace   26 -46.69 -48.42 -13.304 0.1179 0.0985 1.0734
+INF 213.588353 foc: trace   27 -48.55 -50.29 -13.324 0.1220 0.0995 1.0734
+INF 213.594953 foc: trace   28 -50.25 -51.98 -13.297 0.1215 0.0890 1.0734
+INF 213.601556 foc: trace   29 -52.06 -53.79 -13.309 0.1245 0.0791 1.0734
+INF 213.608159 foc: trace   30 -53.71 -55.44 -13.279 0.1234 0.0947 1.0734
+INF 213.614758 foc: trace   31 -55.48 -57.21 -13.277 0.1250 0.0885 1.0734
+INF 213.621679 foc: trace   32 -57.45 -59.19 -13.337 0.1324 0.0984 1.0734
+INF 213.628321 foc: trace   33 -59.25 -60.99 -13.343 0.1348 0.1109 1.0734
+INF 213.634931 foc: trace   34 -61.17 -62.91 -13.376 0.1398 0.1259 1.0734
+INF 213.641538 foc: trace   35 -62.91 -64.65 -13.355 0.1397 0.1385 1.0734
+INF 213.648137 foc: trace   36 -64.67 -66.41 -13.335 0.1399 0.1446 1.0734
+INF 213.654736 foc: trace   37 -66.26 -67.99 -13.268 0.1356 0.1445 1.0734
+INF 213.661336 foc: trace   38 -67.98 -69.70 -13.238 0.1346 0.1458 1.0734
+INF 213.667940 foc: trace   39 -69.90 -71.63 -13.266 0.1393 0.1334 1.0734
+INF 213.674540 foc: trace   40 -71.65 -73.38 -13.253 0.1396 0.1271 1.0734
+INF 213.681144 foc: trace   41 -73.61 -75.34 -13.300 0.1457 0.1600 1.0734
+INF 213.687747 foc: trace   42 -75.39 -77.12 -13.284 0.1460 0.1110 1.0734
+INF 213.694348 foc: trace   43 -77.38 -79.12 -13.347 0.1532 0.1179 1.0734
+INF 213.700950 foc: trace   44 -79.19 -80.93 -13.358 0.1555 0.1461 1.0734
+INF 213.707551 foc: trace   45 -81.02 -82.76 -13.361 0.1573 0.1161 1.0734
+INF 213.714150 foc: trace   46 -82.69 -84.42 -13.331 0.1555 0.1600 1.0734
+INF 213.720750 foc: trace   47 -84.47 -86.20 -13.315 0.1556 0.1354 1.0734
+INF 213.727352 foc: trace   48 -86.45 -88.20 -13.369 0.1618 0.1405 1.0734
+INF 213.733953 foc: trace   49 -88.26 -90.01 -13.371 0.1632 0.1420 1.0734
+INF 213.740551 foc: trace   50 -90.28 -92.03 -13.430 0.1698 0.1671 1.0734
+INF 213.747154 foc: trace   51 -92.12 -93.87 -13.427 0.1709 0.1436 1.0734
+INF 213.753755 foc: trace   52 -94.15 -95.91 -13.491 0.1779 0.1880 1.0734
+INF 213.760355 foc: trace   53 -96.01 -97.77 -13.485 0.1787 0.1717 1.0734
+INF 213.766956 foc: trace   54 -98.07 -99.83 -13.542 0.1852 0.1551 1.0734
+INF 213.773558 foc: trace   55 -100.22 -102.00 -13.632 0.1945 0.1532 1.0734
+INF 213.780335 foc: trace   56 -102.19 -103.98 -13.670 0.1988 0.1370 1.0734
+INF 213.787112 foc: trace   57 -104.08 -105.87 -13.690 0.2012 0.1551 1.0734
+INF 213.793887 foc: trace   58 -105.80 -107.58 -13.653 0.1984 0.1812 1.0734
+INF 213.800663 foc: trace   59 -107.53 -109.31 -13.610 0.1955 0.2074 1.0734
+INF 213.807439 foc: trace   60 -109.10 -110.86 -13.512 0.1876 0.1760 1.0734
+INF 213.814210 foc: trace   61 -110.97 -112.73 -13.516 0.1888 0.1540 1.0734
+INF 213.820986 foc: trace   62 -112.95 -114.71 -13.561 0.1933 0.1464 1.0734
+INF 213.827762 foc: trace   63 -114.75 -116.52 -13.558 0.1933 0.1573 1.0734
+INF 213.834845 foc: trace   64 -116.75 -118.53 -13.606 0.1981 0.2046 1.0734
+INF 213.841661 foc: trace   65 -118.58 -120.35 -13.583 0.1968 0.1819 1.0734
+INF 213.848452 foc: trace   66 -120.51 -122.28 -13.601 0.1990 0.1871 1.0734
+INF 213.855235 foc: trace   67 -122.27 -124.03 -13.568 0.1964 0.2082 1.0734
+INF 213.862014 foc: trace   68 -124.04 -125.80 -13.531 0.1937 0.1821 1.0734
+INF 213.868791 foc: trace   69 -125.64 -127.39 -13.460 0.1876 0.1715 1.0734
+INF 213.875567 foc: trace   70 -127.46 -129.21 -13.455 0.1872 0.1871 1.0734
+INF 213.882342 foc: trace   71 -129.47 -131.23 -13.499 0.1915 0.1534 1.0734
+INF 213.889119 foc: trace   72 -131.31 -133.07 -13.506 0.1921 0.1843 1.0734
+INF 213.895895 foc: trace   73 -133.07 -134.82 -13.479 0.1897 0.1741 1.0734
+INF 213.902670 foc: trace   74 -134.66 -136.41 -13.410 0.1834 0.1899 1.0734
+INF 213.909445 foc: trace   75 -136.19 -137.92 -13.317 0.1751 0.1809 1.0734
+INF 213.916220 foc: trace   76 -137.56 -139.27 -13.187 0.1633 0.1846 1.0734
+INF 213.922999 foc: trace   77 -139.24 -140.95 -13.148 0.1598 0.1555 1.0734
+INF 213.929770 foc: trace   78 -141.23 -142.95 -13.207 0.1648 0.1987 1.0734
+INF 213.936547 foc: trace   79 -143.04 -144.76 -13.198 0.1640 0.1759 1.0734
+INF 213.943324 foc: trace   80 -144.87 -146.59 -13.204 0.1642 0.2090 1.0734
+INF 213.950100 foc: trace   81 -146.53 -148.24 -13.148 0.1592 0.1794 1.0734
+INF 213.956874 foc: trace   82 -148.30 -150.01 -13.138 0.1580 0.1808 1.0734
+INF 213.963651 foc: trace   83 -149.91 -151.61 -13.082 0.1526 0.1741 1.0734
+INF 213.970427 foc: trace   84 -151.73 -153.44 -13.090 0.1529 0.1835 1.0734
+INF 213.977204 foc: trace   85 -153.76 -155.47 -13.150 0.1579 0.1485 1.0734
+INF 213.983978 foc: trace   86 -155.61 -157.32 -13.174 0.1592 0.1310 1.0734
+INF 213.990755 foc: trace   87 -157.66 -159.39 -13.262 0.1660 0.1416 1.0734
+INF 213.997527 foc: trace   88 -159.54 -161.27 -13.291 0.1676 0.1529 1.0734
+INF 214.004307 foc: trace   89 -161.34 -163.07 -13.292 0.1668 0.1485 1.0734
+INF 214.011087 foc: trace   90 -162.97 -164.70 -13.248 0.1619 0.1614 1.0734
+INF 214.017861 foc: trace   91 -164.63 -166.35 -13.207 0.1574 0.1642 1.0734
+INF 214.024636 foc: trace   92 -166.60 -168.32 -13.250 0.1603 0.1730 1.0734
+INF 214.031413 foc: trace   93 -168.39 -170.11 -13.240 0.1585 0.1530 1.0734
+INF 214.038185 foc: trace   94 -170.29 -172.01 -13.270 0.1601 0.1640 1.0734
+INF 214.044962 foc: trace   95 -172.01 -173.74 -13.246 0.1569 0.1837 1.0734
+INF 214.052038 foc: trace   96 -173.95 -175.68 -13.270 0.1582 0.1657 1.0734
+INF 214.058852 foc: trace   97 -175.71 -177.43 -13.254 0.1556 0.1849 1.0734
+INF 214.065633 foc: trace   98 -177.77 -179.50 -13.312 0.1597 0.1953 1.0734
+INF 214.072410 foc: trace   99 -179.64 -181.38 -13.313 0.1589 0.1464 1.0734
+INF 214.079189 foc: trace  100 -181.53 -183.27 -13.339 0.1597 0.1310 1.0734
+INF 214.085965 foc: trace  101 -183.53 -185.28 -13.400 0.1634 0.1584 1.0734
+INF 214.092743 foc: trace  102 -185.35 -187.10 -13.396 0.1617 0.1766 1.0734
+INF 214.099519 foc: trace  103 -187.19 -188.93 -13.387 0.1597 0.1284 1.0734
+INF 214.106296 foc: trace  104 -188.86 -190.60 -13.353 0.1549 0.1404 1.0734
+INF 214.113070 foc: trace  105 -190.46 -192.19 -13.294 0.1482 0.1439 1.0734
+INF 214.119846 foc: trace  106 -191.90 -193.62 -13.190 0.1374 0.1749 1.0734
+INF 214.126627 foc: trace  107 -193.56 -195.27 -13.136 0.1314 0.1709 1.0734
+INF 214.133404 foc: trace  108 -195.43 -197.14 -13.144 0.1308 0.1402 1.0734
+INF 214.140178 foc: trace  109 -197.13 -198.83 -13.119 0.1269 0.1630 1.0734
+INF 214.146952 foc: trace  110 -198.85 -200.55 -13.090 0.1228 0.1301 1.0734
+INF 214.153728 foc: trace  111 -200.40 -202.10 -13.029 0.1157 0.1466 1.0734
+INF 214.160504 foc: trace  112 -202.18 -203.87 -13.023 0.1135 0.1554 1.0734
+INF 214.167282 foc: trace  113 -203.79 -205.47 -12.965 0.1069 0.1508 1.0734
+INF 214.174055 foc: trace  114 -205.51 -207.20 -12.945 0.1035 0.1295 1.0734
+INF 214.180835 foc: trace  115 -207.26 -208.95 -12.941 0.1013 0.1194 1.0734
+INF 214.187611 foc: trace  116 -208.85 -210.53 -12.895 0.0953 0.1073 1.0734
+INF 214.194389 foc: trace  117 -210.75 -212.44 -12.941 0.0972 0.1125 1.0734
+INF 214.201162 foc: trace  118 -212.48 -214.16 -12.935 0.0946 0.1298 1.0734
+INF 214.207942 foc: trace  119 -214.23 -215.92 -12.927 0.0920 0.1349 1.0734
+INF 214.214720 foc: trace  120 -215.82 -217.50 -12.871 0.0853 0.0985 1.0734
+INF 214.221493 foc: trace  121 -217.44 -219.11 -12.840 0.0804 0.0960 1.0734
+INF 214.228272 foc: trace  122 -219.55 -221.24 -12.949 0.0876 0.1265 1.0734
+INF 214.235051 foc: trace  123 -221.49 -223.18 -12.990 0.0891 0.1157 1.0734
+INF 214.241825 foc: trace  124 -223.62 -225.33 -13.089 0.0956 0.0938 1.0734
+INF 214.248601 foc: trace  125 -225.58 -227.29 -13.144 0.0979 0.1273 1.0734
+INF 214.255382 foc: trace  126 -227.54 -229.26 -13.185 0.0993 0.0914 1.0734
+INF 214.262161 foc: trace  127 -229.33 -231.05 -13.189 0.0973 0.1039 1.0734
+DBG 214.268946 bar 214.268945
+DBG 214.271684 t_chip 30.784
+DBG 214.274347 vbus 20.915, vdd 10.290
+INF 214.278171 foc: trace  128 -231.33 -233.06 -13.244 0.0997 0.0621 1.0734
+INF 214.284980 foc: trace  129 -233.15 -234.88 -13.265 0.0988 0.0671 1.0734
+INF 214.291763 foc: trace  130 -234.90 -236.63 -13.262 0.0959 0.0599 1.0734
+INF 214.298542 foc: trace  131 -236.77 -238.50 -13.291 0.0957 0.0631 1.0734
+INF 214.305317 foc: trace  132 -238.47 -240.20 -13.271 0.0913 0.0787 1.0734
+INF 214.312094 foc: trace  133 -240.37 -242.11 -13.301 0.0914 0.0724 1.0734
+INF 214.318869 foc: trace  134 -242.11 -243.84 -13.285 0.0874 0.0949 1.0734
+INF 214.325645 foc: trace  135 -243.87 -245.59 -13.265 0.0833 0.0663 1.0734
+INF 214.332422 foc: trace  136 -245.46 -247.18 -13.211 0.0760 0.0942 1.0734
+INF 214.339197 foc: trace  137 -247.26 -248.98 -13.205 0.0731 0.0855 1.0734
+INF 214.345973 foc: trace  138 -249.09 -250.81 -13.207 0.0708 0.0876 1.0734
+INF 214.352747 foc: trace  139 -250.74 -252.45 -13.161 0.0644 0.0808 1.0734
+INF 214.359524 foc: trace  140 -252.70 -254.42 -13.203 0.0654 0.0605 1.0734
+INF 214.366301 foc: trace  141 -254.48 -256.20 -13.202 0.0627 0.0769 1.0734
+INF 214.373079 foc: trace  142 -256.38 -258.10 -13.225 0.0622 0.0705 1.0734
+INF 214.379857 foc: trace  143 -258.10 -259.82 -13.200 0.0575 0.0409 1.0734
+INF 214.386631 foc: trace  144 -259.75 -261.47 -13.169 0.0520 0.0476 1.0734
+INF 214.393412 foc: trace  145 -261.53 -263.24 -13.166 0.0491 0.0641 1.0734
+INF 214.400185 foc: trace  146 -263.13 -264.84 -13.110 0.0417 0.0646 1.0734
+INF 214.406963 foc: trace  147 -264.96 -266.66 -13.113 0.0395 0.0695 1.0734
+INF 214.413744 foc: trace  148 -266.61 -268.31 -13.067 0.0330 0.0980 1.0734
+INF 214.420518 foc: trace  149 -268.38 -270.07 -13.043 0.0287 0.0792 1.0734
+INF 214.427293 foc: trace  150 -269.98 -271.67 -12.980 0.0209 0.0262 1.0734
+INF 214.434065 foc: trace  151 -271.61 -273.29 -12.948 0.0155 0.0142 1.0734
+INF 214.440840 foc: trace  152 -273.08 -274.76 -12.878 0.0066 -0.0185 1.0734
+INF 214.447704 foc: trace  153 -274.87 -276.55 -12.909 0.0062 0.0084 1.0734
+INF 214.454483 foc: trace  154 -276.78 -278.47 -12.959 0.0077 0.0194 1.0734
+INF 214.461258 foc: trace  155 -278.52 -280.20 -12.955 0.0046 0.0098 1.0734
+INF 214.468033 foc: trace  156 -280.09 -281.78 -12.909 -0.0021 -0.0169 1.0734
+INF 214.474986 foc: trace  157 -281.52 -283.19 -12.832 -0.0116 -0.0220 1.0734
+INF 214.481941 foc: trace  158 -282.98 -284.64 -12.768 -0.0200 0.0097 1.0734
+INF 214.488806 foc: trace  159 -284.30 -285.94 -12.651 -0.0326 0.0281 1.0734
+INF 214.495966 foc: trace  160 -285.93 -287.58 -12.618 -0.0378 0.0400 1.0734
+INF 214.502862 foc: trace  161 -287.69 -289.34 -12.616 -0.0403 0.0341 1.0734
+INF 214.509739 foc: trace  162 -289.29 -290.93 -12.572 -0.0465 0.0351 1.0734
+INF 214.516607 foc: trace  163 -290.91 -292.55 -12.536 -0.0519 -0.0431 1.0734
+INF 214.523560 foc: trace  164 -292.39 -294.01 -12.491 -0.0587 -0.0239 1.0734
+INF 214.530511 foc: trace  165 -294.27 -295.91 -12.552 -0.0562 -0.0067 1.0734
+INF 214.537461 foc: trace  166 -295.99 -297.63 -12.555 -0.0585 -0.0290 1.0734
+INF 214.544412 foc: trace  167 -297.74 -299.38 -12.575 -0.0595 -0.0290 1.0734
+INF 214.551362 foc: trace  168 -299.42 -301.06 -12.575 -0.0622 -0.0332 1.0734
+INF 214.558312 foc: trace  169 -300.94 -302.58 -12.532 -0.0686 -0.0294 1.0734
+INF 214.565262 foc: trace  170 -302.88 -304.52 -12.601 -0.0653 -0.0481 1.0734
+INF 214.572213 foc: trace  171 -304.64 -306.29 -12.628 -0.0657 -0.0609 1.0734
+INF 214.579166 foc: trace  172 -306.44 -308.09 -12.666 -0.0653 -0.0420 1.0734
+INF 214.586113 foc: trace  173 -308.07 -309.72 -12.648 -0.0695 -0.0478 1.0734
+INF 214.593065 foc: trace  174 -309.64 -311.28 -12.615 -0.0750 -0.0688 1.0734
+INF 214.600013 foc: trace  175 -311.34 -312.98 -12.626 -0.0768 -0.0446 1.0734
+INF 214.606966 foc: trace  176 -312.88 -314.52 -12.582 -0.0832 -0.0730 1.0734
+INF 214.613916 foc: trace  177 -314.55 -316.19 -12.586 -0.0855 -0.0354 1.0734
+INF 214.620870 foc: trace  178 -316.07 -317.70 -12.530 -0.0928 -0.0397 1.0734
+INF 214.627821 foc: trace  179 -317.80 -319.44 -12.538 -0.0944 -0.0425 1.0734
+INF 214.634771 foc: trace  180 -319.38 -321.01 -12.502 -0.0999 -0.0412 1.0734
+INF 214.641722 foc: trace  181 -321.08 -322.71 -12.502 -0.1022 -0.0418 1.0734
+INF 214.648674 foc: trace  182 -322.63 -324.25 -12.457 -0.1084 -0.0362 1.0734
+INF 214.655625 foc: trace  183 -324.11 -325.73 -12.393 -0.1161 -0.0310 1.0734
+INF 214.662579 foc: trace  184 -325.92 -327.53 -12.417 -0.1162 -0.0488 1.0734
+INF 214.669527 foc: trace  185 -327.56 -329.17 -12.402 -0.1197 -0.0843 1.0734
+INF 214.676477 foc: trace  186 -329.14 -330.75 -12.385 -0.1237 -0.0810 1.0734
+INF 214.683427 foc: trace  187 -330.57 -332.17 -12.323 -0.1314 -0.1263 1.0734
+INF 214.690377 foc: trace  188 -331.95 -333.55 -12.266 -0.1390 -0.1220 1.0734
+INF 214.697331 foc: trace  189 -333.19 -334.78 -12.169 -0.1499 -0.1033 1.0734
+INF 214.704277 foc: trace  190 -334.67 -336.25 -12.132 -0.1555 -0.1675 1.0734
+INF 214.711233 foc: trace  191 -336.48 -338.07 -12.214 -0.1512 -0.1280 1.0734
+INF 214.718477 foc: trace  192 -338.13 -339.72 -12.233 -0.1521 -0.0979 1.0734
+INF 214.725459 foc: trace  193 -340.19 -341.80 -12.351 -0.1442 -0.1016 1.0734
+INF 214.732423 foc: trace  194 -342.07 -343.69 -12.418 -0.1406 -0.0949 1.0734
+INF 214.739376 foc: trace  195 -343.89 -345.51 -12.461 -0.1391 -0.1398 1.0734
+INF 214.746330 foc: trace  196 -345.54 -347.17 -12.475 -0.1404 -0.1498 1.0734
+INF 214.753284 foc: trace  197 -347.32 -348.96 -12.526 -0.1385 -0.1692 1.0734
+INF 214.760232 foc: trace  198 -349.14 -350.78 -12.591 -0.1356 -0.1627 1.0734
+INF 214.767187 foc: trace  199 -350.79 -352.43 -12.604 -0.1370 -0.1140 1.0734
+INF 214.774140 foc: trace  200 -352.48 -354.12 -12.605 -0.1390 -0.1184 1.0734
+INF 214.781089 foc: trace  201 -354.01 -355.65 -12.563 -0.1448 -0.1262 1.0734
+INF 214.788038 foc: trace  202 -355.85 -357.50 -12.614 -0.1424 -0.1258 1.0734
+INF 214.794991 foc: trace  203 -357.54 -359.18 -12.617 -0.1442 -0.1190 1.0734
+INF 214.801939 foc: trace  204 -359.34 -360.99 -12.650 -0.1433 -0.1396 1.0734
+INF 214.808892 foc: trace  205 -360.99 -362.64 -12.646 -0.1458 -0.1392 1.0734
+INF 214.815841 foc: trace  206 -362.48 -364.12 -12.597 -0.1521 -0.1079 1.0734
+INF 214.822793 foc: trace  207 -364.19 -365.83 -12.597 -0.1537 -0.0822 1.0734
+INF 214.829743 foc: trace  208 -365.75 -367.38 -12.542 -0.1600 -0.0694 1.0734
+INF 214.836693 foc: trace  209 -367.43 -369.06 -12.519 -0.1633 -0.1069 1.0734
+INF 214.843643 foc: trace  210 -368.95 -370.57 -12.468 -0.1693 -0.1088 1.0734
+INF 214.850594 foc: trace  211 -370.60 -372.22 -12.455 -0.1720 -0.1395 1.0734
+INF 214.857547 foc: trace  212 -372.10 -373.71 -12.411 -0.1776 -0.1607 1.0734
+INF 214.864495 foc: trace  213 -373.63 -375.25 -12.388 -0.1815 -0.1797 1.0734
+INF 214.871451 foc: trace  214 -375.21 -376.82 -12.383 -0.1839 -0.1716 1.0734
+INF 214.878403 foc: trace  215 -376.64 -378.25 -12.332 -0.1903 -0.1759 1.0734
+INF 214.885354 foc: trace  216 -378.20 -379.81 -12.321 -0.1930 -0.1721 1.0734
+INF 214.892305 foc: trace  217 -379.62 -381.22 -12.268 -0.1994 -0.1982 1.0734
+INF 214.899257 foc: trace  218 -381.37 -382.97 -12.318 -0.1969 -0.1810 1.0734
+INF 214.906208 foc: trace  219 -382.96 -384.56 -12.315 -0.1989 -0.1946 1.0734
+INF 214.913155 foc: trace  220 -384.77 -386.39 -12.380 -0.1949 -0.1720 1.0734
+INF 214.920108 foc: trace  221 -386.52 -388.14 -12.414 -0.1934 -0.1840 1.0734
+INF 214.927056 foc: trace  222 -388.11 -389.73 -12.409 -0.1955 -0.1711 1.0734
+INF 214.934008 foc: trace  223 -389.74 -391.36 -12.407 -0.1971 -0.1982 1.0734
+INF 214.941261 foc: trace  224 -391.22 -392.83 -12.374 -0.2017 -0.1926 1.0734
+INF 214.948252 foc: trace  225 -392.93 -394.55 -12.403 -0.2006 -0.1959 1.0734
+INF 214.955204 foc: trace  226 -394.48 -396.10 -12.388 -0.2034 -0.1580 1.0734
+INF 214.962157 foc: trace  227 -396.17 -397.78 -12.394 -0.2040 -0.1563 1.0734
+INF 214.969108 foc: trace  228 -397.88 -399.50 -12.408 -0.2038 -0.1600 1.0734
+INF 214.976056 foc: trace  229 -399.44 -401.05 -12.379 -0.2074 -0.1777 1.0734
+INF 214.983004 foc: trace  230 -401.22 -402.84 -12.421 -0.2048 -0.1813 1.0734
+INF 214.989958 foc: trace  231 -402.84 -404.46 -12.418 -0.2062 -0.1982 1.0734
+INF 214.996906 foc: trace  232 -404.59 -406.22 -12.458 -0.2040 -0.1877 1.0734
+INF 215.003861 foc: trace  233 -406.19 -407.81 -12.447 -0.2060 -0.2197 1.0734
+INF 215.010810 foc: trace  234 -407.82 -409.44 -12.459 -0.2063 -0.2008 1.0734
+INF 215.017762 foc: trace  235 -409.30 -410.92 -12.421 -0.2108 -0.2567 1.0734
+INF 215.024712 foc: trace  236 -410.64 -412.25 -12.366 -0.2173 -0.2309 1.0734
+INF 215.031664 foc: trace  237 -412.03 -413.64 -12.315 -0.2232 -0.2445 1.0734
+INF 215.038613 foc: trace  238 -413.28 -414.88 -12.232 -0.2320 -0.2148 1.0734
+INF 215.045562 foc: trace  239 -414.87 -416.47 -12.231 -0.2330 -0.2074 1.0734
+INF 215.052514 foc: trace  240 -416.31 -417.90 -12.187 -0.2378 -0.2476 1.0734
+INF 215.059465 foc: trace  241 -417.80 -419.38 -12.175 -0.2402 -0.2001 1.0734
+INF 215.066414 foc: trace  242 -419.14 -420.72 -12.102 -0.2474 -0.2085 1.0734
+INF 215.073364 foc: trace  243 -420.53 -422.10 -12.049 -0.2530 -0.2114 1.0734
+INF 215.080317 foc: trace  244 -422.16 -423.73 -12.064 -0.2524 -0.2141 1.0734
+INF 215.087269 foc: trace  245 -423.64 -425.21 -12.039 -0.2554 -0.2236 1.0734
+INF 215.094221 foc: trace  246 -425.44 -427.02 -12.109 -0.2498 -0.2760 1.0734
+INF 215.101170 foc: trace  247 -427.09 -428.67 -12.156 -0.2469 -0.2608 1.0734
+INF 215.108120 foc: trace  248 -428.87 -430.46 -12.231 -0.2411 -0.2436 1.0734
+INF 215.115071 foc: trace  249 -430.50 -432.09 -12.251 -0.2401 -0.2430 1.0734
+INF 215.122020 foc: trace  250 -432.07 -433.67 -12.256 -0.2405 -0.2629 1.0734
+INF 215.128971 foc: trace  251 -433.68 -435.28 -12.279 -0.2392 -0.2233 1.0734
+INF 215.135919 foc: trace  252 -435.15 -436.75 -12.244 -0.2429 -0.2297 1.0734
+INF 215.142873 foc: trace  253 -436.75 -438.35 -12.250 -0.2429 -0.2484 1.0734
+INF 215.149826 foc: trace  254 -438.21 -439.80 -12.224 -0.2459 -0.2305 1.0734
+INF 215.156776 foc: trace  255 -439.71 -441.30 -12.203 -0.2483 -0.2365 1.0734
+INF 215.164031 foc: trace  256 -441.07 -442.66 -12.144 -0.2541 -0.2225 1.0734
+INF 215.171026 foc: trace  257 -442.67 -444.25 -12.148 -0.2540 -0.2273 1.0734
+INF 215.177985 foc: trace  258 -444.39 -445.98 -12.190 -0.2504 -0.2134 1.0734
+INF 215.184935 foc: trace  259 -445.96 -447.55 -12.183 -0.2511 -0.2409 1.0734
+INF 215.191886 foc: trace  260 -447.21 -448.78 -12.095 -0.2596 -0.2555 1.0734
+INF 215.198835 foc: trace  261 -448.32 -449.88 -11.978 -0.2708 -0.2476 1.0734
+INF 215.205786 foc: trace  262 -449.67 -451.23 -11.930 -0.2755 -0.2323 1.0734
+INF 215.212736 foc: trace  263 -450.90 -452.44 -11.839 -0.2839 -0.2216 1.0734
+INF 215.219689 foc: trace  264 -452.55 -454.10 -11.867 -0.2813 -0.2281 1.0734
+INF 215.226638 foc: trace  265 -454.06 -455.60 -11.857 -0.2822 -0.2096 1.0734
+INF 215.233592 foc: trace  266 -455.60 -457.15 -11.852 -0.2825 -0.2398 1.0734
+INF 215.240540 foc: trace  267 -457.20 -458.74 -11.872 -0.2807 -0.2503 1.0734
+INF 215.247491 foc: trace  268 -458.64 -460.19 -11.855 -0.2824 -0.2831 1.0734
+INF 215.254445 foc: trace  269 -460.14 -461.69 -11.866 -0.2818 -0.2586 1.0734
+INF 215.261396 foc: trace  270 -461.50 -463.04 -11.827 -0.2856 -0.2550 1.0734
+INF 215.268350 foc: trace  271 -462.91 -464.45 -11.801 -0.2880 -0.2379 1.0734
+INF 215.275301 foc: trace  272 -464.18 -465.71 -11.731 -0.2943 -0.2307 1.0734
+INF 215.282251 foc: trace  273 -465.61 -467.13 -11.702 -0.2967 -0.2356 1.0734
+INF 215.289200 foc: trace  274 -467.36 -468.90 -11.770 -0.2902 -0.2241 1.0734
+INF 215.296149 foc: trace  275 -468.96 -470.50 -11.788 -0.2881 -0.2230 1.0734
+INF 215.303101 foc: trace  276 -470.60 -472.14 -11.818 -0.2849 -0.2590 1.0734
+INF 215.310050 foc: trace  277 -472.10 -473.64 -11.821 -0.2846 -0.2589 1.0734
+INF 215.317003 foc: trace  278 -473.73 -475.28 -11.862 -0.2806 -0.2475 1.0734
+INF 215.323957 foc: trace  279 -475.22 -476.77 -11.856 -0.2809 -0.2548 1.0734
+INF 215.330907 foc: trace  280 -476.85 -478.40 -11.892 -0.2773 -0.2863 1.0734
+INF 215.337853 foc: trace  281 -478.43 -479.99 -11.927 -0.2742 -0.2636 1.0734
+INF 215.344806 foc: trace  282 -479.87 -481.42 -11.911 -0.2755 -0.2715 1.0734
+INF 215.351754 foc: trace  283 -481.45 -483.01 -11.937 -0.2728 -0.2817 1.0734
+INF 215.358706 foc: trace  284 -482.89 -484.44 -11.929 -0.2736 -0.2762 1.0734
+INF 215.365655 foc: trace  285 -484.47 -486.03 -11.957 -0.2707 -0.2662 1.0734
+INF 215.372601 foc: trace  286 -485.91 -487.47 -11.941 -0.2719 -0.2825 1.0734
+INF 215.379551 foc: trace  287 -487.58 -489.15 -11.999 -0.2664 -0.2565 1.0734
+DBG 215.386511 bar 215.386510
+DBG 215.389248 t_chip 30.784
+DBG 215.391905 vbus 20.935, vdd 10.303
+INF 215.395726 foc: trace  288 -489.39 -490.97 -12.081 -0.2582 -0.2363 1.0734
+INF 215.402714 foc: trace  289 -491.04 -492.62 -12.110 -0.2548 -0.2762 1.0734
+INF 215.409674 foc: trace  290 -492.92 -494.51 -12.218 -0.2443 -0.2436 1.0734
+INF 215.416626 foc: trace  291 -494.64 -496.24 -12.265 -0.2391 -0.2604 1.0734
+INF 215.423575 foc: trace  292 -496.39 -498.00 -12.327 -0.2327 -0.2730 1.0734
+INF 215.430521 foc: trace  293 -498.00 -499.61 -12.351 -0.2301 -0.2619 1.0734
+INF 215.437476 foc: trace  294 -499.64 -501.26 -12.380 -0.2268 -0.2602 1.0734
+INF 215.444428 foc: trace  295 -501.14 -502.75 -12.366 -0.2275 -0.2482 1.0734
+INF 215.451379 foc: trace  296 -502.68 -504.29 -12.359 -0.2274 -0.2230 1.0734
+INF 215.458334 foc: trace  297 -504.35 -505.97 -12.380 -0.2242 -0.2431 1.0734
+INF 215.465285 foc: trace  298 -505.87 -507.49 -12.368 -0.2245 -0.2453 1.0734
+INF 215.472233 foc: trace  299 -507.44 -509.05 -12.370 -0.2235 -0.2108 1.0734
+INF 215.479183 foc: trace  300 -508.86 -510.46 -12.316 -0.2273 -0.2358 1.0734
+INF 215.486137 foc: trace  301 -510.51 -512.12 -12.340 -0.2241 -0.2329 1.0734
+INF 215.493086 foc: trace  302 -512.01 -513.62 -12.321 -0.2248 -0.2086 1.0734
+INF 215.500039 foc: trace  303 -513.55 -515.16 -12.304 -0.2250 -0.1810 1.0734
+INF 215.506990 foc: trace  304 -515.23 -516.83 -12.314 -0.2224 -0.1771 1.0734
+INF 215.513941 foc: trace  305 -516.75 -518.35 -12.280 -0.2238 -0.2102 1.0734
+INF 215.520891 foc: trace  306 -518.59 -520.20 -12.352 -0.2156 -0.1992 1.0734
+INF 215.527847 foc: trace  307 -520.27 -521.89 -12.374 -0.2120 -0.2213 1.0734
+INF 215.534792 foc: trace  308 -521.80 -523.42 -12.362 -0.2119 -0.2221 1.0734
+INF 215.541750 foc: trace  309 -523.19 -524.79 -12.310 -0.2156 -0.2289 1.0734
+INF 215.548698 foc: trace  310 -524.53 -526.13 -12.249 -0.2202 -0.2059 1.0734
+INF 215.555654 foc: trace  311 -526.20 -527.80 -12.273 -0.2164 -0.1795 1.0734
+INF 215.562606 foc: trace  312 -527.72 -529.32 -12.244 -0.2173 -0.2231 1.0734
+INF 215.569559 foc: trace  313 -529.47 -531.07 -12.300 -0.2107 -0.2126 1.0734
+INF 215.576512 foc: trace  314 -531.06 -532.66 -12.307 -0.2085 -0.1977 1.0734
+INF 215.583463 foc: trace  315 -532.78 -534.40 -12.345 -0.2033 -0.2340 1.0734
+INF 215.590417 foc: trace  316 -534.36 -535.97 -12.355 -0.2011 -0.2148 1.0734
+INF 215.597363 foc: trace  317 -536.06 -537.68 -12.394 -0.1959 -0.2348 1.0734
+INF 215.604315 foc: trace  318 -537.62 -539.24 -12.399 -0.1942 -0.2246 1.0734
+INF 215.611267 foc: trace  319 -539.31 -540.93 -12.437 -0.1892 -0.1885 1.0734
+INF 215.618520 foc: trace  320 -541.03 -542.66 -12.468 -0.1843 -0.1865 1.0734
+INF 215.625499 foc: trace  321 -542.60 -544.23 -12.456 -0.1837 -0.1538 1.0734
+INF 215.632456 foc: trace  322 -543.93 -545.54 -12.364 -0.1903 -0.1428 1.0734
+INF 215.639407 foc: trace  323 -545.12 -546.71 -12.232 -0.2007 -0.1558 1.0734
+INF 215.646357 foc: trace  324 -546.55 -548.13 -12.178 -0.2038 -0.1686 1.0734
+INF 215.653308 foc: trace  325 -547.83 -549.41 -12.092 -0.2101 -0.1467 1.0734
+INF 215.660258 foc: trace  326 -549.45 -551.03 -12.093 -0.2077 -0.1647 1.0734
+INF 215.667210 foc: trace  327 -551.29 -552.88 -12.166 -0.1986 -0.1848 1.0734
+INF 215.674161 foc: trace  328 -552.97 -554.56 -12.202 -0.1933 -0.1844 1.0734
+INF 215.681110 foc: trace  329 -554.69 -556.29 -12.248 -0.1871 -0.1816 1.0734
+INF 215.688059 foc: trace  330 -556.26 -557.85 -12.248 -0.1853 -0.1964 1.0734
+INF 215.695011 foc: trace  331 -557.86 -559.46 -12.266 -0.1818 -0.1924 1.0734
+INF 215.701968 foc: trace  332 -559.32 -560.92 -12.242 -0.1825 -0.1665 1.0734
+INF 215.708920 foc: trace  333 -560.92 -562.52 -12.246 -0.1800 -0.1612 1.0734
+INF 215.715870 foc: trace  334 -562.84 -564.45 -12.337 -0.1690 -0.1434 1.0734
+INF 215.722823 foc: trace  335 -564.59 -566.20 -12.375 -0.1630 -0.1554 1.0734
+INF 215.729777 foc: trace  336 -566.47 -568.09 -12.453 -0.1533 -0.1614 1.0734
+INF 215.736730 foc: trace  337 -568.18 -569.81 -12.487 -0.1479 -0.1440 1.0734
+INF 215.743683 foc: trace  338 -569.83 -571.46 -12.496 -0.1448 -0.1325 1.0734
+INF 215.750636 foc: trace  339 -571.34 -572.96 -12.458 -0.1461 -0.1643 1.0734
+INF 215.757593 foc: trace  340 -573.06 -574.69 -12.498 -0.1402 -0.1707 1.0734
+INF 215.764544 foc: trace  341 -574.83 -576.46 -12.550 -0.1332 -0.1689 1.0734
+INF 215.771491 foc: trace  342 -576.43 -578.07 -12.557 -0.1305 -0.1603 1.0734
+INF 215.778440 foc: trace  343 -578.08 -579.72 -12.571 -0.1271 -0.1759 1.0734
+INF 215.785395 foc: trace  344 -579.57 -581.21 -12.550 -0.1273 -0.1507 1.0734
+INF 215.792345 foc: trace  345 -581.48 -583.13 -12.635 -0.1169 -0.1226 1.0734
+INF 215.799297 foc: trace  346 -583.22 -584.87 -12.662 -0.1118 -0.1301 1.0734
+INF 215.806247 foc: trace  347 -585.09 -586.75 -12.726 -0.1031 -0.0889 1.0734
+INF 215.813199 foc: trace  348 -586.79 -588.45 -12.728 -0.1001 -0.1393 1.0734
+INF 215.820151 foc: trace  349 -588.15 -589.80 -12.656 -0.1049 -0.1452 1.0734
+INF 215.827100 foc: trace  350 -589.75 -591.40 -12.654 -0.1029 -0.1274 1.0734
+INF 215.834045 foc: trace  351 -591.19 -592.84 -12.603 -0.1056 -0.1512 1.0734
+INF 215.841298 foc: trace  352 -592.96 -594.61 -12.655 -0.0985 -0.1392 1.0734
+INF 215.848289 foc: trace  353 -594.58 -596.23 -12.658 -0.0960 -0.0893 1.0734
+INF 215.855249 foc: trace  354 -596.32 -597.97 -12.676 -0.0915 -0.1059 1.0734
+INF 215.862202 foc: trace  355 -597.90 -599.55 -12.658 -0.0907 -0.1057 1.0734
+INF 215.869153 foc: trace  356 -599.42 -601.07 -12.627 -0.0912 -0.0957 1.0734
+INF 215.876104 foc: trace  357 -601.17 -602.82 -12.655 -0.0858 -0.0935 1.0734
+INF 215.883056 foc: trace  358 -602.77 -604.41 -12.639 -0.0848 -0.1030 1.0734
+INF 215.890006 foc: trace  359 -604.49 -606.14 -12.665 -0.0798 -0.0574 1.0734
+INF 215.896959 foc: trace  360 -606.05 -607.70 -12.628 -0.0804 -0.0765 1.0734
+INF 215.903911 foc: trace  361 -607.93 -609.58 -12.689 -0.0716 -0.0934 1.0734
+INF 215.910861 foc: trace  362 -609.64 -611.30 -12.712 -0.0669 -0.0830 1.0734
+INF 215.917807 foc: trace  363 -611.39 -613.05 -12.739 -0.0616 -0.0534 1.0734
+INF 215.924753 foc: trace  364 -613.07 -614.73 -12.735 -0.0590 -0.0779 1.0734
+INF 215.931705 foc: trace  365 -614.59 -616.25 -12.700 -0.0599 -0.0787 1.0734
+INF 215.938658 foc: trace  366 -616.34 -618.00 -12.729 -0.0545 -0.0593 1.0734
+INF 215.945608 foc: trace  367 -617.93 -619.59 -12.706 -0.0539 -0.0645 1.0734
+INF 215.952559 foc: trace  368 -619.65 -621.31 -12.723 -0.0496 -0.0695 1.0734
+INF 215.959512 foc: trace  369 -621.21 -622.87 -12.699 -0.0493 -0.0597 1.0734
+INF 215.966459 foc: trace  370 -622.81 -624.46 -12.683 -0.0482 -0.0673 1.0734
+INF 215.973410 foc: trace  371 -624.63 -626.29 -12.733 -0.0407 -0.0465 1.0734
+INF 215.980362 foc: trace  372 -626.28 -627.94 -12.729 -0.0383 -0.0314 1.0734
+INF 215.987314 foc: trace  373 -628.07 -629.73 -12.755 -0.0328 -0.0307 1.0734
+INF 215.994268 foc: trace  374 -629.69 -631.35 -12.736 -0.0317 -0.0090 1.0734
+INF 216.001216 foc: trace  375 -631.52 -633.19 -12.771 -0.0251 -0.0560 1.0734
+INF 216.008166 foc: trace  376 -633.20 -634.87 -12.782 -0.0216 -0.0194 1.0734
+INF 216.015117 foc: trace  377 -635.00 -636.67 -12.811 -0.0157 -0.0305 1.0734
+INF 216.022069 foc: trace  378 -636.64 -638.30 -12.800 -0.0140 -0.0383 1.0734
+INF 216.029020 foc: trace  379 -638.21 -639.88 -12.777 -0.0137 -0.0067 1.0734
+INF 216.035971 foc: trace  380 -639.92 -641.58 -12.778 -0.0106 0.0162 1.0734
+INF 216.042835 foc: trace  381 -641.46 -643.12 -12.726 -0.0125 -0.0019 1.0734
+INF 216.049785 foc: trace  382 -643.13 -644.79 -12.720 -0.0100 -0.0388 1.0734
+INF 216.056735 foc: trace  383 -644.65 -646.31 -12.689 -0.0106 -0.0168 1.0734
+INF 216.063990 foc: trace  384 -646.49 -648.15 -12.739 -0.0031 -0.0140 1.0734
+INF 216.070978 foc: trace  385 -648.16 -649.82 -12.741 -0.0002 -0.0138 1.0734
+INF 216.077939 foc: trace  386 -649.96 -651.63 -12.779 0.0062 -0.0282 1.0734
+INF 216.084805 foc: trace  387 -651.60 -653.26 -12.779 0.0086 -0.0352 1.0734
+INF 216.091666 foc: trace  388 -653.08 -654.75 -12.740 0.0071 -0.0402 1.0734
+INF 216.098530 foc: trace  389 -654.80 -656.46 -12.768 0.0120 -0.0063 1.0734
+INF 216.105397 foc: trace  390 -656.36 -658.02 -12.737 0.0117 -0.0223 1.0734
+INF 216.112265 foc: trace  391 -658.23 -659.90 -12.804 0.0206 -0.0131 1.0734
+INF 216.119132 foc: trace  392 -659.94 -661.61 -12.822 0.0248 0.0187 1.0734
+INF 216.125912 foc: trace  393 -661.59 -663.26 -12.809 0.0263 -0.0248 1.0734
+INF 216.132778 foc: trace  394 -663.26 -664.94 -12.824 0.0300 -0.0341 1.0734
+INF 216.139640 foc: trace  395 -664.79 -666.46 -12.802 0.0298 0.0222 1.0734
+INF 216.146417 foc: trace  396 -666.63 -668.31 -12.844 0.0367 0.0313 1.0734
+INF 216.153192 foc: trace  397 -668.31 -669.99 -12.837 0.0388 0.0417 1.0734
+INF 216.159962 foc: trace  398 -670.11 -671.79 -12.863 0.0441 0.0045 1.0734
+INF 216.166737 foc: trace  399 -671.75 -673.43 -12.860 0.0461 0.0269 1.0734
+INF 216.173512 foc: trace  400 -673.42 -675.10 -12.857 0.0484 0.0265 1.0734
+INF 216.180289 foc: trace  401 -674.94 -676.61 -12.811 0.0465 0.0349 1.0734
+INF 216.187070 foc: trace  402 -676.68 -678.35 -12.826 0.0505 0.0322 1.0734
+INF 216.193842 foc: trace  403 -678.44 -680.12 -12.851 0.0555 0.0260 1.0734
+INF 216.200620 foc: trace  404 -680.05 -681.72 -12.835 0.0563 0.0184 1.0734
+INF 216.207393 foc: trace  405 -681.69 -683.36 -12.833 0.0582 0.0490 1.0734
+INF 216.214168 foc: trace  406 -683.18 -684.84 -12.775 0.0552 0.0435 1.0734
+INF 216.220945 foc: trace  407 -684.80 -686.46 -12.759 0.0561 0.0713 1.0734
+INF 216.227724 foc: trace  408 -686.26 -687.92 -12.690 0.0521 0.0603 1.0734
+INF 216.234502 foc: trace  409 -687.86 -689.51 -12.666 0.0523 0.0678 1.0734
+INF 216.241277 foc: trace  410 -689.67 -691.33 -12.703 0.0585 0.0619 1.0734
+INF 216.248052 foc: trace  411 -691.33 -692.98 -12.697 0.0603 0.0119 1.0734
+INF 216.254832 foc: trace  412 -693.01 -694.67 -12.723 0.0646 0.0354 1.0734
+INF 216.261608 foc: trace  413 -694.55 -696.20 -12.695 0.0639 0.0326 1.0734
+INF 216.268383 foc: trace  414 -696.31 -697.97 -12.732 0.0694 0.0483 1.0734
+INF 216.275161 foc: trace  415 -697.91 -699.57 -12.718 0.0702 0.0423 1.0734
+INF 216.282233 foc: trace  416 -699.64 -701.30 -12.744 0.0746 0.0355 1.0734
+INF 216.289047 foc: trace  417 -701.40 -703.06 -12.781 0.0801 0.0564 1.0734
+INF 216.295830 foc: trace  418 -703.00 -704.66 -12.765 0.0806 0.0375 1.0734
+INF 216.302608 foc: trace  419 -704.73 -706.39 -12.794 0.0852 0.0811 1.0734
+INF 216.309382 foc: trace  420 -706.30 -707.96 -12.761 0.0842 0.0734 1.0734
+INF 216.316157 foc: trace  421 -708.09 -709.76 -12.794 0.0896 0.0725 1.0734
+INF 216.322932 foc: trace  422 -709.72 -711.39 -12.784 0.0906 0.0673 1.0734
+INF 216.329708 foc: trace  423 -711.67 -713.34 -12.864 0.1002 0.0819 1.0734
+INF 216.336485 foc: trace  424 -713.63 -715.31 -12.941 0.1097 0.0971 1.0734
+INF 216.343262 foc: trace  425 -715.42 -717.11 -12.964 0.1140 0.0928 1.0734
+INF 216.350039 foc: trace  426 -717.33 -719.03 -13.021 0.1216 0.0788 1.0734
+INF 216.356814 foc: trace  427 -719.07 -720.77 -13.037 0.1249 0.0973 1.0734
+INF 216.363594 foc: trace  428 -721.02 -722.73 -13.104 0.1333 0.0834 1.0734
+INF 216.370369 foc: trace  429 -722.81 -724.52 -13.128 0.1373 0.0717 1.0734
+INF 216.377143 foc: trace  430 -724.62 -726.33 -13.164 0.1423 0.0762 1.0734
+INF 216.383923 foc: trace  431 -726.26 -727.98 -13.152 0.1427 0.1046 1.0734
+INF 216.390697 foc: trace  432 -728.03 -729.75 -13.162 0.1456 0.0983 1.0734
+INF 216.397473 foc: trace  433 -729.92 -731.64 -13.208 0.1517 0.1099 1.0734
+INF 216.404251 foc: trace  434 -731.64 -733.36 -13.203 0.1530 0.0789 1.0734
+INF 216.411025 foc: trace  435 -733.29 -735.01 -13.194 0.1534 0.0880 1.0734
+INF 216.417803 foc: trace  436 -734.79 -736.50 -13.137 0.1494 0.1203 1.0734
+INF 216.424579 foc: trace  437 -736.41 -738.12 -13.104 0.1481 0.1312 1.0734
+INF 216.431361 foc: trace  438 -737.88 -739.58 -13.025 0.1424 0.1291 1.0734
+INF 216.438139 foc: trace  439 -739.48 -741.17 -12.986 0.1405 0.1579 1.0734
+INF 216.444912 foc: trace  440 -741.39 -743.09 -13.024 0.1461 0.1270 1.0734
+INF 216.451685 foc: trace  441 -743.13 -744.82 -13.029 0.1481 0.1446 1.0734
+INF 216.458462 foc: trace  442 -745.07 -746.78 -13.086 0.1552 0.1148 1.0734
+INF 216.465244 foc: trace  443 -746.85 -748.56 -13.107 0.1585 0.1260 1.0734
+INF 216.472020 foc: trace  444 -748.56 -750.27 -13.103 0.1595 0.1255 1.0734
+INF 216.478798 foc: trace  445 -750.11 -751.81 -13.055 0.1563 0.1328 1.0734
+INF 216.485577 foc: trace  446 -751.60 -753.29 -12.988 0.1514 0.1473 1.0734
+INF 216.492354 foc: trace  447 -753.41 -755.10 -13.006 0.1546 0.1100 1.0734
+DBG 216.499136 bar 216.499134
+DBG 216.501874 t_chip 30.784
+DBG 216.504529 vbus 20.954, vdd 10.286
+INF 216.508343 foc: trace  448 -755.05 -756.74 -12.995 0.1545 0.0976 1.0734
+INF 216.515149 foc: trace  449 -757.00 -758.71 -13.077 0.1630 0.0923 1.0734
+INF 216.521931 foc: trace  450 -758.79 -760.50 -13.112 0.1670 0.1097 1.0734
+INF 216.528711 foc: trace  451 -760.60 -762.31 -13.145 0.1709 0.1252 1.0734
+INF 216.535490 foc: trace  452 -762.24 -763.96 -13.125 0.1700 0.1369 1.0734
+INF 216.542270 foc: trace  453 -764.11 -765.82 -13.161 0.1745 0.1569 1.0734
+INF 216.549045 foc: trace  454 -765.99 -767.71 -13.194 0.1788 0.1500 1.0734
+INF 216.555818 foc: trace  455 -767.70 -769.42 -13.183 0.1788 0.1603 1.0734
+INF 216.562601 foc: trace  456 -769.44 -771.15 -13.176 0.1792 0.1170 1.0734
+INF 216.569377 foc: trace  457 -771.01 -772.73 -13.142 0.1766 0.1290 1.0734
+INF 216.576151 foc: trace  458 -772.81 -774.52 -13.165 0.1794 0.1352 1.0734
+INF 216.582927 foc: trace  459 -774.44 -776.15 -13.139 0.1776 0.1241 1.0734
+INF 216.589701 foc: trace  460 -776.10 -777.81 -13.127 0.1770 0.1434 1.0734
+INF 216.596477 foc: trace  461 -777.61 -779.31 -13.064 0.1718 0.1444 1.0734
+INF 216.603252 foc: trace  462 -779.06 -780.75 -12.986 0.1652 0.1465 1.0734
+INF 216.610027 foc: trace  463 -780.82 -782.52 -12.999 0.1670 0.1403 1.0734
+INF 216.616805 foc: trace  464 -782.43 -784.11 -12.970 0.1648 0.1819 1.0734
+INF 216.623582 foc: trace  465 -783.97 -785.65 -12.907 0.1599 0.1535 1.0734
+INF 216.630357 foc: trace  466 -785.35 -787.03 -12.816 0.1520 0.1240 1.0734
+INF 216.637135 foc: trace  467 -786.97 -788.64 -12.805 0.1511 0.1440 1.0734
+INF 216.643910 foc: trace  468 -788.44 -790.10 -12.742 0.1456 0.1606 1.0734
+INF 216.650690 foc: trace  469 -790.22 -791.88 -12.762 0.1481 0.1200 1.0734
+INF 216.657465 foc: trace  470 -792.03 -793.70 -12.808 0.1523 0.1324 1.0734
+INF 216.664245 foc: trace  471 -793.67 -795.34 -12.803 0.1518 0.1613 1.0734
+INF 216.671020 foc: trace  472 -795.44 -797.11 -12.818 0.1537 0.1505 1.0734
+INF 216.677795 foc: trace  473 -797.05 -798.72 -12.794 0.1516 0.1290 1.0734
+INF 216.684573 foc: trace  474 -798.88 -800.55 -12.841 0.1558 0.1271 1.0734
+INF 216.691344 foc: trace  475 -800.55 -802.22 -12.842 0.1557 0.1073 1.0734
+INF 216.698120 foc: trace  476 -802.34 -804.02 -12.886 0.1593 0.1146 1.0734
+INF 216.704893 foc: trace  477 -804.16 -805.84 -12.932 0.1632 0.1292 1.0734
+INF 216.711670 foc: trace  478 -805.81 -807.50 -12.925 0.1622 0.1331 1.0734
+INF 216.718450 foc: trace  479 -807.68 -809.38 -12.976 0.1667 0.1229 1.0734
+INF 216.725531 foc: trace  480 -809.39 -811.09 -12.985 0.1670 0.1415 1.0734
+INF 216.732343 foc: trace  481 -811.13 -812.82 -12.993 0.1675 0.1652 1.0734
+INF 216.739128 foc: trace  482 -812.70 -814.39 -12.946 0.1631 0.1602 1.0734
+INF 216.745911 foc: trace  483 -814.22 -815.90 -12.886 0.1574 0.1327 1.0734
+INF 216.752687 foc: trace  484 -815.58 -817.25 -12.797 0.1489 0.1362 1.0734
+INF 216.759470 foc: trace  485 -817.27 -818.94 -12.800 0.1486 0.1528 1.0734
+INF 216.766248 foc: trace  486 -818.99 -820.66 -12.803 0.1485 0.1236 1.0734
+INF 216.773026 foc: trace  487 -820.55 -822.21 -12.774 0.1453 0.1179 1.0734
+INF 216.779802 foc: trace  488 -822.14 -823.80 -12.759 0.1431 0.1340 1.0734
+INF 216.786579 foc: trace  489 -823.58 -825.24 -12.694 0.1366 0.1446 1.0734
+INF 216.793354 foc: trace  490 -825.25 -826.91 -12.690 0.1356 0.1231 1.0734
+INF 216.800132 foc: trace  491 -826.77 -828.42 -12.652 0.1314 0.1030 1.0734
+INF 216.806911 foc: trace  492 -828.60 -830.26 -12.712 0.1358 0.1308 1.0734
+INF 216.813686 foc: trace  493 -830.46 -832.13 -12.765 0.1397 0.1176 1.0734
+INF 216.820462 foc: trace  494 -832.16 -833.82 -12.776 0.1397 0.1025 1.0734
+INF 216.827241 foc: trace  495 -833.70 -835.36 -12.750 0.1362 0.1099 1.0734
+INF 216.834021 foc: trace  496 -835.09 -836.74 -12.678 0.1286 0.1004 1.0734
+INF 216.840800 foc: trace  497 -836.71 -838.36 -12.676 0.1272 0.1094 1.0734
+INF 216.847575 foc: trace  498 -838.18 -839.83 -12.628 0.1218 0.0929 1.0734
+INF 216.854349 foc: trace  499 -839.88 -841.53 -12.652 0.1225 0.1049 1.0734
+INF 216.861125 foc: trace  500 -841.80 -843.46 -12.730 0.1283 0.0895 1.0734
+INF 216.867905 foc: trace  501 -843.55 -845.22 -12.767 0.1300 0.0720 1.0734
+INF 216.874683 foc: trace  502 -845.43 -847.10 -12.843 0.1352 0.1003 1.0734
+INF 216.881460 foc: trace  503 -847.14 -848.82 -12.858 0.1351 0.0898 1.0734
+INF 216.888234 foc: trace  504 -848.79 -850.46 -12.858 0.1335 0.1146 1.0734
+INF 216.895012 foc: trace  505 -850.28 -851.95 -12.805 0.1274 0.1132 1.0734
+INF 216.901796 foc: trace  506 -851.91 -853.58 -12.789 0.1247 0.1225 1.0734
+INF 216.908571 foc: trace  507 -853.66 -855.33 -12.805 0.1247 0.0835 1.0734
+INF 216.915352 foc: trace  508 -855.25 -856.92 -12.793 0.1219 0.1058 1.0734
+INF 216.922130 foc: trace  509 -856.88 -858.55 -12.781 0.1193 0.0856 1.0734
+INF 216.928908 foc: trace  510 -858.36 -860.02 -12.733 0.1133 0.0810 1.0734
+INF 216.935680 foc: trace  511 -859.97 -861.62 -12.726 0.1109 0.1289 1.0734
+INF 216.942751 foc: trace  512 -861.42 -863.07 -12.655 0.1032 0.1152 1.0734
+INF 216.949563 foc: trace  513 -863.10 -864.75 -12.655 0.1017 0.0793 1.0734
+INF 216.956356 foc: trace  514 -864.63 -866.28 -12.627 0.0974 0.0735 1.0734
+INF 216.963135 foc: trace  515 -866.29 -867.94 -12.639 0.0964 0.0705 1.0734
+INF 216.969910 foc: trace  516 -868.07 -869.73 -12.685 0.0985 0.0791 1.0734
+INF 216.976688 foc: trace  517 -869.70 -871.35 -12.681 0.0963 0.0934 1.0734
+INF 216.983465 foc: trace  518 -871.36 -873.02 -12.679 0.0943 0.0840 1.0734
+INF 216.990242 foc: trace  519 -872.87 -874.52 -12.639 0.0888 0.1036 1.0734
+INF 216.997021 foc: trace  520 -874.41 -876.06 -12.601 0.0837 0.0892 1.0734
+INF 217.003797 foc: trace  521 -875.81 -877.44 -12.527 0.0754 0.0476 1.0734
+INF 217.010572 foc: trace  522 -877.34 -878.97 -12.513 0.0718 0.0845 1.0734
+INF 217.017346 foc: trace  523 -878.82 -880.45 -12.466 0.0658 0.0945 1.0734
+INF 217.024125 foc: trace  524 -880.16 -881.77 -12.375 0.0560 0.0812 1.0734
+INF 217.030901 foc: trace  525 -881.63 -883.24 -12.331 0.0503 0.0914 1.0734
+INF 217.037679 foc: trace  526 -882.96 -884.56 -12.244 0.0408 0.0898 1.0734
+INF 217.044452 foc: trace  527 -884.62 -886.21 -12.251 0.0395 0.0928 1.0734
+INF 217.051230 foc: trace  528 -886.12 -887.71 -12.214 0.0343 0.0973 1.0734
+INF 217.058008 foc: trace  529 -887.66 -889.25 -12.186 0.0301 0.0662 1.0734
+INF 217.064784 foc: trace  530 -889.34 -890.93 -12.209 0.0300 0.0547 1.0734
+INF 217.071558 foc: trace  531 -890.86 -892.45 -12.193 0.0263 0.0473 1.0734
+INF 217.078334 foc: trace  532 -892.52 -894.12 -12.217 0.0261 0.0323 1.0734
+INF 217.085111 foc: trace  533 -894.03 -895.63 -12.203 0.0224 0.0111 1.0734
+INF 217.091889 foc: trace  534 -895.87 -897.47 -12.287 0.0271 0.0282 1.0734
+INF 217.098667 foc: trace  535 -897.54 -899.15 -12.316 0.0271 0.0132 1.0734
+INF 217.105441 foc: trace  536 -899.35 -900.96 -12.386 0.0304 0.0214 1.0734
+INF 217.112216 foc: trace  537 -900.81 -902.42 -12.352 0.0250 0.0329 1.0734
+INF 217.118991 foc: trace  538 -902.13 -903.73 -12.274 0.0157 0.0143 1.0734
+INF 217.125767 foc: trace  539 -903.68 -905.28 -12.271 0.0128 0.0729 1.0734
+INF 217.132542 foc: trace  540 -905.09 -906.68 -12.201 0.0047 0.0468 1.0734
+INF 217.139316 foc: trace  541 -906.73 -908.32 -12.209 0.0030 0.0400 1.0734
+INF 217.146089 foc: trace  542 -908.22 -909.81 -12.177 -0.0021 0.0298 1.0734
+INF 217.152951 foc: trace  543 -909.75 -911.34 -12.162 -0.0059 0.0216 1.0734
+INF 217.160114 foc: trace  544 -911.14 -912.72 -12.108 -0.0131 0.0111 1.0734
+INF 217.167011 foc: trace  545 -912.76 -914.34 -12.125 -0.0142 -0.0079 1.0734
+INF 217.173978 foc: trace  546 -914.42 -916.01 -12.160 -0.0141 -0.0205 1.0734
+INF 217.180932 foc: trace  547 -915.93 -917.52 -12.155 -0.0173 -0.0070 1.0734
+INF 217.187879 foc: trace  548 -917.58 -919.17 -12.182 -0.0178 -0.0035 1.0734
+INF 217.194829 foc: trace  549 -919.08 -920.67 -12.163 -0.0221 0.0148 1.0734
+INF 217.201695 foc: trace  550 -920.72 -922.30 -12.175 -0.0237 -0.0030 1.0734
+INF 217.208651 foc: trace  551 -922.20 -923.79 -12.151 -0.0285 0.0034 1.0734
+INF 217.215510 foc: trace  552 -923.64 -925.22 -12.110 -0.0346 -0.0406 1.0734
+INF 217.222463 foc: trace  553 -925.12 -926.70 -12.101 -0.0384 -0.0296 1.0734
+INF 217.229416 foc: trace  554 -926.47 -928.04 -12.047 -0.0459 0.0034 1.0734
+INF 217.236283 foc: trace  555 -928.05 -929.62 -12.045 -0.0487 -0.0221 1.0734
+INF 217.243236 foc: trace  556 -929.48 -931.05 -12.013 -0.0542 -0.0411 1.0734
+INF 217.250188 foc: trace  557 -931.06 -932.63 -12.029 -0.0558 -0.0581 1.0734
+INF 217.257140 foc: trace  558 -932.49 -934.05 -12.009 -0.0606 -0.0551 1.0734
+INF 217.264092 foc: trace  559 -934.06 -935.63 -12.027 -0.0620 -0.0440 1.0734
+INF 217.271041 foc: trace  560 -935.68 -937.25 -12.050 -0.0630 -0.0253 1.0734
+INF 217.277993 foc: trace  561 -937.15 -938.72 -12.022 -0.0681 -0.0253 1.0734
+INF 217.284939 foc: trace  562 -938.76 -940.32 -12.033 -0.0699 -0.0497 1.0734
+INF 217.291888 foc: trace  563 -940.22 -941.78 -12.013 -0.0746 -0.0723 1.0734
+INF 217.298839 foc: trace  564 -941.82 -943.39 -12.040 -0.0753 -0.0459 1.0734
+INF 217.305790 foc: trace  565 -943.27 -944.84 -12.013 -0.0805 -0.0262 1.0734
+INF 217.312740 foc: trace  566 -944.96 -946.53 -12.042 -0.0808 -0.0225 1.0734
+INF 217.319691 foc: trace  567 -946.49 -948.06 -12.025 -0.0848 -0.0339 1.0734
+INF 217.326642 foc: trace  568 -947.88 -949.44 -11.973 -0.0921 -0.0555 1.0734
+INF 217.333593 foc: trace  569 -949.42 -950.98 -11.970 -0.0952 -0.0817 1.0734
+INF 217.340542 foc: trace  570 -950.80 -952.36 -11.937 -0.1011 -0.1199 1.0734
+INF 217.347491 foc: trace  571 -952.53 -954.09 -12.012 -0.0980 -0.1052 1.0734
+INF 217.354441 foc: trace  572 -954.10 -955.67 -12.035 -0.0993 -0.0942 1.0734
+INF 217.361392 foc: trace  573 -955.81 -957.39 -12.088 -0.0978 -0.0732 1.0734
+INF 217.368344 foc: trace  574 -957.37 -958.94 -12.088 -0.1008 -0.0629 1.0734
+INF 217.375296 foc: trace  575 -958.87 -960.45 -12.068 -0.1053 -0.0936 1.0734
+INF 217.382546 foc: trace  576 -960.42 -962.00 -12.073 -0.1079 -0.0977 1.0734
+INF 217.389529 foc: trace  577 -961.83 -963.40 -12.039 -0.1139 -0.1174 1.0734
+INF 217.396482 foc: trace  578 -963.29 -964.86 -12.026 -0.1182 -0.1196 1.0734
+INF 217.403432 foc: trace  579 -964.61 -966.17 -11.974 -0.1258 -0.1167 1.0734
+INF 217.410382 foc: trace  580 -966.35 -967.92 -12.040 -0.1233 -0.0987 1.0734
+INF 217.417336 foc: trace  581 -967.95 -969.52 -12.053 -0.1251 -0.0924 1.0734
+INF 217.424286 foc: trace  582 -969.67 -971.25 -12.099 -0.1240 -0.0918 1.0734
+INF 217.431233 foc: trace  583 -971.25 -972.83 -12.101 -0.1268 -0.1177 1.0734
+INF 217.438184 foc: trace  584 -972.68 -974.25 -12.071 -0.1324 -0.1134 1.0734
+INF 217.445138 foc: trace  585 -974.24 -975.82 -12.078 -0.1347 -0.1431 1.0734
+INF 217.452086 foc: trace  586 -975.67 -977.24 -12.056 -0.1398 -0.1103 1.0734
+INF 217.459037 foc: trace  587 -977.24 -978.81 -12.058 -0.1425 -0.1114 1.0734
+INF 217.465990 foc: trace  588 -978.66 -980.23 -12.019 -0.1487 -0.1429 1.0734
+INF 217.472940 foc: trace  589 -980.22 -981.79 -12.034 -0.1505 -0.1159 1.0734
+INF 217.479889 foc: trace  590 -981.83 -983.40 -12.047 -0.1522 -0.1173 1.0734
+INF 217.486840 foc: trace  591 -983.29 -984.86 -12.018 -0.1576 -0.1514 1.0734
+INF 217.493791 foc: trace  592 -984.70 -986.26 -11.991 -0.1630 -0.1435 1.0734
+INF 217.500742 foc: trace  593 -985.98 -987.53 -11.921 -0.1719 -0.1499 1.0734
+INF 217.507690 foc: trace  594 -987.59 -989.14 -11.948 -0.1725 -0.1499 1.0734
+INF 217.514641 foc: trace  595 -989.05 -990.61 -11.932 -0.1768 -0.1501 1.0734
+INF 217.521589 foc: trace  596 -990.75 -992.31 -11.982 -0.1754 -0.1464 1.0734
+INF 217.528547 foc: trace  597 -992.30 -993.86 -11.986 -0.1780 -0.1266 1.0734
+INF 217.535500 foc: trace  598 -993.80 -995.36 -11.965 -0.1824 -0.1277 1.0734
+INF 217.542449 foc: trace  599 -995.24 -996.80 -11.931 -0.1879 -0.1369 1.0734
+INF 217.549401 foc: trace  600 -996.55 -998.10 -11.862 -0.1965 -0.1481 1.0734
+INF 217.556354 foc: trace  601 -997.91 -999.45 -11.814 -0.2034 -0.1760 1.0734
+INF 217.563304 foc: trace  602 -999.14 -1000.67 -11.740 -0.2126 -0.1438 1.0734
+INF 217.570345 foc: trace  603 -1000.61 -1002.14 -11.721 -0.2167 -0.1801 1.0734
+INF 217.577474 foc: trace  604 -1001.94 -1003.47 -11.679 -0.2231 -0.1752 1.0734
+INF 217.584596 foc: trace  605 -1003.52 -1005.05 -11.703 -0.2238 -0.1905 1.0734
+INF 217.591724 foc: trace  606 -1005.23 -1006.77 -11.770 -0.2208 -0.1588 1.0734
+INF 217.598849 foc: trace  607 -1006.79 -1008.33 -11.779 -0.2226 -0.1971 1.0734
+DBG 217.605985 bar 217.605985
+DBG 217.608724 t_chip 31.253
+DBG 217.611378 vbus 20.895, vdd 10.269
+INF 217.615196 foc: trace  608 -1008.40 -1009.94 -11.815 -0.2224 -0.2238 1.0734
+INF 217.622357 foc: trace  609 -1009.86 -1011.41 -11.820 -0.2250 -0.2194 1.0734
+INF 217.629494 foc: trace  610 -1011.19 -1012.73 -11.782 -0.2312 -0.2289 1.0734
+INF 217.636624 foc: trace  611 -1012.39 -1013.92 -11.711 -0.2402 -0.2284 1.0734
+INF 217.643748 foc: trace  612 -1013.74 -1015.27 -11.685 -0.2454 -0.1877 1.0734
+INF 217.650873 foc: trace  613 -1015.34 -1016.86 -11.708 -0.2459 -0.1737 1.0734
+INF 217.657996 foc: trace  614 -1016.79 -1018.31 -11.684 -0.2503 -0.2084 1.0734
+INF 217.665120 foc: trace  615 -1018.56 -1020.10 -11.768 -0.2457 -0.2465 1.0734
+INF 217.672246 foc: trace  616 -1020.19 -1021.73 -11.822 -0.2439 -0.2136 1.0734
+INF 217.679371 foc: trace  617 -1021.95 -1023.51 -11.897 -0.2401 -0.2016 1.0734
+INF 217.686501 foc: trace  618 -1023.56 -1025.12 -11.919 -0.2406 -0.2076 1.0734
+INF 217.693628 foc: trace  619 -1025.12 -1026.68 -11.928 -0.2423 -0.2287 1.0734
+INF 217.700749 foc: trace  620 -1026.63 -1028.19 -11.931 -0.2447 -0.2380 1.0734
+INF 217.707877 foc: trace  621 -1028.00 -1029.55 -11.897 -0.2503 -0.1967 1.0734
+INF 217.715000 foc: trace  622 -1029.42 -1030.97 -11.859 -0.2558 -0.2027 1.0734
+INF 217.722125 foc: trace  623 -1030.70 -1032.24 -11.786 -0.2644 -0.2198 1.0734
+INF 217.729248 foc: trace  624 -1032.23 -1033.76 -11.790 -0.2664 -0.2295 1.0734
+INF 217.736376 foc: trace  625 -1033.61 -1035.14 -11.757 -0.2717 -0.2220 1.0734
+INF 217.743503 foc: trace  626 -1035.14 -1036.67 -11.762 -0.2735 -0.2287 1.0734
+INF 217.750631 foc: trace  627 -1036.52 -1038.05 -11.729 -0.2787 -0.2539 1.0734
+INF 217.757762 foc: trace  628 -1038.05 -1039.59 -11.747 -0.2795 -0.2438 1.0734
+INF 217.764890 foc: trace  629 -1039.82 -1041.36 -11.825 -0.2751 -0.2421 1.0734
+INF 217.772018 foc: trace  630 -1041.43 -1042.98 -11.856 -0.2747 -0.2548 1.0734
+INF 217.779144 foc: trace  631 -1043.18 -1044.74 -11.928 -0.2707 -0.2581 1.0734
+INF 217.786273 foc: trace  632 -1044.78 -1046.34 -11.957 -0.2706 -0.2505 1.0734
+INF 217.793400 foc: trace  633 -1046.23 -1047.79 -11.939 -0.2743 -0.2312 1.0734
+INF 217.800525 foc: trace  634 -1047.55 -1049.09 -11.873 -0.2821 -0.2613 1.0734
+INF 217.807647 foc: trace  635 -1049.01 -1050.55 -11.863 -0.2852 -0.2636 1.0734
+INF 217.814775 foc: trace  636 -1050.80 -1052.36 -11.945 -0.2802 -0.2952 1.0734
+INF 217.821903 foc: trace  637 -1052.43 -1054.00 -11.995 -0.2783 -0.2605 1.0734
+### 47.5 s: send stop
+INF 217.829024 foc: trace  638 -1054.21 -1055.78 -12.064 -0.2743 -0.2359 1.0734
+INF 217.836150 foc: trace  639 -1055.82 -1057.40 -12.077 -0.2750 -0.2522 1.0734
+sDBG 217.844101 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+INF 217.851170 foc: trace  640 -1057.29 -1058.86 -12.054 -0.2789 -0.2451 1.0734
+INF 217.858340 foc: trace  641 -1058.62 -1060.19 -11.990 -0.2864 -0.2873 1.0734
+INF 217.865474 foc: trace  642 -1059.91 -1061.47 -11.932 -0.2936 -0.2971 1.0734
+INF 217.872602 foc: trace  643 -1061.44 -1063.00 -11.948 -0.2944 -0.2924 1.0734
+INF 217.879733 foc: trace  644 -1062.84 -1064.39 -11.920 -0.2989 -0.2557 1.0734
+INF 217.886858 foc: trace  645 -1064.46 -1066.02 -11.943 -0.2986 -0.2601 1.0734
+INF 217.893984 foc: trace  646 -1065.94 -1067.50 -11.925 -0.3018 -0.2852 1.0734
+INF 217.901112 foc: trace  647 -1067.47 -1069.03 -11.933 -0.3030 -0.2911 1.0734
+INF 217.908238 foc: trace  648 -1068.86 -1070.41 -11.902 -0.3076 -0.2677 1.0734
+INF 217.915366 foc: trace  649 -1070.30 -1071.85 -11.874 -0.3116 -0.2905 1.0734
+INF 217.922490 foc: trace  650 -1071.60 -1073.14 -11.819 -0.3183 -0.2756 1.0734
+INF 217.929618 foc: trace  651 -1072.95 -1074.49 -11.773 -0.3239 -0.2921 1.0734
+INF 217.936744 foc: trace  652 -1074.36 -1075.89 -11.750 -0.3276 -0.3019 1.0734
+INF 217.943872 foc: trace  653 -1075.63 -1077.16 -11.694 -0.3343 -0.3337 1.0734
+INF 217.950998 foc: trace  654 -1077.06 -1078.59 -11.695 -0.3362 -0.2803 1.0734
+INF 217.958124 foc: trace  655 -1078.35 -1079.87 -11.634 -0.3430 -0.3144 1.0734
+INF 217.965243 foc: trace  656 -1079.61 -1081.12 -11.579 -0.3496 -0.3015 1.0734
+INF 217.972370 foc: trace  657 -1080.74 -1082.24 -11.485 -0.3595 -0.3227 1.0734
+INF 217.979496 foc: trace  658 -1082.21 -1083.71 -11.498 -0.3599 -0.3326 1.0734
+INF 217.986624 foc: trace  659 -1084.02 -1085.53 -11.608 -0.3518 -0.2606 1.0734
+INF 217.993751 foc: trace  660 -1085.67 -1087.19 -11.641 -0.3498 -0.2765 1.0734
+INF 218.000876 foc: trace  661 -1087.36 -1088.89 -11.691 -0.3465 -0.2979 1.0734
+INF 218.008001 foc: trace  662 -1088.91 -1090.43 -11.707 -0.3463 -0.3246 1.0734
+INF 218.015125 foc: trace  663 -1090.50 -1092.03 -11.746 -0.3444 -0.3262 1.0734
+INF 218.022254 foc: trace  664 -1091.94 -1093.48 -11.743 -0.3461 -0.3062 1.0734
+INF 218.029382 foc: trace  665 -1093.44 -1094.98 -11.744 -0.3472 -0.3242 1.0734
+INF 218.036508 foc: trace  666 -1095.18 -1096.72 -11.818 -0.3419 -0.3351 1.0734
+INF 218.043635 foc: trace  667 -1096.76 -1098.31 -11.852 -0.3402 -0.3018 1.0734
+INF 218.050759 foc: trace  668 -1098.29 -1099.84 -11.857 -0.3408 -0.3158 1.0734
+INF 218.057880 foc: trace  669 -1099.69 -1101.23 -11.827 -0.3446 -0.3004 1.0734
+INF 218.065008 foc: trace  670 -1101.22 -1102.77 -11.831 -0.3451 -0.2923 1.0734
+INF 218.072135 foc: trace  671 -1102.62 -1104.16 -11.792 -0.3494 -0.3137 1.0734
+stDBG 218.081000 PD request accepted
+INF 218.085205 foc: trace  672 -1104.16 -1105.70 -11.803 -0.3494 -0.3135 1.0734
+INF 218.092388 foc: trace  673 -1105.74 -1107.28 -11.827 -0.3482 -0.3307 1.0734
+INF 218.099530 foc: trace  674 -1107.18 -1108.72 -11.816 -0.3502 -0.3154 1.0734
+INF 218.106659 foc: trace  675 -1108.58 -1110.11 -11.786 -0.3538 -0.3281 1.0734
+INF 218.113784 foc: trace  676 -1109.84 -1111.37 -11.724 -0.3603 -0.3005 1.0734
+INF 218.120908 foc: trace  677 -1111.34 -1112.87 -11.720 -0.3613 -0.3308 1.0734
+INF 218.128032 foc: trace  678 -1112.71 -1114.24 -11.690 -0.3649 -0.3171 1.0734
+INF 218.135158 foc: trace  679 -1114.32 -1115.85 -11.723 -0.3626 -0.3408 1.0734
+INF 218.142282 foc: trace  680 -1115.78 -1117.31 -11.723 -0.3634 -0.3486 1.0734
+INF 218.149405 foc: trace  681 -1117.11 -1118.63 -11.689 -0.3675 -0.3315 1.0734
+INF 218.156534 foc: trace  682 -1118.49 -1120.01 -11.663 -0.3705 -0.3558 1.0734
+INF 218.163662 foc: trace  683 -1119.74 -1121.26 -11.611 -0.3762 -0.3382 1.0734
+INF 218.170788 foc: trace  684 -1121.33 -1122.85 -11.648 -0.3735 -0.3684 1.0734
+INF 218.177917 foc: trace  685 -1122.78 -1124.30 -11.657 -0.3736 -0.3360 1.0734
+INF 218.185037 foc: trace  686 -1124.29 -1125.81 -11.666 -0.3733 -0.3196 1.0734
+INF 218.192166 foc: trace  687 -1125.65 -1127.16 -11.628 -0.3771 -0.3148 1.0734
+INF 218.199291 foc: trace  688 -1127.16 -1128.67 -11.631 -0.3771 -0.3082 1.0734
+INF 218.206420 foc: trace  689 -1128.90 -1130.43 -11.697 -0.3712 -0.3631 1.0734
+INF 218.213547 foc: trace  690 -1130.49 -1132.02 -11.743 -0.3677 -0.3658 1.0734
+INF 218.220670 foc: trace  691 -1132.04 -1133.57 -11.775 -0.3656 -0.3692 1.0734
+INF 218.227794 foc: trace  692 -1133.44 -1134.98 -11.767 -0.3670 -0.3439 1.0734
+INF 218.234921 foc: trace  693 -1135.00 -1136.53 -11.788 -0.3655 -0.3390 1.0734
+INF 218.242044 foc: trace  694 -1136.41 -1137.94 -11.766 -0.3677 -0.3454 1.0734
+INF 218.249169 foc: trace  695 -1138.06 -1139.60 -11.816 -0.3635 -0.3252 1.0734
+INF 218.256294 foc: trace  696 -1139.56 -1141.10 -11.814 -0.3637 -0.3580 1.0734
+INF 218.263421 foc: trace  697 -1140.93 -1142.46 -11.788 -0.3665 -0.3541 1.0734
+INF 218.270545 foc: trace  698 -1142.35 -1143.88 -11.776 -0.3680 -0.3419 1.0734
+INF 218.277670 foc: trace  699 -1143.63 -1145.16 -11.720 -0.3733 -0.3359 1.0734
+INF 218.284798 foc: trace  700 -1145.16 -1146.69 -11.731 -0.3722 -0.3360 1.0734
+INF 218.291922 foc: trace  701 -1146.55 -1148.07 -11.704 -0.3748 -0.3401 1.0734
+INF 218.299048 foc: trace  702 -1147.99 -1149.51 -11.694 -0.3757 -0.3155 1.0734
+INF 218.306171 foc: trace  703 -1149.66 -1151.20 -11.741 -0.3711 -0.3607 1.0734
+stoDBG 218.081031 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 462 us
+INF 218.322309 foc: trace  704 -1151.19 -1152.73 -11.764 -0.3691 -0.3728 1.0734
+INF 218.329480 foc: trace  705 -1152.96 -1154.51 -11.858 -0.3607 -0.3697 1.0734
+INF 218.336615 foc: trace  706 -1154.57 -1156.13 -11.905 -0.3565 -0.3678 1.0734
+INF 218.343748 foc: trace  707 -1156.33 -1157.89 -11.987 -0.3490 -0.3625 1.0734
+INF 218.350875 foc: trace  708 -1157.93 -1159.50 -12.023 -0.3457 -0.3609 1.0734
+INF 218.357998 foc: trace  709 -1159.76 -1161.34 -12.121 -0.3365 -0.3410 1.0734
+INF 218.365124 foc: trace  710 -1161.44 -1163.03 -12.164 -0.3322 -0.3261 1.0734
+INF 218.372249 foc: trace  711 -1163.15 -1164.75 -12.210 -0.3274 -0.3409 1.0734
+INF 218.379377 foc: trace  712 -1164.90 -1166.50 -12.272 -0.3213 -0.3190 1.0734
+INF 218.386506 foc: trace  713 -1166.50 -1168.10 -12.280 -0.3200 -0.3384 1.0734
+INF 218.393632 foc: trace  714 -1168.23 -1169.84 -12.332 -0.3147 -0.3136 1.0734
+INF 218.400760 foc: trace  715 -1169.81 -1171.41 -12.331 -0.3141 -0.3098 1.0734
+INF 218.407883 foc: trace  716 -1171.51 -1173.13 -12.364 -0.3102 -0.3338 1.0734
+INF 218.415010 foc: trace  717 -1173.07 -1174.68 -12.366 -0.3096 -0.3008 1.0734
+INF 218.422135 foc: trace  718 -1174.67 -1176.28 -12.364 -0.3088 -0.3032 1.0734
+INF 218.429261 foc: trace  719 -1176.30 -1177.91 -12.374 -0.3069 -0.2906 1.0734
+INF 218.436389 foc: trace  720 -1177.78 -1179.39 -12.337 -0.3093 -0.3351 1.0734
+INF 218.443516 foc: trace  721 -1179.59 -1181.21 -12.411 -0.3017 -0.3183 1.0734
+INF 218.450645 foc: trace  722 -1181.24 -1182.86 -12.432 -0.2988 -0.2918 1.0734
+INF 218.457770 foc: trace  723 -1182.83 -1184.45 -12.425 -0.2983 -0.2801 1.0734
+INF 218.464896 foc: trace  724 -1184.28 -1185.89 -12.372 -0.3020 -0.2715 1.0734
+INF 218.472020 foc: trace  725 -1185.76 -1187.37 -12.330 -0.3046 -0.3011 1.0734
+INF 218.479146 foc: trace  726 -1187.38 -1188.99 -12.341 -0.3025 -0.2955 1.0734
+INF 218.486271 foc: trace  727 -1188.86 -1190.46 -12.307 -0.3045 -0.3179 1.0734
+INF 218.493400 foc: trace  728 -1190.37 -1191.98 -12.297 -0.3046 -0.3100 1.0734
+INF 218.500526 foc: trace  729 -1191.75 -1193.34 -12.243 -0.3086 -0.2961 1.0734
+INF 218.507652 foc: trace  730 -1193.45 -1195.05 -12.277 -0.3041 -0.3040 1.0734
+INF 218.514783 foc: trace  731 -1195.00 -1196.60 -12.272 -0.3035 -0.3241 1.0734
+INF 218.521910 foc: trace  732 -1196.68 -1198.29 -12.314 -0.2985 -0.3214 1.0734
+INF 218.529036 foc: trace  733 -1198.22 -1199.82 -12.312 -0.2977 -0.3293 1.0734
+INF 218.536162 foc: trace  734 -1199.61 -1201.21 -12.273 -0.3005 -0.2812 1.0734
+INF 218.543287 foc: trace  735 -1201.14 -1202.74 -12.255 -0.3007 -0.2809 1.0734
+stopINF 218.081627 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+INF 218.558358 foc: trace  736 -1202.53 -1204.12 -12.197 -0.3047 -0.3063 1.0734
+INF 218.565526 foc: trace  737 -1204.06 -1205.65 -12.193 -0.3039 -0.3068 1.0734
+INF 218.572664 foc: trace  738 -1205.44 -1207.03 -12.150 -0.3068 -0.2909 1.0734
+INF 218.579790 foc: trace  739 -1206.97 -1208.56 -12.140 -0.3062 -0.2962 1.0734
+INF 218.586915 foc: trace  740 -1208.36 -1209.94 -12.095 -0.3092 -0.2981 1.0734
+INF 218.594044 foc: trace  741 -1209.89 -1211.46 -12.092 -0.3081 -0.2858 1.0734
+INF 218.601171 foc: trace  742 -1211.46 -1213.03 -12.096 -0.3061 -0.2634 1.0734
+INF 218.608298 foc: trace  743 -1212.88 -1214.45 -12.052 -0.3086 -0.2807 1.0734
+INF 218.615424 foc: trace  744 -1214.63 -1216.21 -12.108 -0.3016 -0.2658 1.0734
+INF 218.622550 foc: trace  745 -1216.23 -1217.81 -12.114 -0.2992 -0.2985 1.0734
+INF 218.629672 foc: trace  746 -1217.87 -1219.45 -12.146 -0.2947 -0.2797 1.0734
+INF 218.636797 foc: trace  747 -1219.36 -1220.94 -12.128 -0.2948 -0.2872 1.0734
+INF 218.643924 foc: trace  748 -1220.80 -1222.38 -12.100 -0.2960 -0.2588 1.0734
+INF 218.651050 foc: trace  749 -1222.57 -1224.15 -12.153 -0.2890 -0.2574 1.0734
+INF 218.658174 foc: trace  750 -1224.18 -1225.77 -12.161 -0.2862 -0.2917 1.0734
+INF 218.665300 foc: trace  751 -1225.92 -1227.52 -12.223 -0.2788 -0.3035 1.0734
+INF 218.672427 foc: trace  752 -1227.52 -1229.11 -12.245 -0.2753 -0.3058 1.0734
+INF 218.679555 foc: trace  753 -1228.97 -1230.56 -12.227 -0.2757 -0.3000 1.0734
+INF 218.686678 foc: trace  754 -1230.28 -1231.86 -12.168 -0.2800 -0.2779 1.0734
+INF 218.693807 foc: trace  755 -1232.01 -1233.61 -12.220 -0.2732 -0.2571 1.0734
+INF 218.700935 foc: trace  756 -1233.97 -1235.57 -12.325 -0.2610 -0.2534 1.0734
+INF 218.708060 foc: trace  757 -1235.76 -1237.37 -12.382 -0.2535 -0.2874 1.0734
+INF 218.715182 foc: trace  758 -1237.39 -1239.01 -12.410 -0.2493 -0.2888 1.0734
+INF 218.722314 foc: trace  759 -1238.88 -1240.50 -12.395 -0.2491 -0.2752 1.0734
+INF 218.729439 foc: trace  760 -1240.41 -1242.03 -12.387 -0.2481 -0.2564 1.0734
+INF 218.736561 foc: trace  761 -1241.80 -1243.41 -12.332 -0.2515 -0.2540 1.0734
+INF 218.743686 foc: trace  762 -1243.43 -1245.04 -12.343 -0.2484 -0.2420 1.0734
+INF 218.750815 foc: trace  763 -1244.90 -1246.50 -12.310 -0.2495 -0.2570 1.0734
+INF 218.757942 foc: trace  764 -1246.51 -1248.12 -12.322 -0.2463 -0.2500 1.0734
+INF 218.765067 foc: trace  765 -1248.06 -1249.67 -12.318 -0.2448 -0.2383 1.0734
+INF 218.772195 foc: trace  766 -1249.47 -1251.07 -12.268 -0.2475 -0.2411 1.0734
+INF 218.779320 foc: trace  767 -1251.12 -1252.72 -12.287 -0.2435 -0.2471 1.0734
+DBG 218.786458 bar 218.786456
+DBG 218.789196 t_chip 30.316
+DBG 218.791854 vbus 20.954, vdd 10.290
+stop
+DBG 218.796052 process_line: stop
+DBG 218.799142 process_command: stop
+DBG 218.802515 loop state request off
+DBG 218.081675 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 480 us
+INF 218.814553 foc: trace  768 -1252.61 -1254.21 -12.267 -0.2434 -0.2391 1.0734
+INF 218.821715 foc: trace  769 -1254.24 -1255.84 -12.284 -0.2396 -0.2449 1.0734
+INF 218.828852 foc: trace  770 -1255.72 -1257.32 -12.262 -0.2397 -0.2589 1.0734
+INF 218.835979 foc: trace  771 -1257.44 -1259.04 -12.312 -0.2330 -0.2118 1.0734
+INF 218.843106 foc: trace  772 -1259.37 -1260.98 -12.402 -0.2216 -0.2122 1.0734
+INF 218.850231 foc: trace  773 -1261.14 -1262.76 -12.447 -0.2149 -0.2291 1.0734
+INF 218.857354 foc: trace  774 -1263.12 -1264.76 -12.559 -0.2018 -0.2240 1.0734
+INF 218.864475 foc: trace  775 -1264.94 -1266.58 -12.620 -0.1935 -0.2474 1.0734
+INF 218.871603 foc: trace  776 -1266.78 -1268.44 -12.698 -0.1840 -0.2268 1.0734
+INF 218.878731 foc: trace  777 -1268.47 -1270.13 -12.720 -0.1796 -0.2432 1.0734
+INF 218.885856 foc: trace  778 -1270.10 -1271.76 -12.732 -0.1765 -0.2214 1.0734
+INF 218.892978 foc: trace  779 -1271.67 -1273.33 -12.720 -0.1754 -0.2065 1.0734
+INF 218.900105 foc: trace  780 -1273.10 -1274.75 -12.660 -0.1788 -0.2088 1.0734
+INF 218.907228 foc: trace  781 -1274.66 -1276.31 -12.642 -0.1782 -0.2036 1.0734
+INF 218.914357 foc: trace  782 -1276.07 -1277.71 -12.583 -0.1815 -0.2087 1.0734
+INF 218.921479 foc: trace  783 -1277.62 -1279.26 -12.568 -0.1807 -0.1924 1.0734
+INF 218.928603 foc: trace  784 -1279.02 -1280.65 -12.506 -0.1843 -0.1712 1.0734
+INF 218.935733 foc: trace  785 -1280.56 -1282.19 -12.476 -0.1844 -0.1396 1.0734
+INF 218.942855 foc: trace  786 -1281.95 -1283.57 -12.393 -0.1893 -0.1631 1.0734
+INF 218.949979 foc: trace  787 -1283.48 -1285.09 -12.364 -0.1895 -0.1324 1.0734
+INF 218.957105 foc: trace  788 -1285.14 -1286.75 -12.361 -0.1866 -0.1650 1.0734
+INF 218.964235 foc: trace  789 -1286.64 -1288.25 -12.330 -0.1869 -0.1861 1.0734
+INF 218.971360 foc: trace  790 -1288.56 -1290.18 -12.426 -0.1751 -0.1919 1.0734
+INF 218.978485 foc: trace  791 -1290.32 -1291.95 -12.478 -0.1677 -0.1608 1.0734
+INF 218.985609 foc: trace  792 -1292.20 -1293.84 -12.549 -0.1580 -0.1760 1.0734
+INF 218.992730 foc: trace  793 -1293.92 -1295.56 -12.581 -0.1524 -0.1453 1.0734
+INF 218.999855 foc: trace  794 -1295.67 -1297.31 -12.608 -0.1469 -0.1668 1.0734
+INF 219.006981 foc: trace  795 -1297.63 -1299.29 -12.705 -0.1348 -0.1493 1.0734
+INF 219.014107 foc: trace  796 -1299.43 -1301.09 -12.747 -0.1280 -0.1452 1.0734
+INF 219.021229 foc: trace  797 -1301.35 -1303.02 -12.820 -0.1181 -0.1843 1.0734
+INF 219.028355 foc: trace  798 -1303.10 -1304.78 -12.862 -0.1117 -0.1538 1.0734
+INF 219.035483 foc: trace  799 -1305.07 -1306.76 -12.951 -0.1004 -0.1639 1.0734
+INF 219.042613 foc: stopped (loop state off)
+DBG 218.081834 PD RX 3 messages in one run, 236400 us since the last run
+INF 219.053441 foc: trace  800 -1306.87 -1308.56 -12.995 -0.0936 -0.1525 1.0734
+INF 219.060607 foc: trace  801 -1308.78 -1310.49 -13.068 -0.0839 -0.1326 1.0734
+INF 219.067742 foc: trace  802 -1310.54 -1312.24 -13.084 -0.0795 -0.1322 1.0734
+INF 219.074873 foc: trace  803 -1312.13 -1313.83 -13.057 -0.0795 -0.1170 1.0734
+INF 219.082000 foc: trace  804 -1313.85 -1315.55 -13.060 -0.0763 -0.1126 1.0734
+INF 219.089126 foc: trace  805 -1315.41 -1317.10 -13.018 -0.0775 -0.0796 1.0734
+INF 219.096245 foc: trace  806 -1317.19 -1318.88 -13.025 -0.0734 -0.0898 1.0734
+INF 219.103373 foc: trace  807 -1318.80 -1320.49 -12.993 -0.0734 -0.0782 1.0734
+INF 219.110500 foc: trace  808 -1320.63 -1322.33 -13.020 -0.0676 -0.0862 1.0734
+INF 219.117625 foc: trace  809 -1322.58 -1324.28 -13.082 -0.0584 -0.0816 1.0734
+INF 219.124751 foc: trace  810 -1324.35 -1326.06 -13.095 -0.0540 -0.0758 1.0734
+INF 219.131872 foc: trace  811 -1326.15 -1327.86 -13.112 -0.0492 -0.0790 1.0734
+INF 219.138995 foc: trace  812 -1327.78 -1329.49 -13.086 -0.0488 -0.0853 1.0734
+INF 219.146120 foc: trace  813 -1329.45 -1331.15 -13.072 -0.0472 -0.0438 1.0734
+INF 219.153246 foc: trace  814 -1330.95 -1332.65 -12.998 -0.0511 -0.0525 1.0734
+INF 219.160371 foc: trace  815 -1332.68 -1334.37 -12.992 -0.0484 -0.0623 1.0734
+INF 219.167495 foc: trace  816 -1334.24 -1335.93 -12.949 -0.0497 -0.0630 1.0734
+INF 219.174620 foc: trace  817 -1336.21 -1337.91 -13.021 -0.0396 -0.0500 1.0734
+INF 219.181745 foc: trace  818 -1338.29 -1340.00 -13.117 -0.0270 -0.0437 1.0734
+INF 219.188870 foc: trace  819 -1340.19 -1341.91 -13.160 -0.0197 -0.0424 1.0734
+INF 219.195996 foc: trace  820 -1342.11 -1343.83 -13.207 -0.0120 -0.0260 1.0734
+INF 219.203119 foc: trace  821 -1343.85 -1345.57 -13.200 -0.0094 -0.0304 1.0734
+INF 219.210245 foc: trace  822 -1345.62 -1347.34 -13.201 -0.0061 -0.0221 1.0734
+INF 219.217369 foc: trace  823 -1347.23 -1348.95 -13.155 -0.0074 -0.0483 1.0734
+INF 219.224500 foc: trace  824 -1349.05 -1350.77 -13.183 -0.0019 -0.0461 1.0734
+INF 219.231624 foc: trace  825 -1351.08 -1352.81 -13.267 0.0092 -0.0561 1.0734
+INF 219.238666 foc: trace  826 -1352.94 -1354.67 -13.307 0.0156 -0.0303 1.0734
+INF 219.245702 foc: trace  827 -1354.99 -1356.74 -13.392 0.0269 -0.0066 1.0734
+INF 219.252743 foc: trace  828 -1356.88 -1358.62 -13.416 0.0324 0.0099 1.0734
+### 49.0 s: send state
+INF 219.259696 foc: trace  829 -1358.77 -1360.52 -13.439 0.0379 0.0272 1.0734
+INF 219.266643 foc: trace  830 -1360.50 -1362.25 -13.407 0.0382 -0.0014 1.0734
+INF 219.273684 foc: trace  831 -1362.24 -1363.99 -13.396 0.0401 -0.0117 1.0734
+sINF 219.281234 foc: trace  832 -1364.20 -1365.95 -13.449 0.0481 0.0019 1.0734
+INF 219.288219 foc: trace  833 -1365.98 -1367.73 -13.447 0.0508 0.0270 1.0734
+INF 219.295179 foc: trace  834 -1368.06 -1369.82 -13.518 0.0610 0.0460 1.0734
+INF 219.302129 foc: trace  835 -1369.96 -1371.72 -13.531 0.0656 0.0102 1.0734
+INF 219.309082 foc: trace  836 -1372.05 -1373.83 -13.616 0.0767 0.0203 1.0734
+INF 219.316027 foc: trace  837 -1373.97 -1375.75 -13.645 0.0825 0.0181 1.0734
+INF 219.322977 foc: trace  838 -1375.90 -1377.68 -13.678 0.0885 0.0393 1.0734
+INF 219.329934 foc: trace  839 -1377.84 -1379.62 -13.706 0.0942 0.0402 1.0734
+INF 219.336888 foc: trace  840 -1379.60 -1381.39 -13.685 0.0951 0.0330 1.0734
+INF 219.343835 foc: trace  841 -1381.48 -1383.27 -13.699 0.0993 0.0300 1.0734
+INF 219.350784 foc: trace  842 -1383.19 -1384.97 -13.668 0.0990 0.0444 1.0734
+INF 219.357733 foc: trace  843 -1385.10 -1386.89 -13.690 0.1040 0.0565 1.0734
+INF 219.364682 foc: trace  844 -1386.84 -1388.62 -13.660 0.1040 0.0703 1.0734
+INF 219.371632 foc: trace  845 -1388.69 -1390.47 -13.657 0.1067 0.0495 1.0734
+INF 219.378585 foc: trace  846 -1390.37 -1392.15 -13.617 0.1055 0.0661 1.0734
+INF 219.385537 foc: trace  847 -1392.17 -1393.94 -13.604 0.1070 0.0866 1.0734
+INF 219.392488 foc: trace  848 -1394.17 -1395.94 -13.640 0.1136 0.0764 1.0734
+INF 219.399440 foc: trace  849 -1395.98 -1397.76 -13.631 0.1155 0.0478 1.0734
+INF 219.406394 foc: trace  850 -1398.10 -1399.89 -13.719 0.1264 0.0598 1.0734
+INF 219.413343 foc: trace  851 -1400.03 -1401.82 -13.749 0.1317 0.0944 1.0734
+INF 219.420296 foc: trace  852 -1402.06 -1403.86 -13.793 0.1388 0.0786 1.0734
+INF 219.427251 foc: trace  853 -1403.92 -1405.72 -13.793 0.1413 0.0929 1.0734
+INF 219.434200 foc: trace  854 -1405.79 -1407.58 -13.792 0.1439 0.1263 1.0734
+INF 219.441148 foc: trace  855 -1407.57 -1409.37 -13.755 0.1433 0.1145 1.0734
+INF 219.448098 foc: trace  856 -1409.19 -1410.97 -13.679 0.1387 0.0903 1.0734
+INF 219.455047 foc: trace  857 -1410.74 -1412.51 -13.597 0.1332 0.0941 1.0734
+INF 219.461996 foc: trace  858 -1412.13 -1413.88 -13.471 0.1236 0.1192 1.0734
+INF 219.468946 foc: trace  859 -1413.83 -1415.58 -13.427 0.1220 0.0853 1.0734
+INF 219.475894 foc: trace  860 -1415.37 -1417.11 -13.354 0.1172 0.1193 1.0734
+INF 219.482846 foc: trace  861 -1417.12 -1418.86 -13.331 0.1175 0.0947 1.0734
+INF 219.489798 foc: trace  862 -1418.89 -1420.63 -13.325 0.1191 0.1183 1.0734
+INF 219.496749 foc: trace  863 -1420.50 -1422.23 -13.265 0.1157 0.1190 1.0734
+stINF 219.504293 foc: trace  864 -1422.32 -1424.05 -13.266 0.1181 0.1014 1.0734
+INF 219.511280 foc: trace  865 -1423.97 -1425.70 -13.229 0.1166 0.1153 1.0734
+INF 219.518239 foc: trace  866 -1425.65 -1427.37 -13.195 0.1155 0.0880 1.0734
+INF 219.525194 foc: trace  867 -1427.17 -1428.88 -13.129 0.1110 0.1021 1.0734
+INF 219.532144 foc: trace  868 -1428.91 -1430.62 -13.121 0.1121 0.1144 1.0734
+INF 219.539097 foc: trace  869 -1430.48 -1432.18 -13.064 0.1086 0.1307 1.0734
+INF 219.546046 foc: trace  870 -1432.27 -1433.97 -13.062 0.1105 0.1348 1.0734
+INF 219.552995 foc: trace  871 -1434.08 -1435.78 -13.066 0.1129 0.1365 1.0734
+INF 219.559947 foc: trace  872 -1435.72 -1437.42 -13.024 0.1109 0.1227 1.0734
+INF 219.566902 foc: trace  873 -1437.39 -1439.08 -12.997 0.1101 0.0856 1.0734
+INF 219.573852 foc: trace  874 -1438.90 -1440.59 -12.943 0.1063 0.0835 1.0734
+INF 219.580806 foc: trace  875 -1440.82 -1442.51 -13.005 0.1134 0.1048 1.0734
+INF 219.587759 foc: trace  876 -1442.57 -1444.26 -13.009 0.1152 0.0990 1.0734
+INF 219.594710 foc: trace  877 -1444.34 -1446.04 -13.023 0.1178 0.1131 1.0734
+INF 219.601664 foc: trace  878 -1445.96 -1447.65 -12.987 0.1157 0.0730 1.0734
+INF 219.608616 foc: trace  879 -1447.41 -1449.10 -12.925 0.1108 0.0788 1.0734
+INF 219.615567 foc: trace  880 -1449.10 -1450.78 -12.926 0.1118 0.0857 1.0734
+INF 219.622518 foc: trace  881 -1450.62 -1452.30 -12.880 0.1084 0.0837 1.0734
+INF 219.629466 foc: trace  882 -1452.28 -1453.96 -12.872 0.1086 0.0902 1.0734
+INF 219.636414 foc: trace  883 -1453.78 -1455.45 -12.820 0.1046 0.0930 1.0734
+INF 219.643364 foc: trace  884 -1455.41 -1457.08 -12.804 0.1040 0.1006 1.0734
+INF 219.650316 foc: trace  885 -1457.45 -1459.13 -12.900 0.1139 0.0950 1.0734
+INF 219.657260 foc: trace  886 -1459.31 -1461.00 -12.948 0.1191 0.0995 1.0734
+INF 219.664212 foc: trace  887 -1461.20 -1462.89 -12.999 0.1246 0.0990 1.0734
+### exit 0
+### 07:53:10 port 2 (board 1) on
+### board 1 port after 1 s: /dev/cu.usbmodem12201
+port 2: enabled 1, VBUS 20.00 V, 17 mA

@@ -20,6 +20,7 @@
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_fast.h"
+#include "smol_isense_sel.h"
 #include "pico_debug.h"
 
 #include "hardware/pwm.h"
@@ -95,29 +96,21 @@ static _smol_servo_pwm_ram_vars_t _ram = {
 _Static_assert(BRIDGE_PWM_CC_FULL == SMOL_BRIDGE_PWM_CC_FULL, "SMOL_BRIDGE_PWM_CC_FULL must be the PWM CC_FULL");
 
 /**
- * smol_pwm_prepare() calls this function at the end of the loop.
+ * Convert the half bridge outputs of one loop into the CC buffer words, and the cc of the enabled half bridges into the history slot hist (SMOL_ISENSE_CC_OFF: off).
+ * The servo loop calls this at its end. No branches: smol_duty_to_cc is inline and branch-free, and the enable is a select.
  */
-uint16_t __not_in_flash_func(smol_duty_to_cc)(float duty) {
-	// no libm: fminf/fmaxf are in flash
-	float cc = duty * (float)BRIDGE_PWM_CC_FULL + 0.5f;
-	if (!(cc > 0.0f))	// also NaN
-		return 0;
-	if (cc >= (float)BRIDGE_PWM_CC_FULL)
-		return BRIDGE_PWM_CC_FULL;
-	return (uint16_t)cc;
-}
-
-/**
- * Convert the half bridge outputs of one loop into the CC buffer words. The servo loop calls this at its end (the slow part: 9 float conversions, approx. 2 us).
- */
-void __not_in_flash_func(smol_pwm_prepare)(const smol_bridge_out_t* out, smol_bridge_cc_t* cc);
-void smol_pwm_prepare(const smol_bridge_out_t* out, smol_bridge_cc_t* cc) {
+void __not_in_flash_func(smol_pwm_prepare)(const smol_bridge_out_t* out, smol_bridge_cc_t* cc, uint16_t hist[SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES]);
+void smol_pwm_prepare(const smol_bridge_out_t* out, smol_bridge_cc_t* cc, uint16_t hist[SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES]) {
+	_Static_assert(SMOL_ISENSE_CC_OFF == 0xffffu, "the off mask needs SMOL_ISENSE_CC_OFF 0xffff");
+#pragma GCC unroll 3
 	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
+#pragma GCC unroll 3
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			bool en = out->enable[k][p];
-			uint32_t cc_pwm = en ? smol_duty_to_cc(out->duty[k][p]) : 0;
-			uint32_t cc_en = en ? BRIDGE_PWM_CC_FULL : 0;
-			cc->word[k][p] = (cc_en << 16) | cc_pwm;
+			// m: all ones if the half bridge is on, else zero (a mask, not a branch)
+			const uint32_t m = 0u - (uint32_t)out->enable[k][p];
+			const uint32_t c = smol_duty_to_cc(out->duty[k][p]);
+			cc->word[k][p] = m & (((uint32_t)BRIDGE_PWM_CC_FULL << 16) | c);
+			hist[k][p] = (uint16_t)(c | ~m);
 		}
 	}
 }

@@ -20,6 +20,64 @@
 
 smol_isense_cal_t smol_isense_cal_image;
 static volatile bool _valid = false;
+// E is in the loop form (smol_isense_cal_fold) with this zero and scale
+static bool _folded = false;
+static float _fz16[SMOL_ISENSE_CAL_CHANNELS][2];
+static float _fs16 = 0.0f;
+
+static uint16_t _to_u16(float x) {
+	x = x + 0.5f;
+	if (x <= 0.0f)
+		return 0u;
+	if (x >= 65535.0f)
+		return 65535u;
+	return (uint16_t)x;
+}
+
+// E in mA of a knot (file form, or back from the loop form: exact, the rounding of the loop form is at most 1/32 count, less than 0.5 mA)
+static int32_t _knot_ma(uint32_t p, uint32_t j, uint32_t k) {
+	const int16_t e = smol_isense_cal_image.e_ma[p][j][k];
+	if (!_folded)
+		return e;
+	const float t = (float)(uint16_t)e;
+	return (int32_t)lroundf((t - _fz16[p][j]) / _fs16);
+}
+
+void smol_isense_cal_unfold(void) {
+	if (!_folded)
+		return;
+	smol_isense_cal_t* c = &smol_isense_cal_image;
+	const uint32_t n = _valid ? c->h.n_knots : 0u;
+	for (uint32_t p = 0; p < SMOL_ISENSE_CAL_CHANNELS; ++p)
+		for (uint32_t j = 0; j < 2u; ++j)
+			for (uint32_t k = 0; k < n; ++k)
+				c->e_ma[p][j][k] = (int16_t)_knot_ma(p, j, k);
+	_folded = false;
+}
+
+bool smol_isense_cal_fold(const float z16[SMOL_ISENSE_CAL_CHANNELS][2], float s16) {
+	smol_isense_cal_unfold();
+	smol_isense_cal_t* c = &smol_isense_cal_image;
+	const bool tab = _valid && (s16 != 0.0f);
+	const uint32_t n = tab ? c->h.n_knots : 0u;
+	uint32_t n_sat = 0u;
+	for (uint32_t p = 0; p < SMOL_ISENSE_CAL_CHANNELS; ++p) {
+		for (uint32_t j = 0; j < 2u; ++j) {
+			for (uint32_t k = 0; k < n; ++k) {
+				const float t = z16[p][j] + s16 * (float)c->e_ma[p][j][k];
+				n_sat += ((t < 0.0f) || (t > 65535.0f)) ? 1u : 0u;
+				c->e_ma[p][j][k] = (int16_t)_to_u16(t);
+			}
+			c->e_ma[p][j][SMOL_ISENSE_CAL_KNOT_OFF] = c->e_ma[p][j][SMOL_ISENSE_CAL_KNOT_OFF + 1u] = (int16_t)_to_u16(z16[p][j]);
+			_fz16[p][j] = z16[p][j];
+		}
+	}
+	_fs16 = s16;
+	_folded = tab;
+	if (n_sat)
+		warn_println("isense cal: %" PRIu32 " table values outside the ADC range (limited)", n_sat);
+	return tab;
+}
 
 bool __not_in_flash_func(smol_isense_cal_valid)(void) {
 	return _valid;
@@ -150,12 +208,13 @@ static int _save(void) {
 	return 0;
 }
 
-int smol_isense_cal_load(void) {
+static int _load(void) {
 	if (_bridge_runs()) {
 		err_println("isense cal: load not allowed while the bridge switches");
 		return -1;
 	}
 	_valid = false;
+	_folded = false;
 	__dmb();
 	if (!smol_fs_is_mounted()) {
 		warn_println("isense cal: no filesystem, no table in use");
@@ -215,7 +274,7 @@ int smol_isense_cal_load(void) {
 /**
  * Least squares fit of a piecewise linear function (hat functions at the knots) to the points. The normal equations are tridiagonal and the same for all 6 channels. The Thomas algorithm solves them.
  */
-int smol_isense_cal_build(const smol_isense_cal_header_t* hin, uint32_t lo_cc, uint32_t n_cc, smol_isense_cal_point_fn fn, void* ctx) {
+static int _build(const smol_isense_cal_header_t* hin, uint32_t lo_cc, uint32_t n_cc, smol_isense_cal_point_fn fn, void* ctx) {
 	if (_bridge_runs()) {
 		err_println("isense cal: build not allowed while the bridge switches");
 		return -1;
@@ -230,6 +289,7 @@ int smol_isense_cal_build(const smol_isense_cal_header_t* hin, uint32_t lo_cc, u
 		return -1;
 	}
 	_valid = false;
+	_folded = false;
 	__dmb();
 
 	/**
@@ -320,6 +380,23 @@ int smol_isense_cal_build(const smol_isense_cal_header_t* hin, uint32_t lo_cc, u
 	return r;
 }
 
+// load and build: then the loop builds its sense voltage offset again (the zero calibration plus this table, or the zero only). Both refuse while the bridge switches.
+int smol_isense_cal_load(void) {
+	if (_bridge_runs())
+		return _load();
+	const int r = _load();
+	smol_servo_loop_isense_table_changed();
+	return r;
+}
+
+int smol_isense_cal_build(const smol_isense_cal_header_t* hin, uint32_t lo_cc, uint32_t n_cc, smol_isense_cal_point_fn fn, void* ctx) {
+	if (_bridge_runs())
+		return _build(hin, lo_cc, n_cc, fn, ctx);
+	const int r = _build(hin, lo_cc, n_cc, fn, ctx);
+	smol_servo_loop_isense_table_changed();
+	return r;
+}
+
 void smol_isense_cal_show(void) {
 	if (!_valid) {
 		info_println("isense cal: no table in use");
@@ -347,13 +424,13 @@ void smol_isense_cal_core0_run(void) {
 		uint32_t cc = c->h.lo_cc + k * c->h.step_cc;
 		if (k + 1u < nk) {
 			info_println("isense cal: cc %4" PRIu32 " E %6d %6d %6d %6d %6d %6d err %4d %4d %4d %4d %4d %4d sd %4d %4d %4d %4d %4d %4d", cc,
-				c->e_ma[0][0][k], c->e_ma[0][1][k], c->e_ma[1][0][k], c->e_ma[1][1][k], c->e_ma[2][0][k], c->e_ma[2][1][k],
+				(int)_knot_ma(0, 0, k), (int)_knot_ma(0, 1, k), (int)_knot_ma(1, 0, k), (int)_knot_ma(1, 1, k), (int)_knot_ma(2, 0, k), (int)_knot_ma(2, 1, k),
 				c->err_ma[0][0][k], c->err_ma[0][1][k], c->err_ma[1][0][k], c->err_ma[1][1][k], c->err_ma[2][0][k], c->err_ma[2][1][k],
 				c->sd_ma[0][0][k], c->sd_ma[0][1][k], c->sd_ma[1][0][k], c->sd_ma[1][1][k], c->sd_ma[2][0][k], c->sd_ma[2][1][k]);
 		}
 		else {
 			info_println("isense cal: cc %4" PRIu32 " E %6d %6d %6d %6d %6d %6d", cc,
-				c->e_ma[0][0][k], c->e_ma[0][1][k], c->e_ma[1][0][k], c->e_ma[1][1][k], c->e_ma[2][0][k], c->e_ma[2][1][k]);
+				(int)_knot_ma(0, 0, k), (int)_knot_ma(0, 1, k), (int)_knot_ma(1, 0, k), (int)_knot_ma(1, 1, k), (int)_knot_ma(2, 0, k), (int)_knot_ma(2, 1, k));
 		}
 		_show.i = k + 1u;
 	}

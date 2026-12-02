@@ -57,8 +57,21 @@ typedef struct {
 // PWM compare value for duty 1 (phase-correct: CC_FULL is half the period, the output is high while COUNT < CC)
 #define SMOL_BRIDGE_PWM_CC_FULL (SMOL_SERVO_BRIDGE_PWM_PERIOD_CLOCKS / 2)
 
-// compare value of a duty, the same rounding as the PWM (smol_servo_pwm.c, in RAM)
-uint16_t smol_duty_to_cc(float duty);
+/**
+ * Compare value of a duty: duty CC_FULL + 0.5, rounded toward zero, 0 .. CC_FULL. NaN and a negative value give 0.
+ * No branches on the ARM: VCVT (float to unsigned, round toward zero) gives 0 for a negative value and for NaN, then a min. The host build (sim) uses the same rule in C.
+ */
+static inline __attribute__((always_inline)) uint32_t smol_duty_to_cc(float duty) {
+	const float c = duty * (float)SMOL_BRIDGE_PWM_CC_FULL + 0.5f;
+#if defined(__arm__) && defined(__ARM_FP)
+	float t = c;
+	uint32_t u;
+	__asm("vcvt.u32.f32 %1, %1\n\tvmov %0, %1" : "=r"(u), "+t"(t));
+#else
+	const uint32_t u = (c > 0.0f) ? ((c < 4294967040.0f) ? (uint32_t)c : UINT32_MAX) : 0u;
+#endif
+	return (u < SMOL_BRIDGE_PWM_CC_FULL) ? u : SMOL_BRIDGE_PWM_CC_FULL;
+}
 
 // all half bridges off. In RAM (__not_in_flash_func), so that core 1 can call an out-of-line copy. No memset.
 static inline void __not_in_flash_func(smol_bridge_out_off)(smol_bridge_out_t* out) {
@@ -94,6 +107,17 @@ uint32_t smol_servo_loop_end_delay(void);
 uint32_t smol_servo_loop_wrap_clocks(void);
 // Core 0: print the delay and the time of the loop end after the PWM wrap of the loop signal (min, mean, max in MOTOR_ID and CONTROL since the last set)
 void smol_servo_loop_print_end_delay(void);
+
+/**
+ * Loop GPIO marks (SMOL_LOOP_MARKS, smol_servo_parameters.h): each mark toggles the loop GPIO (DEBUG_LOOP_IRQ_WITH_GPIO: set at the loop start, cleared at the loop end).
+ * A FOC run loop has 10 marks: sensor reads, current samples, encoder, measurement, reference, frame and detent, control, FOC tail, state end, PWM prepare and cc history.
+ */
+#if defined(__arm__) && defined(SMOL_LOOP_MARKS) && defined(DEBUG_LOOP_IRQ_WITH_GPIO)
+#include "hardware/structs/sio.h"
+#define SMOL_LOOP_GPIO_MARK() (sio_hw->gpio_togl = 1u << DEBUG_LOOP_IRQ_WITH_GPIO)
+#else
+#define SMOL_LOOP_GPIO_MARK() ((void)0)
+#endif
 
 /**
  * Loop timing (notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks). One source for smol_motor_dyn.c and smol_foc.c.

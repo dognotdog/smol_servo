@@ -564,3 +564,107 @@ Open:
 - The second at-speed J bias on board 1 (58 for a ramps J of 42). Candidates: the current filter error of section 1.16 that `emf_a` does not remove (sim: still +2 %), friction or detent that changes with the speed, the stepper model at speed (L_q, the ripple).
 - The loop time margin on board 2 (1.4 µs): find the cost of each change of today before more filter work goes into the loop.
 - The board 2 J pulses do not work on the 42BLF01 (two values, 15 and 30 g·cm²).
+
+## 1.18 J drift in the motion app moves on board 2: diagnosis (2026-12-01)
+
+Symptom (timing-review 18.9 and 18.11): after one round of the 8 `mot_move` moves (2, −2, 1, −1, 0.5, −0.5, 0.05, −0.05 rev, sent 0.4 s apart, thus queued back to back), the J estimate goes from 41 to 84–91 g·cm² (5 board runs, one run 133). Then the hold has e_x rms 5–44 counts. Config: the defaults (`j_sd 1`, `kf_j 0.02`, `j_cal 0`, `j_gate 0`, `fric_w 0`, `emf_a 0`, a_ref form).
+
+**Sim reproduction.** Board-like 42BLF01 plant: J 41 g·cm², psi_m 7.0 mWb, tau_coulomb 4 mN·m, b_visc 0.01 mN·m·s, encoder noise 1.5 counts, the default cogging (2 mN·m). The board sequence: `id_cal`, the board 2 start values, `id_spin 1000`, `id_dyn`, `foc_start`, 2 rounds of the 8 queued moves. Ramps J 41.0 g·cm². J after round 1 and round 2 (g·cm²):
+
+| Run | Round 1 | Round 2 |
+|---|---|---|
+| default, seeds 0, 1, 2 | 70.1, 70.2, 66.0 | 70.9, 71.1, 66.9 |
+| no cogging | 62.9 | 64.2 |
+| no encoder noise | 74.0 | 77.9 |
+| `emf_a 1` | 69.7 | 70.5 |
+| moves with a rest of 300 ms between them (not queued) | 51.0 (max 57.8 in the round) | 44.7 |
+| friction 0 after the calibration (plant), `drag_ff 0` | 39.7, 41.3 (seeds 0, 1) | 40.4, 40.5 |
+| same, moves with a rest | 40.1 | 40.4 |
+| plant friction, `drag_ff 0` | 84.3 | 92.1 |
+
+- The sim drift is approx. the board drift (board 84–91, sim 66–71 after round 1). The rest of the difference can come from the board friction (coast tau_c 4.0–4.6 mN·m, a larger static value is possible) and the board detent (157–384 mA in the coasts).
+- **Cause: the friction.** Without friction (plant and model), J stays at 40–41. Without the friction feedforward, the drift is larger (92). The encoder noise, the cogging and the EMF timing (section 1.16) are not the cause.
+- A low friction plant (tau_coulomb 0.3 and 1 mN·m) is not usable: the J pulses of the calibration fail ("the sd of J is more than the limit"). Thus the test removes the friction after the calibration (`set tau_coulomb 0`).
+
+**Where J changes** (trace of round 1, 3 ms per sample, sum of the J / J_0 changes per band of |w_ref|):
+
+| Band | With friction | Without friction |
+|---|---|---|
+| \|w_ref\| < 0.05 rev/s (426 samples) | +0.87 | −0.03 |
+| 0.05 to 0.5 rev/s (220 samples) | +0.41 | −0.05 |
+| above 0.5 rev/s (889 samples) | −0.53 | +0.09 |
+
+The largest steps (+0.08…+0.12 per sample) are 20–30 ms after the reversals through zero speed between the queued moves (for example at the start of the 0.5 rev move after the −1 rev move): w_ref +0.06…+0.13 rev/s, the rotor approx. 3 counts behind, i_q up to 90 mA above i_ref.
+
+**Mechanism.** The model has the friction as a feedforward current on w_ref (the full value at |w_ref| ≥ 0.05 rev/s). The plant friction follows the sign of the true speed, and at rest it holds the rotor up to tau_c (94 mA at k_t 0.0425). At a reversal, w_ref goes through zero and the reference already accelerates in the new direction. The rotor stops, stays approx. at rest until the current is above the friction, and then follows with a delay. In this time the model expects an acceleration (a_ref ≠ 0, full feedforward friction), and the plant has less. The a_ref form puts this into δ with the sensitivity −a_ref / (1 + δ): less acceleration than expected = a larger J. Each reversal and each start from rest adds to J in the same direction, because the friction error and a_ref have the same sign at the start of a segment. Queued moves have more of this (the reversal is inside an acceleration). With a rest between the moves, a_ref starts at zero, and the error is smaller. At speed, the J information is correct and pulls J back (−0.53), but the moves of this sequence have little time at speed.
+
+The J current of these moves is small: the peak a_ref is approx. 12–32 rev/s², thus J·a / k_t is 7–19 mA. The friction is 94 mA. Thus a friction error of a few mA during the start is the same size as the J signal (section 1.5). With the start sd of 1 (100 %), one round moves J by +70 %.
+
+**Consequence on the board:** the law multiplies the motion gains by Ĵ / J_0. At 2.0–2.2 this is outside the stable range of the J_0 design (×0.7…1.4, section 1.2). This explains the hold oscillation after the moves (e_x rms 5–44 counts).
+
+**Existing options in the same sim sequence** (J after round 1, round 2):
+
+| Config | Seeds | Round 1 | Round 2 |
+|---|---|---|---|
+| default | 0, 1, 2 | 66–70 | 67–71 |
+| `j_cal 1` (δ start sd 0.20 from the calibration) | 0, 1 | 45.9, 45.9 | 49.2, 49.5 |
+| `j_gate 0.5` | 0, 1, 2 | 36.9, 39.9, 42.4 | 36.4, 37.5, 43.5 |
+| `j_cal 1`, `j_gate 0.5` | 0, 1 | 40.7, 41.8 | 40.4, 40.7 |
+
+- `j_cal 1` only makes the drift slower (still +20 % after 2 rounds).
+- `j_gate 0.5` removes the up drift. The spread (36–44) is within the sd (10–13 g·cm²).
+- Both together: J within ±2 % of the plant after 2 rounds, sd 7 g·cm². This is the config of the board test in section 1.17 (board 2: 44.7–45.0 g·cm² after 3 rounds, ramps J 41.8).
+- The hold in these runs: true error below 0.4 counts in all configs.
+
+Open:
+- `j_cal 1` and `j_gate 0.5` as the defaults (not decided), then a board 2 run of this sequence.
+- The gate acts on w_ref. A reversal inside a segment at speed is not possible in the motion app (each segment is rest to rest), thus the gate covers all reversals and starts.
+
+Scripts and logs: scratchpad `jd/` (not kept).
+
+## 1.19 Defaults `j_cal 1` and `j_gate 0.5`: sim and board 2 tests with small and large currents (2026-12-02)
+
+Change: `smol_ctl.h` default config `j_cal = true`, `j_gate = 0.5f` (section 1.18). Firmware build and core 1 RAM check OK.
+
+Test sequence (each move and each step once, no repeated rounds), scratchpad `jd/seq.py`:
+- A, small currents: motion app moves with rests: 0.3 rev in 600 ms, −1.2/1000, 2.2/1000, −1.3/700, 0.02/200 (peak a_ref approx. 3–20 rev/s², the current is mostly the friction, 100–165 mA).
+- B, short fast moves (`mot_set v_max 6.5`, `a_max 1600`): 0.075 rev in 34 ms, −0.06/22, 0.044/15, −0.1/45, 0.03/12 (peak a_ref approx. 370–1560 rev/s², up to approx. 0.9 A).
+- C1, speed mode at a_max 1500 rev/s² (approx. 0.9 A): 2, 5, 1.5, 4.5, 0 rev/s.
+- C2, new FOC start at a_max 2500 rev/s² (approx. 1.5 A): −5, −2, −6, −1, 0 rev/s.
+- D: `foc_move 0`, one motion move 0.5 rev in 400 ms, hold.
+
+**Sim** (board-like 42BLF01 plant of section 1.18, J 41 g·cm², seeds 0, 1, 2): J 40.1–41.4 in all phases, sd 0.7–1.7 g·cm² after B. No faults. Hold e_x rms 0.55–0.71 counts. The 2500 rev/s² step −2 → −6 rev/s: i_ref −1.86 A, i_q −2.03 A at the peak, speed −6.67 rev/s at the peak.
+
+**Board 2, test 1** (log `board2-jdef-2026-12-02.log`, board 1 off, image `fw_jdef.uf2`): ramps J 40.87 g·cm² (sd of the mean 0.16), δ start sd 0.005 (the J pulses did not run, thus only the ramps sd).
+
+| Phase | J (g·cm²) | sd | Hold e_x rms (counts) |
+|---|---|---|---|
+| start | 40.9 | 0.9 | 0.91–0.92 |
+| A, small currents | 40.8 | 2.8 | 0.97–0.99 |
+| B, short fast moves | 43.3 | 1.0 | 0.88–0.92 |
+| C1, 1500 rev/s² | 44.0 | 1.2 | – |
+| C2 (new start), 2500 rev/s², then D | 43.6 | 1.3–2.3 | 0.80 (start), 1.01 (D) |
+
+No fault, no saturation, no encoder errors. Loop end max 42.31 µs (A–C1) and 42.34 µs (all). The trace of C2 started 0.4 s before the step (the board sends the commands with gaps), thus test 1 has no peak current.
+
+**Board 2 restart:** after test 1, switching on the hub port of board 1 restarted board 2 (uptime from 2 s after the port change). The calibration (RAM) was lost, and the first sweep run stopped at `foc_start` ("theta0 is not known"). The sweep below runs the calibration again.
+
+**Board 2, test 2: J against the acceleration** (log `board2-jsweep-2026-12-02.log`, new calibration: ramps J 40.89 g·cm², δ start sd 0.004). Three FOC starts, speed steps between 1–6 rev/s with other values in each start:
+
+| a_max (rev/s²) | J current (calculated) | J after the steps (g·cm²) | sd |
+|---|---|---|---|
+| 300 | 0.18 A | 45.2 | 1.8 |
+| 800 | 0.48 A | 45.6 | 1.3 |
+| 2500 | 1.51 A (trace: i_q peak 1.76 A, i_ref 1.78 A) | 46.0 | 1.1 |
+
+Trace of the step 1.5 → 6 rev/s at 2500 rev/s² (1 loop per sample): |i_q| > 0.5 A for 2.1 ms. J / J_0 1.004 → 1.029 during the large current, then 1.029 → 1.075 in the next 1 ms, at the end of the acceleration (speed overshoot to 6.1–6.2 rev/s, i_q ringing). After that J / J_0 stays at 1.075.
+
+Results:
+- **The drift of section 1.18 is gone on the board.** The slow moves (A) do not change J (40.8). The hold stays at 0.8–1.0 counts rms after all phases (before the change: 5–12 counts after one round of moves).
+- **A smaller bias remains: +6 to +12 %** after the accelerations at speed (B, C1, C2: 43.3–46.0 for a ramps J of 40.9). The section 1.17 board 2 runs had the same (44.7–45.0, +7 %). The sim does not have it (±2 %).
+- **The bias does not depend on the current:** 45.2, 45.6 and 46.0 at 0.18, 0.48 and 1.5 A. Thus it is not a k_t that changes with the current (saturation). In the trace, most of the change is at the end of the acceleration (the a_ref edge, section 1.2), not during the large current.
+- The J error is in the stable range of the J_0 design (×0.7…1.4, section 1.2).
+
+Open:
+- The cause of the +6…12 % bias at the a_ref edges on board 2 (sim: none). Candidates: the speed overshoot and the current ringing at the edge (a model delay that the sim does not have), the board friction at speed.
+- The δ start sd from the ramps alone is very small (0.4–0.5 %). The random walk kf_j then sets the sd after a few seconds. Thus `j_cal` gives the filter almost no protection in the first second only.

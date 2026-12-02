@@ -1079,3 +1079,192 @@ Board 2 (42BLF01, 20 V, `fw_mot24.uf2`, log `board2-motion-q8-2026-12-01.log`, b
 - The motion max is 2.03 µs above the hold max. Without the HOLD state and the log (0.96 µs, 18.5) and the IRQ shift (0.26 µs), the RUN state now costs approx. 0.8 µs (before 1.92 µs).
 - The margin to 50 µs is approx. 1.15 µs. The window close (18.5, fix A) is still in the max.
 - e_x in the motion runs: rms 1.11 and 1.31 counts, max 2.93 and 3.98 counts (foc_status over the run).
+
+### 18.7 Runtime variation: trace and code inventory (2026-12-01)
+
+Goal: a predictable loop time. The loop should do as little as possible that does not occur in every loop.
+
+**Trace** (the 18.5 captures, board 1, 64 ns per sample, `holistic.py` in the scratchpad):
+
+| Run | Loops | Loop end p50 | p99.99 | Max | Max without the window close |
+|---|---|---|---|---|---|
+| Position hold | 39 999 | 42.048 µs | 43.456 µs | 43.520 µs | 42.176 µs (+0.13) |
+| Motion HOLD state | 85 897 | 43.072 µs | 44.480 µs | 44.544 µs | 43.456 µs (+0.38) |
+
+- Position hold: apart from the window close, all loops end within 2 samples (0.13 µs) of the median. All sections have a sd of 0.016–0.045 µs (sample quantization). The loop start latency is 1.152–1.216 µs.
+- Window close (FOC tail, every 2000 loops): +1.41 µs. The only large variation.
+- Motion log (FOC tail, every 40 loops = `log_dec`): +0.21 µs. This gives the 500 Hz lines and the lag-40 autocorrelation of the loop end.
+- Other: 13 of 85 897 motion loops are 0.18–0.38 µs late, with no period. Possible causes: SRAM bank contention with core 0 or DMA. Not identified.
+- IRQs: PWM IRQ GPIO width 0.83 µs (0.77–1.02), timing IRQ GPIO width 0.13 µs (0.06–0.19). The ADC FIFO IRQ is not on the scope.
+- The trace covers only the position hold and the motion mode with the default FOC options. It does not cover the speed and torque modes, `foc_trace`, commands, or the `foc_set` options.
+
+**Code inventory** (subagent review of the per-loop path, instruction counts from the disassembly, costs are estimates):
+
+| Class | Item | Trigger | Extra cost |
+|---|---|---|---|
+| Periodic | Window close, `smol_foc.c` `_win_add` | 2000 loops | 1.41 µs (measured) |
+| Periodic | Motion log, `smol_motion_core1_log` | `log_dec` loops (40) | 0.21 µs (measured) |
+| Periodic | Trace sample, `_trace_add` | `foc_trace`, every `_tr_dec` loops | approx. 0.3 µs |
+| Mode | Motion RUN against HOLD, `_eval` | queue active | approx. 0.8 µs (board 2) |
+| Mode | Reference by FOC mode: torque, speed, position (`_traj_step`), motion HOLD | command | motion approx. 0.8 µs above position, 2 µs above torque |
+| Mode | `foc_set` options (stick, hold integrator, fric_w, emf_a, j_exp, j_an) | before `foc_start` | all on approx. +1 µs |
+| Data | P33 clamp in `_kf_predict` (`VDIV`, `VSQRT`) | P33 > p33_max, frequent at hold | approx. 0.3 µs |
+| Data | Segment boundary in RUN | each segment end | approx. 0.25 µs |
+| Data | Missing current sample (2 `% 3`) | rare in FOC | approx. 0.25 µs |
+| Data | Bus time snapshot retry, `SDIV` /3 | rare retry, variable `SDIV` | approx. 0.2 µs |
+| Data | Voltage limit (`VDIV`) | \|u\| > ulim | approx. 0.13 µs |
+| Data | Invalid encoder reading: early return | rare | 1.3 µs shorter |
+| Event | `_take_cmd` (motion enable worst) | console command | approx. 1 µs, one loop |
+| Test | `loop_end_delay` busy wait, ADC IRQ tail delay, `mag_period` | console | 0 when off |
+
+Constant costs that are only diagnostics (budget, not variation):
+- ADC IRQ timing statistics (2 TIMER1 reads, 2 min/max/sum sets per IRQ): approx. 1.1–1.3 µs per loop.
+- ADC IRQ flash diagnostics (flash sequence, late and extra counters): approx. 0.8 µs per loop. A flash write cannot occur while the bridge switches.
+- Debug timing IRQ (`DEBUG_ADC_TIMING_WITH_GPIO`, priority 0, 60 kHz): approx. 0.7–0.8 µs per loop.
+- Offset table: 6 calls of `smol_isense_cal_in_range` and `smol_isense_cal_e_ma` per loop: approx. 3.3 µs per loop. Not variable, but large.
+
+### 18.8 Plan: constant loop work (2026-12-01, done except the bus time /3, see 18.9)
+
+Rule: work that occurs only in some loops is done in every loop, as a fixed small step, or it is removed. The loop time in the position hold then also shows the worst case.
+
+1. Periodic work as a fixed step in each loop. One pattern: write in every loop, advance an index on the period.
+   - Window: accumulate directly in the ring slot. In each loop, set one element of the next slot to zero (17 loops for the slot). The close only changes the slot index and the count.
+   - Motion log and FOC trace: write the sample in every loop to the current slot. Advance the slot index every `log_dec` or `_tr_dec` loops.
+2. Branch-free data paths: P33 clamp (always calculate the scale sqrt(min(1, p33_max / P33)) and multiply), voltage limit (scale ulim / max(|u|, ulim)), bus time /3 as a multiplication, `% 3` as a table.
+3. Motion mode: the HOLD state evaluates a rest segment with the same `_eval` code. The segment boundary does the same steps in each loop (select, not branch).
+4. Commands: core 0 prepares the motion entry values. Core 1 only copies them.
+5. Diagnostics: the ADC IRQ statistics behind a compile flag (default off), the debug timing IRQ (GPIO 9) off by default. The flash diagnostics stay (safety). Estimate: 2–3 µs per loop less.
+6. Check: the loop GPIO marks as a compile option (one store per mark, the 18.5 method). Captures of the position hold, speed, torque, motion moves, `foc_trace` and command bursts. Target: max − p50 below approx. 0.2 µs in each mode.
+
+Not in this plan: equal cost across the FOC modes (each mode is constant). The overrun budget uses the worst mode (motion RUN). The offset table cost (3.3 µs) is a separate speed item.
+
+### 18.9 Constant loop work: result (2026-12-01)
+
+Logs: `board1-loop-const-2026-12-01.log`, `board2-loop-const-2026-12-01.log`, `board2-jdrift-ab-2026-12-01.log`.
+
+**Changes** (18.8 items 1–6, not the bus time /3):
+- `smol_foc.c`: the window accumulates in the ring slot `_win_f[_win_count % RING]`. Each loop sets one element of the next slot to zero. The trace writes each loop to slot `_tr_n` (or to a spare slot) and advances on `_tr_dec`. Core 1 owns `_tr_n` while the FOC runs. `_ref_to_est` multiplies by `FOC_W_TO_V` (no `VDIV`).
+- `smol_ctl.c`: the P33 clamp and the voltage limit calculate the scale in each loop (1 below the limit) and select.
+- `smol_isense_sel.c`: selects and the tables `_other1`, `_other2` in place of the branches and `% 3`. 2 or 3 terminals without a valid sample keep `a[p]` and `dt[p]` of the last call, as before (see "isense fix" below).
+- `smol_motion.c`: the HOLD state evaluates a rest segment with the same `_eval`. The segment end, the brake, the abort and the entry are selects. The motion entry only sets a request. The next `smol_motion_step` resets the state and answers core 0. The motion log writes each loop and advances on `log_dec`.
+- `smol_servo_parameters.h`: `DEBUG_ADC_TIMING_WITH_GPIO` off, `SMOL_ADC_IRQ_STATS 0` (default), `SMOL_LOOP_MARKS` (build option, 10 GPIO marks, `smol_servo_loop.h`).
+
+**Sim.** The coverage scenarios (windows, trace, torque, speed, motion abort, underrun, moves) and the motion scenarios (17HS16, 42BLF01) give the same output as HEAD 9eaceab, line for line. The motion accuracy test gives the same numbers. `SmolMotion --sim-test`: all ok.
+
+**Board 1** (17HS16, `SMOL_LOOP_MARKS` build, scope 64 ns, 85 897 loops per capture, board 2 off). Loop end after the PWM IRQ start:
+
+| Run | p50 | Max | Max − p50 | Before (18.7) |
+|---|---|---|---|---|
+| Position hold | 42.112 µs | 42.176 µs | 0.064 µs | 43.520 µs (+1.47) |
+| `foc_trace 5` + command burst + `foc_log 20` (hold) | 42.112 µs | 42.496 µs | 0.384 µs | not measured |
+| Motion moves (2 rev in 1 s) | 44.672 µs | 44.992 µs | 0.320 µs | 46.59 µs (motion max) |
+| Motion moves (1 rev in 0.8 s) | 44.672 µs | 44.992 µs | 0.320 µs | |
+| Speed 2 rev/s | 41.408 µs | 41.600 µs | 0.192 µs | not measured |
+| Torque 0 mA | not measured: speed fault (see below) | | | |
+
+- The window close (+1.41 µs every 2000 loops) and the motion log step (+0.21 µs every 40 loops) are gone.
+- Motion HOLD and RUN now have almost the same cost: the reference section is 3.35 µs in HOLD and 3.46 µs in RUN (+0.11 µs). Before: 1.92 µs and 3.84 µs. The motion HOLD median is thus 1.6 µs higher, and the motion max is 1.6 µs lower.
+- The trace and command capture: some loops are 0.2–0.4 µs late in the sections "currents" and "measure" (spacing 222 or 473 loops) while core 0 prints. These sections do not change with the commands. Possible cause: SRAM contention with core 0. Not identified. The trace itself has no visible cost (FOC tail section: no loop with a deviation of 3 samples or more).
+- The target (max − p50 below approx. 0.2 µs) is met in the position hold and the speed mode. The motion mode (0.32 µs) and the command burst (0.38 µs) are above it.
+
+**Board 2** (42BLF01, normal build, `loop_end_delay`, board 1 off). Same calibration and moves as 18.4:
+
+| Run | Before (`fw_mot24`) mean / max | After mean / max |
+|---|---|---|
+| Position hold | 45.359 / 46.853 µs | 45.061 / 45.320 µs |
+| Motion moves (with hold loops) | 46.530 / 48.813 µs | 47.556 / 48.240 µs |
+
+The overrun margin of the motion mode is now 1.76 µs (before 1.19 µs). The diagnostics change (item 5) gives less than the estimate on board 2: hold mean −0.3 µs (board 1: −1.3 µs).
+
+**Isense fix.** The first version of the `smol_isense_currents` change wrote 0 A (and `dt` 0) for 2 or 3 terminals without a valid sample. The old code kept the value of the last call. The sim does not show it (this case did not occur). A test of all 64 sample states with random previous values: the fixed function is bit-equal to HEAD. The unfixed function differs in 20 000 of 128 000 cases. The board 2 run (`board2-loop-const`) used the unfixed image. The board 1 captures also used it. Both boards now run the fixed image.
+
+**When a terminal has no valid sample.** Both samples are invalid only if 857 < cc < 1250 and cc_prev < 409: a duty step from below 33 % to above 69 % in one PWM period (approx. 7.5 V at 21 V). This should not occur in normal FOC. `loop_timing` prints the count per terminal (none column). The FOC caller (`smol_ctl_measure`) ignores the `none` mask: with 2 or 3 terminals without a sample, it uses the last values as a new measurement. Proposal (not done): no current update in that loop (innovation 0 by select). The mechanical update stays.
+
+**Other findings (not caused by these changes):**
+- Torque mode (`foc_iq 0`): a speed fault (speed above the limit, approx. 50 rad/s) within approx. 0.1 s, on board 1 and in the 17HS16 sim at HEAD. The sim shows w −0.15 rev/s 35 ms before the fault, at a few mA. This is not a physical acceleration: probably an estimator problem in the torque mode. Not analyzed.
+- J drift in motion moves on board 2: J 41 → 89 g cm² after one round of the 18.4 moves, then an oscillation at rest (e_x rms 12–44 counts). The A/B on the same board state: `fw_mot24` (before) J 88.8, `fw_const` J 90.7. In the 18.4 run (same image, earlier the same day): J 60, e_x rms 1.1. The cause is the board state or the J estimator, not the 18.8 changes. In the first `board2-loop-const` run, round 2 had a speed fault (50.3 rad/s) in the first move after a J of 133 g cm². Not analyzed.
+
+### 18.10 Current samples in ADC counts, offset table with the zero (2026-12-01)
+
+Goal: less loop time in the section "currents" (6.08 µs median on board 1, 18.5). The 18.7 inventory gave approx. 3.3 µs for the offset table (12 calls per loop).
+
+**Change** (not committed):
+- `smol_servo_loop.c`: the loop reads the ADC counts (`smol_adc_get_isense_counts`), not volts. One pass for each terminal (`_isense_pass`): the sample selection, the cc for the ripple model, and the currents, without calls and without branches. For each sample: one integer interpolation of the table, then amps = (16 × count − offset) × (A per 1/16 count).
+- `smol_isense_cal.c`: the existing table (`e_ma`, int16) holds the loop form after `smol_isense_cal_fold`. Each knot holds the ADC reading at zero current in 1/16 counts: the zero calibration plus the table value. Two extra knots per channel (index 80, 81) hold the zero only. The loop uses them for a half bridge that is off, a cc outside the table, and when no table is in use (no file, the `id_cal` sweep). Thus the zero is the table value of the off state, and the loop has no table/zero select.
+  - Core 0 folds after each zero calibration and after each table load or build, only while no bridge state runs. A new zero converts the table back with the old zero first.
+  - The file, the fit and `cal_show` use mA. The save is before the fold. The print converts back. The back conversion is exact, because 1/16 count (0.05 mV, 0.5 mA at gain 20) is less than 1 mA. Board 2: `cal_show` after the fold gives the same lines as before.
+- The zero calibration sums ADC counts from the nominal zero. The limit checks and the print stay in volts.
+- `smol_isense_sel.h`: `smol_isense_sel_cc` is always inline. In the bench build, the compiler put an out-of-line copy in flash (2 callers of the pass). Core 1 then called flash code, and the loop did not start. The normal build was not affected (byte-equal after the change).
+- RAM: the image is 24 bytes larger, and the RAM code is 104 bytes smaller. Approx. 3.1 KB of main RAM is free.
+
+**Bench** (board 2, bench build, `ctl_bench` also runs `smol_servo_loop_bench`): 2000 random cc histories (1 in 16 cc off) and ADC counts, with the zero calibration and the table of the board. The old code (volts, zero, then the table calls) runs on the table in the file form, the new code on the loop form, with the same inputs:
+
+| Pass | Cycles min / mean |
+|---|---|
+| Old | 448 / 827 |
+| New | 267 / 291 |
+
+- Saving: approx. 536 cycles (3.6 µs) per loop. The old cost depends on the cc (the table calls only for cc in the table range). In the FOC, all cc are in the range, thus the old cost is near the mean or above it.
+- The currents differ by at most 1.58 mA (mean 0.56 mA). The old code truncates the interpolation in 1 mA steps, the new code in 1/16 counts. The sample selection and the ripple cc are equal in all 2000 passes.
+
+**Sim** (NA/NB, MA/MB with `id_cal`): the `id_cal` values differ by 0.1–0.3 mA (the sweep uses the zero in 1/16 counts). All later values then differ, as in each closed-loop change. The current sample noise at the FOC start is the same (within 1–2 mA). Motion error rms: MA 2.06/2.16/2.18 counts (before 2.20/2.18/2.34), MB 0.45/0.43/0.47 counts (before 0.43/0.49/0.50). The 42BLF01 i_q noise over seeds 0, 1, 2: hold 24.3/26.0/24.9 mA (before 20.4/25.1/24.4), 5 rev/s 24.7/24.0/26.5 mA (before 23.8/23.2/23.6). The new mean is approx. 1.7 mA higher, within the run spread of approx. ±2 mA. The offset resolution (0.5 mA) is much less than the sample noise (30–95 mA), so this change has no mechanism for more noise.
+
+**Not done:** no board run with the motor. The loop marks were not measured again.
+
+### 18.11 PWM prepare without branches, electrical phase in Q32 (2026-12-01)
+
+Goal: less loop time for the new current filter (foc-servo 9.1: estimate 49.4 µs motion max on board 2, margin 0.6 µs).
+
+**Change** (not committed):
+- PWM prepare (`smol_servo_pwm.c`, `smol_servo_loop.h`):
+  - `smol_duty_to_cc` is inline and has no branches. On the ARM: VCVT (float to unsigned, round toward zero) gives 0 for a negative value and for NaN, then a min with CC_FULL. The sim build uses the same rule in C.
+  - The enable is a mask, not a branch. The 9 outputs are unrolled.
+  - `smol_pwm_prepare` also writes the cc of the output into one slot of the cc history (`SMOL_ISENSE_CC_OFF` for off).
+- cc history (`smol_servo_loop.c`): a ring of 3 slots, not a shift of 27 values. Loop m writes slot `_cc_w` (the slot of loop m − 3), then `_cc_w` goes to the next slot. `_isense_pass` gets the slots of loops m − 3 and m − 2. The sample-to-period map is the same as before (sample 1 of phases 0 and 1: period (m − 3, k p + 1), of phase 2: (m − 2, k 0), sample 0: (m − 3, k p)).
+- Electrical phase (`smol_ctl.c`): Q32, 2³² = 1 rev.
+  - `_el_phase`: (est_i × np) << 18 (16384 counts = 2³²), plus the rest in float (est_f plus the advance, times np 2¹⁸), minus theta0 in Q32. The mod 2³² wrap is the 1 rev wrap. No `_wrap1`.
+  - The rest is clamped to ±0.49 rev without branches (VMAXNM, VMINNM). Thus np ω t_adv must stay below π. With the advance of 279 µs: 225 rad/s for the 17HS16 (np 50), 2815 rad/s (approx. 26 900 rpm) for the 42BLF01 (np 4).
+  - `_sincos(u)`: table index u >> 22, interpolation fraction u & 0x3fffff (one VCVT with 22 fraction bits), cos index plus 256 mod 1024. No branches.
+  - `smol_ctl_det_y`: the det_h harmonic phase is an integer multiply, det_h × (phase + det_dph in Q32).
+  - `_inl`: phase raw14 << 18.
+  - Prepare sets the Q32 constants (`th0_q`, `np_q18`, `det_dq`). `_k.det_h` is an integer.
+- Bench: the timed calls of `smol_ctl_frame`, `smol_ctl_det_y` and `_inl` are between empty asm statements. Before that, the compiler moved the calls (no side effects) out of the timed part, and the first numbers were wrong. `_isense_pass` is always inline: in the bench build, the compiler made an out-of-line copy (2 callers). The normal build is the same code (disassembly compare).
+- RAM: no flash references from core 1 (normal and bench build).
+
+**Bench** (board 2, bench build, 2000 calls, random angles, speeds and outputs):
+
+| Function | Before (cycles mean) | After (cycles mean) | Saving |
+|---|---|---|---|
+| `smol_ctl_frame` | 169.7 | 65.7 | 104 |
+| `smol_ctl_det_y` (det_h 6) | 211.8 | 105.2 | 107 |
+| `_inl` | 154.5 | 70.8 | 84 |
+| `_cf_update` angle section | 184.1 | 74.3 | 110 |
+| `smol_ctl_measure` (total) | 1939.2 | 1824.9 | 114 |
+| PWM prepare and cc history | 512.8 | 204.6 | 308 |
+| `_isense_pass` | 295.5 | 290.7 | 5 |
+
+- Saving per loop: approx. 722 cycles (4.8 µs) with the det_h 6 feedforward (42BLF01), approx. 615 cycles (4.1 µs) without it (det_h 4 uses the double-angle path, which did not change).
+- The frame sin and cos error is the same (max 4.73e-06, the table interpolation). The det_y checksum differs by 1.7e-05 over 2000 calls (det_dph in Q32). The INL checksum is equal.
+- PWM prepare: 0 cc words and history values differ from the old rule (2000 loops, duty −0.1 to 1.1, 1 in 16 NaN, 1 in 8 off).
+
+**Sim** (NA/NB, MA/MB with `id_cal`, against the 18.10 runs): the current noise and the motion error are the same within the rounding. Example: MA error rms 2.06/2.17/2.17 counts (before 2.06/2.16/2.18), MB 0.44/0.43/0.47 counts (before 0.45/0.43/0.47).
+
+**Estimate** (board 2, with the new filter, 18.10 and this change): motion max approx. 44.6 µs, hold max approx. 41.7 µs. The motion margin is approx. 5.4 µs.
+
+**Board 2** (42BLF01, normal build `fw_q32.uf2` with the new FOC filter, 18.10 and this change, `loop_end_delay`, board 1 off). Log: `board2-loop-q32-2026-12-01.log`. Same calibration and moves as 18.9. Loop end after the wrap:
+
+| Run | 18.9 mean / max | Now mean / max |
+|---|---|---|
+| Position hold | 45.061 / 45.320 µs | 39.322 / 39.613 µs |
+| Motion moves, round 1 (with hold loops) | 47.556 / 48.240 µs | 41.806 / 42.380 µs |
+| Motion moves, round 2 | | 41.803 / 42.320 µs |
+| Trace and command burst (hold) | | 39.349 / 39.687 µs |
+| Speed 2 rev/s | | 38.709 / 38.933 µs |
+
+- The new filter is now on a board. The motion max is 42.38 µs: the overrun margin is 7.6 µs (18.9: 1.76 µs). This is 2.2 µs better than the estimate. The estimate used the bench cost of the new filter (+4.8 µs), thus the filter costs less in the loop than on the bench, or the other changes save more. Not separated.
+- No overrun, no fault, no saturation, no encoder errors. The calibration (spin test, id_dyn) gave J 41.14 g cm² (ramps).
+- Hold before the moves: e_x rms 1.10 counts. After motion round 1, the J estimate is 84.0 g cm² (start 41.1), and the hold has e_x rms 5–12 counts. This is the J drift of 18.9 (41 → 89 g cm² with the old images). Not caused by this change. Diagnosis: stage2-lqg-plan 1.18 (friction at the reversals of the queued moves, a_ref form).
+- `foc_log 20`: 48 lines have all values zero (window with no samples). The board 1 log of 18.9 has the same (30 of 105 lines). Not caused by this change. Not analyzed.
+
+**Not done:** the loop marks (scope, `SMOL_LOOP_MARKS`) were not measured again. Board 2 keeps `fw_q32.uf2`.
+

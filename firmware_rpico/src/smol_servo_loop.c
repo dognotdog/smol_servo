@@ -92,42 +92,40 @@ static volatile uint64_t _end_sum;
  * - phase 0 is sampled in the period of output (m - 3, k 1), phase 1 in (m - 3, k 2), phase 2 in (m - 2, k 0). Sample 1 (TOP) uses the cc of this period.
  * - sample 0 (counter 0) uses the cc of the period before (the rising edge is in that period): (m - 3, k p) for phase p.
  * The pulse test agrees: a pulse in period k 1 of the output for segment s shows in the samples of segment s + 2, in phase 0 at TOP and in phase 1 at counter 0 of the next period.
- * _cc_hist[0] is the output of loop m - 1, [1] of m - 2, [2] of m - 3. ISENSE_CC_OFF: the half bridge is off (no table value, the terminal floats).
+ * The cc history is a ring of 3 loop outputs: smol_pwm_prepare at the end of loop m writes the cc of its output into slot _cc_w (the slot of loop m - 3), then _cc_w goes to the next slot.
+ * Thus at the start of loop m, slot _cc_w holds the output of loop m - 3, and slot _cc_w + 1 (mod 3) the output of m - 2. ISENSE_CC_OFF: the half bridge is off (no table value, the terminal floats).
  * The sample selection (smol_isense_sel.h) uses the same cc: sample 1 the cc of its period, sample 0 the cc of its period (the fall) and of the period before (the rise).
  */
 #define ISENSE_CC_OFF (SMOL_ISENSE_CC_OFF)
-static uint16_t _cc_hist[3][SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES];
-static const uint8_t __not_in_flash("loop") _s1_hist[SMOL_SERVO_PHASES] = {2, 2, 1};
-static const uint8_t __not_in_flash("loop") _s1_k[SMOL_SERVO_PHASES] = {1, 2, 0};
+static uint16_t _cc_ring[3][SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES];
+static uint32_t _cc_w = 0u;
 
-// table value as a sense voltage (V) for phase p, sample j of this loop, or 0 if the half bridge is off or the cc is outside the table.
-// The table is the amplifier error after the edges of the terminal (the cc gives the time from the edge to the hold). id_cal measures it from the ADC voltages
-// and stores it in mA with the same scale (smol_isense_cal_load accepts only a table of the configured gain): thus e_ma 1e-3 (-gain R) is the measured voltage.
-static float __not_in_flash_func(_isense_table_v)(size_t p, size_t j) {
-	uint16_t cc1 = _cc_hist[_s1_hist[p]][_s1_k[p]][p];
-	uint16_t cc0 = _cc_hist[2][p][p];
-	if ((cc1 == ISENSE_CC_OFF) || (cc0 == ISENSE_CC_OFF))
-		return 0.0f;
-	uint16_t cc = (j == 0) ? cc0 : cc1;
-	if (!smol_isense_cal_in_range(cc))
-		return 0.0f;
-	return 1e-3f * (float)smol_isense_cal_e_ma((uint32_t)p, (uint32_t)j, cc) * _cal_volts_per_amp;
-}
+// sense voltage per ADC count (the same as smol_servo_adc.c)
+#define ISENSE_V_PER_COUNT (ADC_REF_VOLTAGE / 4095.0f)
+// the nominal zero in ADC counts
+#define ISENSE_ZERO_COUNTS (VSENSE_NOMINAL_ZERO_V / ISENSE_V_PER_COUNT)
+// zero calibration in 1/16 ADC counts (the ADC reading at zero current without switching) and the current per 1/16 count (A). Core 0 sets them with _cal_valid false.
+static float _cal_zero16[SMOL_SERVO_PHASES][2];
+static float _cal_amps_per_c16 = 0.0f;
+// the offset table is in the loop form (smol_isense_cal_fold): the knots hold zero + table. Else the loop uses the zero knot only.
+static volatile bool _cal_tab = false;
 
 /**
- * Terminal currents (A) from the sense voltages. The sensor corrections are on the sense voltage, before the conversion: the zero calibration and, optionally, the offset table
- * (smol_isense_cal.h). The loop calls it once at its start, and all later stages use these values (the overcurrent check, the motor id tests, stage 2, the FOC).
- * The PWM ripple is not a sensor error: it is a real current. The stages that need the mean current of a PWM period subtract it (smol_isense_currents), the limit checks do not.
+ * Core 0, only while no bridge state runs: the offset table (smol_isense_cal.h) to the loop form with the zero calibration (zero + table value in 1/16 ADC counts), and the zero knot.
+ * After a zero calibration, and after a table load or build (smol_servo_loop_isense_table_changed).
  */
-static void __not_in_flash_func(_isense_amps)(const float isense_values[SMOL_SERVO_PHASES][2], bool table, float amps[SMOL_SERVO_PHASES][2]) {
-	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-		for (size_t j = 0; j < 2; ++j) {
-			float v = isense_values[p][j] - _cal_zero_v[p][j];
-			if (table)
-				v -= _isense_table_v(p, j);
-			amps[p][j] = v * _cal_amps_per_volt;
-		}
-	}
+static void _cal_fold(void) {
+	_cal_tab = false;
+	__dmb(); // the loop must see the flag before the table changes
+	// table value e (mA, the same scale as the current): sense voltage 1e-3 e (-gain R), in 1/16 counts
+	const float s16 = 16.0f * 1e-3f * _cal_volts_per_amp / ISENSE_V_PER_COUNT;
+	const bool tab = smol_isense_cal_fold(_cal_zero16, s16);
+	__dmb(); // the table must be in memory before the loop sees the flag
+	_cal_tab = tab;
+}
+
+void smol_servo_loop_isense_table_changed(void) {
+	_cal_fold();
 }
 
 // valid current samples of this loop (smol_isense_sel.h), from the cc history before the push of this loop
@@ -135,34 +133,216 @@ static smol_isense_sel_t _isense_sel;
 // selection count per terminal and selection (index: the ok bits, 0 = no valid sample) since the last start of MOTOR_ID or CONTROL. Core 1 writes, core 0 reads.
 static volatile uint32_t _sel_n[SMOL_SERVO_PHASES][4];
 
-static void __not_in_flash_func(_isense_sel_update)(void) {
+/**
+ * The current samples of this loop, one pass for each terminal, no branches (selects). h3, h2: the cc of the outputs of loops m - 3 and m - 2.
+ * Sample 1 of phase p uses period (m - 3, k p + 1) for phases 0 and 1, (m - 2, k 0) for phase 2. Sample 0 uses (m - 3, k p).
+ * - the valid samples (smol_isense_sel_cc) and the cc of all terminals in the period of the samples (ripple correction), into sel.
+ * - the terminal currents (A) from the ADC counts: (16 count - offset(cc)) A per 1/16 count. offset: the loop form of the offset table (smol_isense_cal.h, zero calibration plus table value,
+ *   linear interpolation, 1/16 counts). The zero knot (zero only) for a half bridge that is off, a cc outside the table, or table false.
+ * The loop calls it once at its start, and all later stages use these values (the overcurrent check, the motor id tests, stage 2, the FOC).
+ * The PWM ripple is not a sensor error: it is a real current. The stages that need the mean current of a PWM period subtract it (smol_isense_currents), the limit checks do not.
+ */
+static inline __attribute__((always_inline)) void __not_in_flash_func(_isense_pass)(const uint16_t h3[SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES], const uint16_t h2[SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES],
+	const uint16_t counts[SMOL_SERVO_PHASES][2], bool table, smol_isense_sel_t* sel, float amps[SMOL_SERVO_PHASES][2]) {
+	const smol_isense_cal_t* const c = &smol_isense_cal_image;
+	const uint32_t lo = c->h.lo_cc, span = ((uint32_t)c->h.n_knots - 1u) << SMOL_ISENSE_CAL_STEP_SHIFT;
+	const float k16 = _cal_amps_per_c16;
+#pragma GCC unroll 3
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-		const uint16_t cc = _cc_hist[_s1_hist[p]][_s1_k[p]][p];
-		const uint16_t cc_prev = _cc_hist[2][p][p];
-		// the cc of all terminals in the period of the samples of terminal p (ripple correction)
+		const uint16_t* const h1 = (p < 2) ? h3[p + 1] : h2[0];
+		const uint32_t cc1 = h1[p], cc0 = h3[p][p];
 		for (size_t q = 0; q < SMOL_SERVO_PHASES; ++q)
-			_isense_sel.cc[p][q] = _cc_hist[_s1_hist[p]][_s1_k[p]][q];
-		_isense_sel.ok[p] = smol_isense_sel_cc(cc_prev, cc);
-	}
-}
-
-static void __not_in_flash_func(_cc_hist_push)(const smol_bridge_cc_t* cc) {
-	for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k) {
-		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			uint32_t w = cc->word[k][p];
-			_cc_hist[2][k][p] = _cc_hist[1][k][p];
-			_cc_hist[1][k][p] = _cc_hist[0][k][p];
-			// enable cc in the high half: zero if the half bridge is off
-			_cc_hist[0][k][p] = (w >> 16) ? (uint16_t)(w & 0xffffu) : ISENSE_CC_OFF;
+			sel->cc[p][q] = h1[q];
+		sel->ok[p] = smol_isense_sel_cc(cc0, cc1);
+		const bool on = table && (cc0 != ISENSE_CC_OFF) && (cc1 != ISENSE_CC_OFF);
+#pragma GCC unroll 2
+		for (size_t j = 0; j < 2; ++j) {
+			const uint32_t d = (j ? cc1 : cc0) - lo;
+			const bool in = on && (d <= span);
+			const uint32_t k = in ? (d >> SMOL_ISENSE_CAL_STEP_SHIFT) : SMOL_ISENSE_CAL_KNOT_OFF;
+			const int32_t f = (int32_t)(d & (SMOL_ISENSE_CAL_STEP_CC - 1u));
+			const uint16_t* const t = (const uint16_t*)&c->e_ma[p][j][k];
+			// the zero knot and the one after it are equal: any f gives the zero
+			const int32_t ofs = (int32_t)t[0] + ((((int32_t)t[1] - (int32_t)t[0]) * f) >> SMOL_ISENSE_CAL_STEP_SHIFT);
+			amps[p][j] = (float)(((int32_t)counts[p][j] << 4) - ofs) * k16;
 		}
 	}
 }
+
+#ifdef SMOL_CTL_BENCH
+// bench build: the code before the loop form (reference), on a cc history h. The table must be in the file form (smol_isense_cal_unfold).
+static void __no_inline_not_in_flash_func(_bench_old)(const uint16_t h[3][SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES], const uint16_t counts[SMOL_SERVO_PHASES][2], bool table,
+	smol_isense_sel_t* sel, float amps[SMOL_SERVO_PHASES][2]) {
+	float isense_values[SMOL_SERVO_PHASES][2];
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		isense_values[p][0] = counts[p][0] * ISENSE_V_PER_COUNT;
+		isense_values[p][1] = counts[p][1] * ISENSE_V_PER_COUNT;
+	}
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		const uint16_t* const h1 = (p < 2) ? h[2][p + 1] : h[1][0];
+		const uint16_t cc = h1[p];
+		const uint16_t cc_prev = h[2][p][p];
+		for (size_t q = 0; q < SMOL_SERVO_PHASES; ++q)
+			sel->cc[p][q] = h1[q];
+		sel->ok[p] = smol_isense_sel_cc(cc_prev, cc);
+	}
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		for (size_t j = 0; j < 2; ++j) {
+			float v = isense_values[p][j] - _cal_zero_v[p][j];
+			if (table) {
+				uint16_t cc1 = ((p < 2) ? h[2][p + 1] : h[1][0])[p];
+				uint16_t cc0 = h[2][p][p];
+				uint16_t cc = (j == 0) ? cc0 : cc1;
+				if ((cc1 != ISENSE_CC_OFF) && (cc0 != ISENSE_CC_OFF) && smol_isense_cal_in_range(cc))
+					v -= 1e-3f * (float)smol_isense_cal_e_ma((uint32_t)p, (uint32_t)j, cc) * _cal_volts_per_amp;
+			}
+			amps[p][j] = v * _cal_amps_per_volt;
+		}
+	}
+}
+
+static void __no_inline_not_in_flash_func(_bench_new)(const uint16_t h[3][SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES], const uint16_t counts[SMOL_SERVO_PHASES][2], bool table,
+	smol_isense_sel_t* sel, float amps[SMOL_SERVO_PHASES][2]) {
+	_isense_pass(h[2], h[1], counts, table, sel, amps);
+}
+
+// one random cc history (1 in 16 cc off) and ADC counts
+static void _bench_input(uint32_t* x, uint16_t h[3][SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES], uint16_t counts[SMOL_SERVO_PHASES][2]) {
+	for (size_t a = 0; a < 3; ++a)
+		for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k)
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				*x = *x * 1664525u + 1013904223u;
+				h[a][k][p] = ((*x >> 28) == 0u) ? ISENSE_CC_OFF : (uint16_t)((*x >> 8) % 1251u);
+			}
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+		for (size_t j = 0; j < 2; ++j) {
+			*x = *x * 1664525u + 1013904223u;
+			counts[p][j] = (uint16_t)(1200u + (*x >> 8) % 1700u);
+		}
+}
+
+// PWM prepare and cc history: the cc word of one output (reference, as smol_duty_to_cc before the change)
+static uint32_t _bench_cc_ref(float duty, bool en) {
+	float c = duty * (float)SMOL_BRIDGE_PWM_CC_FULL + 0.5f;
+	uint32_t cc = 0u;
+	if (!(c > 0.0f))
+		cc = 0u;
+	else if (c >= (float)SMOL_BRIDGE_PWM_CC_FULL)
+		cc = SMOL_BRIDGE_PWM_CC_FULL;
+	else
+		cc = (uint32_t)c;
+	return en ? (((uint32_t)SMOL_BRIDGE_PWM_CC_FULL << 16) | cc) : 0u;
+}
+
+/**
+ * Bench (core 0, interrupts off, DWT cycles): PWM prepare with the cc history slot of one loop (before the ring: prepare and a shift push, 513 cycles mean), n random outputs (duty -0.1 .. 1.1, 1 in 16 NaN, 1 in 8 off).
+ * Prints the cycles, and the number of cc words and history values that differ from the reference.
+ */
+static void _bench_prepare(uint32_t n) {
+	smol_bridge_out_t out;
+	smol_bridge_cc_t cc;
+	static uint16_t h[SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES];
+	volatile uint32_t* const cyc = (volatile uint32_t*)0xE0001004u;
+	uint32_t x = 99u, c_min = UINT32_MAX, n_bad = 0u;
+	uint64_t c_sum = 0;
+	for (uint32_t it = 0; it < n; ++it) {
+		for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k)
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				x = x * 1664525u + 1013904223u;
+				const float d = -0.1f + 1.2f * (float)(x >> 8) * (1.0f / 16777216.0f);
+				out.duty[k][p] = ((x & 15u) == 0u) ? __builtin_nanf("") : d;
+				out.enable[k][p] = ((x >> 4) & 7u) != 0u;
+			}
+		const uint32_t irq = save_and_disable_interrupts();
+		const uint32_t t0 = *cyc;
+		smol_pwm_prepare(&out, &cc, h);
+		const uint32_t t1 = *cyc;
+		restore_interrupts(irq);
+		c_min = (t1 - t0 < c_min) ? t1 - t0 : c_min;
+		c_sum += t1 - t0;
+		for (size_t k = 0; k < SMOL_SERVO_PWM_PER_LOOP; ++k)
+			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+				const uint32_t w = _bench_cc_ref(out.duty[k][p], out.enable[k][p]);
+				const uint16_t hv = out.enable[k][p] ? (uint16_t)(w & 0xffffu) : ISENSE_CC_OFF;
+				n_bad += ((cc.word[k][p] != w) || (h[k][p] != hv)) ? 1u : 0u;
+			}
+	}
+	info_println("loop_bench: PWM prepare and cc history slot, %u loops: cycles min / mean %u / %.1f, values not equal to the reference %u",
+		(unsigned)n, (unsigned)c_min, (double)c_sum / (double)n, (unsigned)n_bad);
+}
+
+/**
+ * Bench (core 0, interrupts off, DWT cycles): the current sample pass of the loop, old (volts, zero, then the table calls) and new (_isense_pass, ADC counts, loop form of the table),
+ * n random cc histories and ADC counts, with the zero calibration and the table of the board. Run 1: the table in the file form, the old code (cycles, outputs).
+ * Run 2: the loop form, the new code on the same inputs (cycles, the largest difference). The driver is in flash: only the 2 timed functions are in RAM.
+ */
+void smol_servo_loop_bench(uint32_t n) {
+	_bench_prepare(n);
+	uint16_t h[3][SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES];
+	uint16_t counts[SMOL_SERVO_PHASES][2];
+	float a0[SMOL_SERVO_PHASES][2], a1[SMOL_SERVO_PHASES][2];
+	smol_isense_sel_t s0, s1;
+	if (smol_servo_loop_bridge_switches()) {
+		warn_println("loop_bench: not while the bridge switches");
+		return;
+	}
+	const bool table = _cal_tab;
+	if (!_cal_valid) {
+		warn_println("loop_bench: no zero calibration");
+		return;
+	}
+	volatile uint32_t* const cyc = (volatile uint32_t*)0xE0001004u;
+	*(volatile uint32_t*)0xE000EDFCu |= (1u << 24); // DEMCR TRCENA
+	*(volatile uint32_t*)0xE0001000u |= 1u; // DWT CYCCNTENA
+	uint32_t c_min[2] = {UINT32_MAX, UINT32_MAX};
+	uint64_t c_sum[2] = {0, 0};
+	float d_max = 0.0f, d_sum = 0.0f;
+	uint32_t n_sel = 0u, n_d = 0u;
+	// one pass for each input: the old code with the file form, then the new code with the loop form (unfold and fold are outside the timed part)
+	uint32_t x = 12345u;
+	for (uint32_t it = 0; it < n; ++it) {
+		_bench_input(&x, h, counts);
+		_cal_tab = false;
+		__dmb();
+		smol_isense_cal_unfold();
+		uint32_t irq = save_and_disable_interrupts();
+		uint32_t t0 = *cyc;
+		_bench_old(h, counts, table, &s0, a0);
+		uint32_t t1 = *cyc;
+		restore_interrupts(irq);
+		_cal_fold();
+		irq = save_and_disable_interrupts();
+		uint32_t t2 = *cyc;
+		_bench_new(h, counts, table, &s1, a1);
+		uint32_t t3 = *cyc;
+		restore_interrupts(irq);
+		const uint32_t c[2] = {t1 - t0, t3 - t2};
+		for (int i = 0; i < 2; ++i) {
+			c_min[i] = (c[i] < c_min[i]) ? c[i] : c_min[i];
+			c_sum[i] += c[i];
+		}
+		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			if ((s0.ok[p] != s1.ok[p]) || memcmp(s0.cc[p], s1.cc[p], sizeof(s0.cc[p])))
+				++n_sel;
+			for (size_t j = 0; j < 2; ++j) {
+				const float d = fabsf(a1[p][j] - a0[p][j]);
+				d_max = (d > d_max) ? d : d_max;
+				d_sum += d;
+				++n_d;
+			}
+		}
+	}
+	info_println("loop_bench: %u passes, table %s, zero cal %s: cycles min / mean: old %u / %.1f, new %u / %.1f. Current difference max %.3f mA, mean %.3f mA, selection differences %u",
+		(unsigned)n, table ? "on" : "off", _cal_valid ? "valid" : "not valid", (unsigned)c_min[0], (double)c_sum[0] / (double)n, (unsigned)c_min[1], (double)c_sum[1] / (double)n,
+		1e3 * (double)d_max, 1e3 * (double)d_sum / (double)n_d, (unsigned)n_sel);
+}
+#endif
 
 /**
  * Current sense zero calibration (state ZERO_CAL).
  *
  * The TMC6200 amplifier offset scales with the gain, so a new calibration is necessary at each power-up and after each gain change (datasheet 6.2). DRV_EN must be low: then no current flows, and each ADC sample is the zero of its channel.
- * Core 0 clears the sums and the loop count, then requests ZERO_CAL. Core 1 skips some loops for the ADC and the amplifier to settle, then adds up the 6 samples (3 phases, counter 0 and TOP). It adds the difference to VSENSE_NOMINAL_ZERO_V, so that the float sums keep their resolution. After ZERO_CAL_LOOPS, core 1 goes to ZERO_CAL_DONE. Core 0 then evaluates the sums (_zero_cal_evaluate) and requests OFF.
+ * Core 0 clears the sums and the loop count, then requests ZERO_CAL. Core 1 skips some loops for the ADC and the amplifier to settle, then adds up the 6 samples (3 phases, counter 0 and TOP). It adds the difference of the ADC counts to the nominal zero (ISENSE_ZERO_COUNTS), so that the float sums keep their resolution. After ZERO_CAL_LOOPS, core 1 goes to ZERO_CAL_DONE. Core 0 then evaluates the sums (_zero_cal_evaluate) and requests OFF.
  */
 // loops to skip at the start (10 ms)
 #define ZERO_CAL_SKIP_LOOPS (200u)
@@ -182,12 +362,13 @@ static uint32_t _zero_cal_loops = 0;
 /**
  * One loop of ZERO_CAL, core 1. Returns true when the sums are complete.
  */
-static bool __not_in_flash_func(_zero_cal_step)(const float isense_values[SMOL_SERVO_PHASES][2]) {
+static bool __not_in_flash_func(_zero_cal_step)(const uint16_t counts[SMOL_SERVO_PHASES][2]) {
 	uint32_t n = _zero_cal_loops;
 	if (n >= ZERO_CAL_SKIP_LOOPS) {
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			for (size_t j = 0; j < 2; ++j) {
-				float d = isense_values[p][j] - VSENSE_NOMINAL_ZERO_V;
+				// ADC counts from the nominal zero
+				float d = (float)counts[p][j] - ISENSE_ZERO_COUNTS;
 				_zero_sum[p][j] += d;
 				_zero_sum_sq[p][j] += d * d;
 			}
@@ -205,7 +386,7 @@ static const float __not_in_flash("loop") _pwm_test_duty[SMOL_SERVO_PWM_PER_LOOP
 /**
  * Overcurrent check with the calibration from core 0. Positive current flows into the motor terminal.
  * The valid samples of this loop (smol_isense_check_a): both valid, the smaller of the 2 magnitudes (a switching spike can affect one sample), else the valid sample.
- * amps: the corrected samples of the loop (_isense_amps), with the PWM ripple (the instantaneous current).
+ * amps: the corrected samples of the loop (_isense_pass), with the PWM ripple (the instantaneous current).
  */
 static bool __not_in_flash_func(_overcurrent)(const float amps[SMOL_SERVO_PHASES][2]) {
 	if (!_cal_valid)
@@ -255,8 +436,8 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	 */
 
 	// ADC values are at highest sample rate, so do that first
-	float isense_values[SMOL_SERVO_PHASES][2];
-	smol_adc_get_isense_values(isense_values);
+	uint16_t isense_counts[SMOL_SERVO_PHASES][2];
+	smol_adc_get_isense_counts(isense_counts);
 
 	uint32_t now_clocks = _timer1_sample_dma_buf[0];
 
@@ -264,6 +445,7 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	smol_mag_get_reading_values(mag_reading_values);
 	// mag_period: the ANGLEUNC changes for the sample period fit (only while a recording is active)
 	smol_mag_period_record(mag_reading_values, now_clocks);
+	SMOL_LOOP_GPIO_MARK();
 
 	/**
 	 * This is our core servo loop. We need to figure out what the next set of 3 PWM cycles should look like.
@@ -278,20 +460,20 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 				for (size_t j = 0; j < 4; ++j)
 					_sel_n[p][j] = 0u;
 	}
-	// the valid current samples of this loop (all states that switch the bridge use them)
-	_isense_sel_update();
-
 	smol_loop_state_t state = _state;
+	// the valid current samples of this loop (all states that switch the bridge use them) and the corrected current samples, for all later stages.
+	// No offset table in the id_cal sweep (it measures the table).
+	float amps[SMOL_SERVO_PHASES][2];
+	const uint32_t w = _cc_w;
+	_isense_pass(_cc_ring[w], _cc_ring[(w == 2u) ? 0u : w + 1u], isense_counts, _cal_tab && ((state != SMOL_LOOP_MOTOR_ID) || smol_motor_id_uses_isense_cal()), &_isense_sel, amps);
 	if ((state == SMOL_LOOP_MOTOR_ID) || (state == SMOL_LOOP_CONTROL))
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 			_sel_n[p][_isense_sel.ok[p]] += 1u;
-	// the corrected current samples of this loop, for all later stages. No offset table in the id_cal sweep (it measures the table).
-	float amps[SMOL_SERVO_PHASES][2];
-	_isense_amps(isense_values, smol_isense_cal_valid() && ((state != SMOL_LOOP_MOTOR_ID) || smol_motor_id_uses_isense_cal()), amps);
+	SMOL_LOOP_GPIO_MARK();
 	switch (state) {
 		case SMOL_LOOP_ZERO_CAL:
 			smol_bridge_out_off(&_bridge_out);
-			if (_zero_cal_step(isense_values)) {
+			if (_zero_cal_step(isense_counts)) {
 				__dmb(); // the non-volatile sums must be in memory before core 0 sees ZERO_CAL_DONE and reads them
 				_state = SMOL_LOOP_ZERO_CAL_DONE;
 			}
@@ -335,6 +517,7 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	 * Overcurrent in the states that switch the bridge: bridge off, state FAULT.
 	 * Not in ZERO_CAL: the bridge is off, and core 0 writes the calibration at the end of ZERO_CAL. Thus core 1 never reads the calibration while core 0 writes it, and the read needs no barrier.
 	 */
+	SMOL_LOOP_GPIO_MARK();
 	if (_switches_bridge(state) && _overcurrent(amps)) {
 		smol_pwm_all_off();
 		smol_bridge_out_off(&_bridge_out);
@@ -343,8 +526,9 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	}
 
 	// after all changes of _bridge_out: the CC words for the fill of the next loop, and the cc for the current sense table
-	smol_pwm_prepare(&_bridge_out, &_bridge_cc);
-	_cc_hist_push(&_bridge_cc);
+	smol_pwm_prepare(&_bridge_out, &_bridge_cc, _cc_ring[w]);
+	_cc_w = (w == 2u) ? 0u : w + 1u;
+	SMOL_LOOP_GPIO_MARK();
 
 	uint32_t end_delay = _end_delay_clocks;
 	if (end_delay > 0)
@@ -697,13 +881,16 @@ static void _zero_cal_evaluate(void) {
 	const float gain = smol_drv_isense_gain();
 	const float max_offset_v = ZERO_CAL_MAX_INPUT_OFFSET_V * gain;
 	bool ok = true;
-	float zero[SMOL_SERVO_PHASES][2];
+	float zero[SMOL_SERVO_PHASES][2], zero16[SMOL_SERVO_PHASES][2];
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 		float sigma[2];
 		for (size_t j = 0; j < 2; ++j) {
-			float mean_d = _zero_sum[p][j] / n;
-			float var = _zero_sum_sq[p][j] / n - mean_d * mean_d;
-			sigma[j] = sqrtf(fmaxf(var, 0.0f));
+			// the sums are in ADC counts
+			float mean_c = _zero_sum[p][j] / n;
+			float var = _zero_sum_sq[p][j] / n - mean_c * mean_c;
+			zero16[p][j] = 16.0f * (ISENSE_ZERO_COUNTS + mean_c);
+			const float mean_d = mean_c * ISENSE_V_PER_COUNT;
+			sigma[j] = sqrtf(fmaxf(var, 0.0f)) * ISENSE_V_PER_COUNT;
 			zero[p][j] = VSENSE_NOMINAL_ZERO_V + mean_d;
 			if ((fabsf(mean_d) > max_offset_v) || (sigma[j] > ZERO_CAL_MAX_SIGMA_V))
 				ok = false;
@@ -718,11 +905,16 @@ static void _zero_cal_evaluate(void) {
 		return;
 	}
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
-		for (size_t j = 0; j < 2; ++j)
+		for (size_t j = 0; j < 2; ++j) {
 			_cal_zero_v[p][j] = zero[p][j];
+			_cal_zero16[p][j] = zero16[p][j];
+		}
 	// positive current: into the motor terminal. The output falls for a positive current: CUR = VOFS - gain * (R * I + VINOFS) (TMC6200 datasheet 6). The pulse test on the bench agrees.
 	_cal_amps_per_volt = -1.0f / (gain * ISENSE_R);
 	_cal_volts_per_amp = -(gain * ISENSE_R);
+	_cal_amps_per_c16 = (ISENSE_V_PER_COUNT / 16.0f) * _cal_amps_per_volt;
+	// the offset table in the loop form with the new zero
+	_cal_fold();
 	__dmb(); // the non-volatile zeros and scale must be in memory before core 1 sees _cal_valid
 	_cal_valid = true;
 	info_println("isense zero calibration: done");

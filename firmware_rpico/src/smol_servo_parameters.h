@@ -164,7 +164,8 @@
 // #define DEBUG_PD_BOOT_SILENT_MS 15000
 #ifndef DEBUG_PWMA_COPY_GPIO
 #define DEBUG_LOOP_IRQ_WITH_GPIO 8
-#define DEBUG_ADC_TIMING_WITH_GPIO 9
+// DEBUG_ADC_TIMING_WITH_GPIO: a PWM wrap IRQ (slice 7, priority 0, 60 kHz) on core 1 outputs the ADC timing on this GPIO. Approx. 0.7 us per loop: off by default (notes/timing-review.md 18.7).
+// #define DEBUG_ADC_TIMING_WITH_GPIO 9
 #else
 #define DEBUG_LOOP_IRQ_WITH_GPIO 9
 #endif
@@ -175,3 +176,10 @@
 // #define DEBUG_DMA_ADC
 // #define DEBUG_ADC_FIFO_THRES
 #define DEBUG_ADC_FIFO_THRES_WITH_GPIO 12
+// SMOL_ADC_IRQ_STATS 1: the ADC FIFO IRQ records its start and end time after the wrap (min, mean, max: console loop_end_delay, "ADC IRQ ... after the wrap").
+// Approx. 1 us per loop: 0 by default (notes/timing-review.md 18.7). The flash diagnostics of the IRQ stay.
+#ifndef SMOL_ADC_IRQ_STATS
+#define SMOL_ADC_IRQ_STATS 0
+#endif
+// SMOL_LOOP_MARKS: the loop toggles the loop GPIO (DEBUG_LOOP_IRQ_WITH_GPIO) at 10 points of a FOC run loop (SMOL_LOOP_GPIO_MARK, smol_servo_loop.h). Scope trace of the
+// section times (notes/timing-review.md 18.5). One store per mark. Off by default: build with -DSMOL_LOOP_MARKS.

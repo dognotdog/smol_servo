@@ -48,6 +48,12 @@ void smol_servo_signal_loop(void);
 bool smol_servo_loop_isense_zero_is_busy(void);
 bool smol_servo_loop_isense_zero(float zero_v[3][2]);
 void smol_servo_loop_isense_gain_changed(void);
+// core 0: build the sense voltage offset of the loop again (the zero calibration plus the offset table) after a change of the offset table (smol_isense_cal.h). Only while no bridge state runs.
+void smol_servo_loop_isense_table_changed(void);
+#ifdef SMOL_CTL_BENCH
+// bench build: cycles of the current sample pass, old and new, and the largest difference (core 0, the loop not in a bridge state)
+void smol_servo_loop_bench(uint32_t n);
+#endif
 
 void smol_servo_loop_idle_core0(void);
 // 1 Hz status lines on the console (on at boot)
@@ -55,7 +61,7 @@ void smol_servo_loop_set_status_print(bool on);
 void smol_servo_loop_idle_core1(void);
 
 bool smol_pwm_was_started(void);
-void smol_pwm_prepare(const smol_bridge_out_t* out, smol_bridge_cc_t* cc);
+void smol_pwm_prepare(const smol_bridge_out_t* out, smol_bridge_cc_t* cc, uint16_t hist[SMOL_SERVO_PWM_PER_LOOP][SMOL_SERVO_PHASES]);
 void smol_pwm_fill(const smol_bridge_cc_t* cc, size_t starting_phase);
 void smol_pwm_all_off(void);
 
@@ -65,6 +71,8 @@ float smol_adc_vdd(void);
 float smol_adc_last_voltage(size_t channel);
 float smol_adc_last_voltage2(size_t channel);
 void smol_adc_get_isense_values(float values[3][2]);
+// the current sense samples in ADC counts (12 bit), the same samples as smol_adc_get_isense_values
+void smol_adc_get_isense_counts(uint16_t counts[3][2]);
 
 /**
  * AS5047D ANGLEUNC timing (notes/timing-review.md 12, 13):

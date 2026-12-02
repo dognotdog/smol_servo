@@ -66,6 +66,12 @@ void smol_adc_start(void) {
 	sim_adc_started = true;
 }
 
+void smol_adc_get_isense_counts(uint16_t counts[3][2]) {
+	for (int i = 0; i < 3; ++i)
+		for (int j = 0; j < 2; ++j)
+			counts[i][j] = (uint16_t)sim_adc_read_buf[i][j];
+}
+
 void smol_adc_get_isense_values(float values[3][2]) {
 	for (size_t i = 0; i < 3; ++i) {
 		for (size_t j = 0; j < 2; ++j)

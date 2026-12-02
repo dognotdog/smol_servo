@@ -5,7 +5,7 @@
  * Only one user at a time (loop state CONTROL or MOTOR_ID), thus one copy of the parameters (smol_ctl_k), the gains (smol_ctl_g) and the state (smol_ctl_s).
  * - Core 0: smol_ctl_sin_init(), smol_ctl_prepare() (parameters and LQG gains) and smol_ctl_reset() only while core 1 does not use the module.
  * - Core 1: smol_ctl_enc_update(), smol_ctl_kf_init(), smol_ctl_measure(), smol_ctl_frame(), smol_ctl_det_y(), smol_ctl_control(), smol_ctl_out_uv(). RAM only (tools/check_core1_ram.py).
- * - The user (the mode logic: references, trajectory, faults) reads the state smol_ctl_s directly, and writes only the current baseline (base) and the window counter (w_bad).
+ * - The user (the mode logic: references, trajectory, faults) reads the state smol_ctl_s directly, and writes only the current baseline (base). w_bad counts the encoder errors since the reset (the user keeps the count at its window start).
  * Units: position in encoder counts (16384 per turn, integer part and fraction), reference speed in counts per loop, reference acceleration in counts per loop^2, estimated speed in rad/s (mechanical).
  * Model and timing: see smol_ctl.c and notes/foc-servo.md.
  */
@@ -32,7 +32,8 @@ typedef struct {
 	float lqr_x;
 	float lqr_w;
 	float lqr_u;
-	// Kalman noise: process voltage (V) and torque as a current (A), each as the sd of the mean over one loop (white noise); load random walk (A per sqrt(s)), voltage error random walk (V per sqrt(s)); measurement current (A) and encoder (counts), sd
+	// Kalman noise: process voltage (V) and torque as a current (A), each as the sd of the mean over one loop (white noise); load random walk (A per sqrt(s)), voltage error random walk (V per sqrt(s));
+	// kf_i: model error of each current sample (A, sd), it adds to the measured sample noise of the baseline window (notes/foc-servo.md 9); encoder (counts, sd)
 	float kf_v;
 	float kf_t;
 	float kf_l;
@@ -41,6 +42,8 @@ typedef struct {
 	float lz_w;
 	float kf_e;
 	float kf_i;
+	// random walk of the offset b common to all current samples (A per sqrt(s), notes/foc-servo.md 9)
+	float kf_b;
 	float kf_x;
 	// ANGLEUNC sample period (us) for the speed term of the encoder variance, 0: no speed term
 	float kf_xs;
@@ -53,6 +56,7 @@ typedef struct {
 	bool j_ekf;
 	// J sensitivity of the a_ref form (notes/stage2-lqg-plan.md 1.14): j_exp 1: the expected acceleration (a_ref through the model of the current loop at J^) in place of a_ref.
 	// j_gate (rev/s, 0: off): no J sensitivity if |w_ref| < j_gate (start from rest and stop: static friction, breakaway, stick).
+	// Default 0.5 rev/s with j_cal 1 (stage2-lqg-plan.md 1.18: the friction at the starts and reversals biased J up by +70 % in one round of motion moves).
 	bool j_exp;
 	float j_gate;
 	// EMF decoupling at the speed of the output time: w^ + a_ref t_out (notes/stage2-lqg-plan.md 1.16). 0: w^ (the state time, 1.5 loops before the output).
@@ -91,7 +95,7 @@ typedef struct {
 	bool det_ff;
 	bool rip_ff;
 	bool drag_ff;
-	// current timing (notes/timing-review.md): the current filters use the estimate at the measurement time (i_delay), the skew correction of the terminal currents (skew). 0: the old model (no delay, no skew)
+	// current timing (notes/foc-servo.md 9): i_delay: the current filter state is at the mean sample time, i_lag loops before the state (0: at the state time). skew: the time of each sample (0: all samples at the mean sample time). Test settings.
 	bool i_delay;
 	bool skew;
 	// PWM ripple correction of the current samples (smol_isense_rip_t, model L). 0: off (a test setting)
@@ -114,7 +118,8 @@ typedef struct {
 	.kf_lz = 0.0f, \
 	.lz_w = 0.25f, \
 	.kf_e = 0.1f, \
-	.kf_i = 0.05f, \
+	.kf_i = 0.0f, \
+	.kf_b = 0.1f, \
 	.kf_x = 3.0f, \
 	.kf_xs = 1e-3f * (float)SMOL_MAG_SAMPLE_PERIOD_NS, \
 	.kf_j = 0.02f, \
@@ -122,9 +127,9 @@ typedef struct {
 	.j_adapt = true, \
 	.j_ekf = false, \
 	.j_exp = false, \
-	.j_gate = 0.0f, \
+	.j_gate = 0.5f, \
 	.emf_a = false, \
-	.j_cal = false, \
+	.j_cal = true, \
 	.j_an = 0.0f, \
 	.j_wth = 0.0f, \
 	.j_ww = 0.5f, \
@@ -151,12 +156,23 @@ typedef struct {
 /**
  * Parameters for core 1 (smol_ctl_prepare)
  */
+// current filter (notes/foc-servo.md 9): the constants of one terminal measurement (smol_ctl_k_t.km_t). One sample at delta after t_m, or the mean of both samples (the mean values).
+// kk = 1 - R delta / L, kdl = delta / L, keb: the time of p(k - km - 1) in t_m .. t_m + delta, divided by L (s/H). The time of p(k - km - 2) is delta - keb L (thus kdl - keb).
+// za, zb: z = za z0 + zb z1. ka: the angle after t_m divided by w_e (s): kdt -+ kds, the mean kdt. kb2: the cosine term, cos = 1 - (w_e^2 / 2) kb2: ka^2 (the mean ka^2 + kds^2, the mean of the 2 cosines).
+// kg: the turn of sample 1 from the mean, divided by w_e (s): kds for the mean, else 0 (then no second-order term).
+typedef struct {
+	float kk, kdl, keb, za, zb, ka, kb2, kg;
+} smol_ctl_tmeas_t;
+
 typedef struct {
 	// 3-phase (terminals ta, tb, tc, amplitude-invariant Clarke), else 2-phase (windings ta-ts and tc-ts, shared terminal ts)
 	bool three;
 	uint32_t ta, tb, ts, tc;
 	uint32_t np;
 	float theta0;
+	// electrical phase in Q32 (2^32 = 1 rev, smol_ctl.c _el_phase): theta0 in Q32, np 2^18 (the rest of the angle in counts to Q32)
+	uint32_t th0_q;
+	float np_q18;
 	float inl[SMOL_INL_N];
 	float l, psi;
 	float cc_per_v;
@@ -202,11 +218,19 @@ typedef struct {
 	float t_out;
 	// the state time after the loop wrap (ns): the time of the motion reference of a loop
 	int32_t t_ref_ns;
-	// current transform: the time of the mean current sample before the state (s, 0 with i_delay off), the skew correction (2 x 2, s)
+	// sample-wise current filter (notes/foc-servo.md 9): t_ci: the time of the filter state (the mean sample time t_m) before the state of the controller (s, 0 with i_delay off).
+	// kc[p]: terminal vector of terminal p (the terminal current is kc[p] . (i1, i2)). kdt[p]: the mean time of the 2 samples of terminal p after t_m (s). kds: the time of sample 1 after the terminal mean time (s, sample 0: -kds).
+	// One measurement for each terminal: km_t[p][ok], index ok (the valid sample bits): 1 sample 0, 2 sample 1, 3 the mean of both, 0 none (weight 0, the mean values). dkk, dkl, dkb: (sample 1 - sample 0) / 2 (the second-order term of the mean, _cf_term).
+	// km: the history index (the voltages p(k - km - 2), p(k - km - 1) of the sample interval). r_min: the lower limit of the sample variance (A^2, LSB^2 / 12). r_add: kf_i^2 (A^2).
 	float t_ci;
-	float ske[4];
-	// the part of the skew correction of each terminal for 1 s (smol_servo_loop_skew_terms), for the sample times of the selected samples. Zero with skew off.
-	float ske_p[SMOL_SERVO_PHASES][4];
+	float kc[SMOL_SERVO_PHASES][2];
+	float kdt[SMOL_SERVO_PHASES];
+	float kds;
+	smol_ctl_tmeas_t km_t[SMOL_SERVO_PHASES][4];
+	float dkk[SMOL_SERVO_PHASES], dkl[SMOL_SERVO_PHASES], dkb[SMOL_SERVO_PHASES];
+	uint32_t km;
+	float r_min;
+	float r_add;
 	// PWM ripple model of the current samples (model L, VBUS, the terminals)
 	smol_isense_rip_t rip;
 	// current demand limit (A): the user sets it after smol_ctl_prepare
@@ -218,10 +242,12 @@ typedef struct {
 	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h (zero if off). det_h 4: double angles of harmonic 2.
 	bool det_on;
 	bool det_h4;
-	float det_h;
+	uint32_t det_h;
 	float h_a[4], h_b[4];
 	// phi minus the phase of the output frame (rev): theta0 - det_th0. Its cos and sin turn the output frame to phi (smol_ctl_det_y).
 	float det_dph;
+	// det_dph in Q32 (smol_ctl_det_y)
+	uint32_t det_dq;
 	float det_cd, det_sd;
 } smol_ctl_k_t;
 
@@ -232,10 +258,15 @@ typedef struct {
 	// J_0 / k_t (A per rad/s^2), k_t / J_0 (rad/s^2 per A)
 	float j_kt;
 	float c0;
-	// current filter, the same for the q and the d axis: i+ = ke_a i + ke_b (p + v_e), v_e constant, gains ke_k (rows i, v_e)
-	float ke_a, ke_b, ke_k[2];
-	// the measurement time of the currents before the state, in loops (0: no delay)
-	float i_lag;
+	// current model of one loop, the same for the q and the d axis: i+ = ke_a i + ke_b (p + v_e), v_e constant
+	float ke_a, ke_b;
+	// sample-wise current filter (notes/foc-servo.md 9), for each axis [i, v_e]:
+	// prediction t_m(k-1) -> t_m(k): i+ = ke_a i + ke_b v_e + kp_a p(k-km-3) + kp_b p(k-km-2). State of the controller t_m -> t_s: i_s = kc_a i + kc_b v_e + kc_ua p(k-km-2) + kc_ub p(k-km-1).
+	// Process noise per loop (i i, i v_e, v_e v_e) and of b (A^2). Start variance of v_e (V^2).
+	float kp_a, kp_b;
+	float kc_a, kc_b, kc_ua, kc_ub;
+	float cq_ii, cq_ie, cq_ee, cq_b;
+	float cp0_e;
 	// mechanical Kalman filter [theta (rad), w (rad/s), i_l (A), delta]: encoder delay (s), process noise per loop (theta theta, theta w, w w at J_0; i_l; delta), encoder noise (rad^2)
 	float t_enc;
 	float q_xx, q_xw, q_ww;
@@ -263,13 +294,17 @@ typedef struct {
  * Core 1 state
  */
 typedef struct {
-	// current baseline of each sample (A): the user sets it (settle)
+	// current baseline of each sample (A) and its variance in the baseline window (A^2): the user sets them (settle), before smol_ctl_kf_init()
 	float base[SMOL_SERVO_PHASES][2];
-	// terminal currents of the last loop (smol_isense_currents keeps them for a terminal without a valid sample), the sample time of each value relative to the mean sample time (s)
+	float base_var[SMOL_SERVO_PHASES][2];
+	// the current of each terminal for the overcurrent check (smol_isense_check_a: the valid samples minus the baseline, A)
 	float a[SMOL_SERVO_PHASES];
-	float a_dt[SMOL_SERVO_PHASES];
-	// skew correction of this loop: smol_ctl_k.ske plus the sample times of the selected samples
-	float ske[4];
+	// sample-wise current filter (notes/foc-servo.md 9): the weight of the measurement of each terminal (1/A^2), index ok as smol_ctl_k_t.kk: 0 none (0), 1 sample 0 (1 / r0), 2 sample 1 (1 / r1), 3 the mean (4 / (r0 + r1)). Posterior at the mean sample time t_m: i_d, i_q, b (A), the voltage errors are ved, ve.
+	// Covariance of [i_d, v_ed, i_q, v_eq, b]: 00 01 02 03 04 11 12 13 14 22 23 24 33 34 44. The voltages p(k-1) .. p(k-4) (d, q; index 0 = p_d, p_q).
+	float cw[SMOL_SERVO_PHASES][4];
+	float ci_d, ci_q, cb;
+	float cP[15];
+	float ph_d[4], ph_q[4];
 	// encoder: reference set, last reading valid, last raw angle, its 14 bits, the unwrapped angle (counts), invalid readings in sequence, invalid readings (the user clears it)
 	bool have_ref;
 	bool valid;
@@ -278,7 +313,7 @@ typedef struct {
 	int32_t ang;
 	uint32_t bad_run;
 	uint32_t w_bad;
-	// Kalman estimate: angle est_i + est_f (counts), i_q (A), speed w (rad/s), load i_l (A), delta = J / J_0 - 1, i_d (A), voltage errors ve, ved (V, q and d). Voltages of the last loop p_q, p_d (V: the applied, limited voltage without the decoupling and EMF terms).
+	// Kalman estimate at the state time t_s: angle est_i + est_f (counts), i_q (A, from the current filter), speed w (rad/s), load i_l (A), delta = J / J_0 - 1, i_d (A), voltage errors ve, ved (V, q and d). Voltages of the last loop p_q, p_d (V: the applied, limited voltage without the decoupling and EMF terms).
 	int32_t est_i;
 	float est_f;
 	float kq;
@@ -287,11 +322,10 @@ typedef struct {
 	float dj;
 	float kd;
 	float ve, ved;
-	// current filter posteriors of the last loop (q, d), for the estimate at the measurement time
-	float kq_post, kd_post;
 	float p_q, p_d;
-	// output frame of this loop (smol_ctl_frame): electrical angle (rev) at the output time, its sin and cos
-	float fr_ph, fr_s, fr_c;
+	// output frame of this loop (smol_ctl_frame): electrical angle at the output time (Q32, 2^32 = 1 rev), its sin and cos
+	uint32_t fr_ph;
+	float fr_s, fr_c;
 	// covariance of [theta (rad), w, i_l, delta]: 00 01 02 03 11 12 13 22 23 33
 	float P[10];
 	// rounding compensation of the P33 random walk (Kahan sum, _kf_predict)
@@ -324,7 +358,7 @@ extern smol_ctl_k_t smol_ctl_k;
 extern smol_ctl_gain_t smol_ctl_g;
 extern smol_ctl_state_t smol_ctl_s;
 
-// measured currents of one loop (A): winding currents in the fixed frame (i1, i2) and in the frame of the estimate at the current sample time (i_q, i_d)
+// currents of one loop (A): the current filter posterior at the mean sample time, in the fixed frame (i1, i2) and in the frame of the estimate (i_q, i_d)
 typedef struct {
 	float i1, i2;
 	float iq, id;
@@ -356,8 +390,8 @@ void smol_ctl_j_est(float* j, float* sd);
 void smol_ctl_enc_update(uint32_t raw);
 // Kalman start: angle from the encoder (INL removed), all other states and the last voltages zero, delta 0 (J = J_0), the start covariance
 void smol_ctl_kf_init(void);
-// terminal currents (the valid samples, smol_isense_sel.h), Clarke, skew correction, Park, Kalman measurement update.
-// Returns the terminal with |current| > abort_a (A, smol_ctl_s.a[]) before the update, else -1.
+// Kalman measurement update: the sample-wise current filter (each valid sample, smol_isense_sel.h, notes/foc-servo.md 9) and the encoder.
+// Returns the terminal with |current| > abort_a (A, smol_ctl_s.a[]: smol_isense_check_a of the samples) before the update, else -1.
 int smol_ctl_measure(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, float abort_a, smol_ctl_meas_t* m);
 // output frame of this loop: the electrical angle of the estimate at the output time (t_out). Call it once in each loop after smol_ctl_measure(), before smol_ctl_det_y() and smol_ctl_control().
 void smol_ctl_frame(void);
@@ -372,3 +406,8 @@ float smol_ctl_det_y(void);
 void smol_ctl_control(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, smol_bridge_out_t* out, smol_ctl_res_t* r);
 // winding voltages (V, fixed frame) to the duties of the 3 PWM periods of the next loop. we: electrical speed of the frame (rad/s), um: |(u1, u2)|.
 void smol_ctl_out_uv(smol_bridge_out_t* out, float u1, float u2, float we, float um);
+
+#ifdef SMOL_CTL_BENCH
+// bench of the current filter (core 0, the FOC off): cycles of _cf_update, smol_ctl_measure, smol_isense_ripple (minimum, mean of n calls)
+void smol_ctl_bench(uint32_t n, uint32_t c_min[3], float c_mean[3]);
+#endif

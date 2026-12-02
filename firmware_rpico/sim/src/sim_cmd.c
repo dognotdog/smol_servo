@@ -343,11 +343,11 @@ int sim_command(char* line) {
 	}
 	else if (0 == strcmp(cmd, "plant_ja")) {
 		// debug: regression on the FOC reference acceleration a_ref since the last plant_ja (1 ms windows). Slopes per rev/s^2 of a_ref: the true acceleration,
-		// the true i_q, the filter current (mean of kq_post, kq) and i_l. The filter J error is about (filter - i_l) / true i_q - 1. The first call starts the sums.
+		// the true i_q, the filter current (kq after the loop: the prediction to the next state time) and i_l. The filter J error is about (filter - i_l) / true i_q - 1. The first call starts the sums.
 		double n, rr, ra, ri, rk, rl, rm;
 		sim_plant_ja_stats(&n, &rr, &ra, &ri, &rk, &rl, &rm);
 		sim_plant_dbg_kq = &smol_ctl_s.kq;
-		sim_plant_dbg_kqp = &smol_ctl_s.kq_post;
+		sim_plant_dbg_kqp = &smol_ctl_s.kq;
 		sim_plant_dbg_kl = &smol_ctl_s.kl;
 		sim_plant_dbg_ref = _ja_ref;
 		if (rr > 0.0)

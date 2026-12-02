@@ -337,6 +337,7 @@ Values in mA (1 mA = 0.1 mV at the ADC):
 | 3 | 10 s warmup, then `id_rec` per cc with 2000 loops (176 s) | First table with err per interval. Showed the dependence of the drift on the duty. | `cal32-*.png`, `cal32.npz` |
 | 4 | `id_cal`, up and down in one run (22 s), 32 cc | err of B1, C1 in the used range 5–14 mA | `calud-*.png`, `calud.npz` |
 | 5 | `id_cal` with per-loop sd, 16 cc | The current table (section 5) | `cal16-*.png`, `cal16.npz` |
+| 6 | Loop form (2026-12-01, timing-review 18.10) | The loop uses the table in ADC counts (1/16 count), with the zero calibration added, and the zero alone as the knot of the off state. The file stays in mA. | |
 
 ## 7. Open items
 

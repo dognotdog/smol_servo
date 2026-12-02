@@ -13,7 +13,11 @@
  *
  * File layout (little endian): smol_isense_cal_header_t, int16_t E[3][2][n_knots], int16_t err[3][2][n_knots - 1], int16_t sd[3][2][n_knots - 1], uint32_t CRC (lfs_crc over all bytes before it, start value 0xffffffff).
  *
- * RAM: the image of the largest file (SMOL_ISENSE_CAL_KNOTS_MAX knots), 2908 bytes, and 1280 bytes for the fit. The loop uses only E (912 bytes for 76 knots).
+ * RAM: the image of the largest file (SMOL_ISENSE_CAL_KNOTS_MAX knots), 2932 bytes, and 1280 bytes for the fit. The loop uses only E (912 bytes for 76 knots).
+ *
+ * Loop form of E (smol_isense_cal_fold): core 0 converts E in the image in place to the ADC reading at zero current, in 1/16 ADC counts (uint16, the same memory as int16):
+ * the zero calibration of the loop plus the table value. The extra knot SMOL_ISENSE_CAL_KNOT_OFF (and the one after it) holds the zero only: the loop uses it for a half bridge that is off,
+ * a cc outside the table, and when no table is in use. The file, the fit and the print use E in mA (the save is before the conversion, the print converts back exactly: 1/16 count is less than 1 mA).
  */
 
 #include <stdbool.h>
@@ -26,6 +30,8 @@
 // cc 0..1250 in steps of 16 needs up to 80 knots
 #define SMOL_ISENSE_CAL_KNOTS_MAX (80u)
 #define SMOL_ISENSE_CAL_CHANNELS (3u)
+// knot index of the zero only (loop form of E, smol_isense_cal_fold), after the knots of the largest table. Plus 1 for the interpolation (fraction 0).
+#define SMOL_ISENSE_CAL_KNOT_OFF (SMOL_ISENSE_CAL_KNOTS_MAX)
 
 typedef struct {
 	uint32_t magic;
@@ -50,7 +56,8 @@ typedef struct {
 
 typedef struct {
 	smol_isense_cal_header_t h;
-	int16_t e_ma[SMOL_ISENSE_CAL_CHANNELS][2][SMOL_ISENSE_CAL_KNOTS_MAX];
+	// mA (file form), or the loop form (1/16 ADC counts, uint16) after smol_isense_cal_fold. 2 extra knots for the zero only (SMOL_ISENSE_CAL_KNOT_OFF).
+	int16_t e_ma[SMOL_ISENSE_CAL_CHANNELS][2][SMOL_ISENSE_CAL_KNOTS_MAX + 2u];
 	int16_t err_ma[SMOL_ISENSE_CAL_CHANNELS][2][SMOL_ISENSE_CAL_KNOTS_MAX - 1];
 	int16_t sd_ma[SMOL_ISENSE_CAL_CHANNELS][2][SMOL_ISENSE_CAL_KNOTS_MAX - 1];
 } smol_isense_cal_t;
@@ -64,9 +71,17 @@ bool smol_isense_cal_valid(void);
 // true if cc is in the knot range of the table (no extrapolation)
 bool smol_isense_cal_in_range(uint32_t cc);
 /**
- * Table value in mA for channel p (0..2), sample j (0, 1) at compare value cc. Outside the knot range, the value of the nearest end knot. Call it only when smol_isense_cal_valid() is true.
+ * Table value in mA for channel p (0..2), sample j (0, 1) at compare value cc. Outside the knot range, the value of the nearest end knot. Call it only when smol_isense_cal_valid() is true
+ * and E is in the file form (not folded: in the fit, or after smol_isense_cal_unfold).
  */
 int32_t smol_isense_cal_e_ma(uint32_t p, uint32_t j, uint32_t cc);
+/**
+ * Core 0, only while no bridge state runs: E to the loop form (see above) with the zero z16 (1/16 ADC counts, the ADC reading at zero current without switching) and the scale s16 (1/16 counts per mA).
+ * A folded E is first converted back with the last zero and scale. The zero knots get z16 also without a valid table. Returns true if the knots hold a table (a valid table).
+ */
+bool smol_isense_cal_fold(const float z16[SMOL_ISENSE_CAL_CHANNELS][2], float s16);
+// core 0: E back to the file form (mA). The loop must not use the table knots until the next smol_isense_cal_fold.
+void smol_isense_cal_unfold(void);
 
 /**
  * Input of the table fit: for point i (cc = lo_cc + i), the mean amplifier error and the standard deviation of one loop, in A, relative to the references above.

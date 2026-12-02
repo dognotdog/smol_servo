@@ -1,0 +1,1160 @@
+### 20:10:11 port 2 (board 1) off
+### 20:10:13 firmware fw_const.uf2
+The device was rebooted to start the application.
+### 0.3 s: send help
+
+DBG 4.961531 process_line: 
+DBG 4.964146 process_command: 
+WRN 4.967247 unknown command: 
+DBG 5.000292 bar 5.000291
+DBG 5.002695 t_chip 29.848
+DBG 5.005224 vbus 20.994, vdd 10.286
+DBG 5.022738 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 5.030969 PD request accepted
+DBG 5.031001 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 470 us
+INF 5.098650 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 5.098709 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 495 us
+### 0.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 5.412967 process_line: drv_en
+DBG 5.416063 process_command: drv_en
+DBG 5.420604 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000e FACTORY_CONF 0x0000000e
+INF 5.435145 TMC6200 enabled, VS 21000 mV
+### 1.2 s: send dyn_set phases 3
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set phdyn_set phadyn_set phasdyn_set phasedyn_set phasesdyn_set phases dyn_set phases 3dyn_set phases 3
+DBG 5.881934 process_line: dyn_set phases 3
+DBG 5.885897 process_command: dyn_set
+INF 5.889451 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.2625 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 5.912159 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 6.000408 bar 6.000407
+DBG 6.002811 t_chip 29.848
+DBG 6.005303 vbus 21.014, vdd 10.286
+### 1.7 s: send dyn_set np 4
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ndyn_set npdyn_set np dyn_set np 4dyn_set np 4
+DBG 6.329569 process_line: dyn_set np 4
+DBG 6.333188 process_command: dyn_set
+INF 6.336766 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 6.359323 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 2.1 s: send dyn_set r 1.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r dyn_set r 1dyn_set r 1.dyn_set r 1.1dyn_set r 1.1
+DBG 6.773655 process_line: dyn_set r 1.1
+DBG 6.777359 process_command: dyn_set
+INF 6.780959 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 6.803508 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 7.000503 bar 7.000503
+DBG 7.002906 t_chip 29.848
+DBG 7.005391 vbus 20.974, vdd 10.282
+### 2.6 s: send dyn_set r_dt 0.1
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set rdyn_set r_dyn_set r_ddyn_set r_dtdyn_set r_dt dyn_set r_dt 0dyn_set r_dt 0.dyn_set r_dt 0.1dyn_set r_dt 0.1
+DBG 7.230519 process_line: dyn_set r_dt 0.1
+DBG 7.234520 process_command: dyn_set
+INF 7.238118 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 2.700 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 7.260663 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 3.1 s: send dyn_set l_mh 0.75
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set ldyn_set l_dyn_set l_mdyn_set l_mhdyn_set l_mh dyn_set l_mh 0dyn_set l_mh 0.dyn_set l_mh 0.7dyn_set l_mh 0.75dyn_set l_mh 0.75
+DBG 7.692058 process_line: dyn_set l_mh 0.75
+DBG 7.696113 process_command: dyn_set
+INF 7.699718 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 3.5000 mWb (k_t 0.0210 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 7.722258 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 8.000529 bar 8.000529
+DBG 8.002928 t_chip 29.380
+DBG 8.005416 vbus 20.954, vdd 10.282
+### 3.5 s: send dyn_set psi_mwb 7.0
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set pdyn_set psdyn_set psidyn_set psi_dyn_set psi_mdyn_set psi_mwdyn_set psi_mwbdyn_set psi_mwb dyn_set psi_mwb 7dyn_set psi_mwb 7.dyn_set psi_mwb 7.0dyn_set psi_mwb 7.0
+DBG 8.096995 process_line: dyn_set psi_mwb 7.0
+DBG 8.101225 process_command: dyn_set
+INF 8.104829 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0000 mWb (k_t 0.0420 N m/A), theta0 0.00 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 8.127384 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 2.000 mN m, B 0.1000 mN m s (coast), tau_ci 2.000 mN m, B_i 0.1000 mN m s (current), J 0.000 kg m^2 (not known), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 3.9 s: send id_spin 1000
+iidid_id_sid_spid_spiid_spinid_spin id_spin 1id_spin 10id_spin 100id_spin 1000id_spin 1000
+DBG 8.542960 process_line: id_spin 1000
+DBG 8.546576 process_command: id_spin
+INF 8.551262 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 21.03 V
+DBG 8.565124 loop state request motor_id
+DBG 9.000626 bar 9.000625
+DBG 9.003034 t_chip 30.316
+DBG 9.005523 vbus 20.935, vdd 10.286
+DBG 10.000682 bar 10.000681
+DBG 10.003257 t_chip 29.848
+DBG 10.005824 vbus 20.875, vdd 10.282
+DBG 10.022792 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 10.031108 PD request accepted
+DBG 10.031138 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 462 us
+INF 10.097702 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 10.097763 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 497 us
+DBG 11.000780 bar 11.000780
+DBG 11.003353 t_chip 29.380
+DBG 11.005943 vbus 20.915, vdd 10.295
+DBG 12.000790 bar 12.000790
+DBG 12.003357 t_chip 29.848
+DBG 12.005923 vbus 20.974, vdd 10.286
+DBG 13.000885 bar 13.000885
+DBG 13.003454 t_chip 29.380
+DBG 13.006023 vbus 20.915, vdd 10.282
+DBG 14.000926 bar 14.000926
+DBG 14.003496 t_chip 29.848
+DBG 14.006064 vbus 20.875, vdd 10.299
+DBG 15.001036 bar 15.001036
+DBG 15.003607 t_chip 29.848
+DBG 15.006175 vbus 20.915, vdd 10.290
+DBG 15.022901 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 15.031265 PD request accepted
+DBG 15.031289 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 451 us
+INF 15.099367 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 15.099417 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 478 us
+DBG 16.001105 bar 16.001104
+DBG 16.003677 t_chip 29.380
+DBG 16.006259 vbus 20.935, vdd 10.286
+DBG 17.001150 bar 17.001150
+DBG 17.003720 t_chip 29.848
+DBG 17.006290 vbus 20.935, vdd 10.286
+DBG 18.001217 bar 18.001217
+DBG 18.003790 t_chip 29.848
+DBG 18.006356 vbus 20.915, vdd 10.286
+DBG 19.001320 bar 19.001319
+DBG 19.003891 t_chip 29.380
+DBG 19.006455 vbus 20.915, vdd 10.295
+DBG 20.001436 bar 20.001436
+DBG 20.004007 t_chip 30.316
+DBG 20.006571 vbus 20.935, vdd 10.299
+DBG 20.023004 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 20.031260 PD request accepted
+DBG 20.031286 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 451 us
+INF 20.098658 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 20.098707 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 474 us
+DBG 21.001442 bar 21.001442
+DBG 21.004016 t_chip 29.848
+DBG 21.006599 vbus 20.915, vdd 10.299
+DBG 21.577780 motor dyn: settle 2250 loops, current baseline (sample 0 / sample 1) A -132.34 / -95.73 B -157.83 / -4.37 C -103.94 / 3.02 mA
+INF 21.593599 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260251 valid, 0 not valid, i rms 0.875 / 0.875 A
+INF 21.607193 motor dyn: spin: forward part: encoder +16387 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 21.669738 motor dyn: spin: INL 4/turn (28.64 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 21.764225 motor dyn: spin: theta0 -152.52 deg el. (before 0.00), mean i_q forward 178.06 mA, back -178.09 mA: friction 178.07 mA = 7.479 mN m (k_t 0.0420 N m/A from psi 7.00 mWb), offset -0.02 mA
+INF 21.781861 motor dyn: spin: torque current harmonic 1 per electrical period: 39.36 mA = 1.653 mN m, theta_det 171.51 deg el. (of 360)
+INF 21.793986 motor dyn: spin: torque current harmonic 2 per electrical period: 10.77 mA = 0.453 mN m, theta_det 58.10 deg el. (of 180)
+INF 21.806001 motor dyn: spin: torque current harmonic 6 per electrical period: 252.96 mA = 10.624 mN m, theta_det 0.25 deg el. (of 60)
+INF 21.818011 motor dyn: spin: torque current harmonic 12 per electrical period: 42.17 mA = 1.771 mN m, theta_det 0.25 deg el. (of 30)
+INF 21.829960 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 253.05 mA, sd 3.42 mA, min 248.79, max 257.03 mA
+INF 21.841983 motor dyn: spin: encoder INL 1/turn 20.74 counts at -138.8 deg, 2/turn 8.94 counts at 57.4 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 1.43 counts
+INF 21.859108 motor dyn: spin: parameters set: theta0 207.48 deg el., INL. Detent (h 6, 12) kept for the coast fit
+DBG 21.869308 loop state request off
+INF 21.872670 motor dyn: sequence done
+### 17.3 s: send id_dyn
+iidid_id_did_dyid_dynid_dyn
+DBG 21.881071 process_line: id_dyn
+DBG 21.884260 process_command: id_dyn
+INF 21.887859 motor dyn: J start value 40.82 g cm^2, sd 0.18 g cm^2, from the stored ramps result (J 41.09 g cm^2 at k_t 0.0423 N m/A, now k_t 0.0420 N m/A, 5 results)
+INF 21.902703 motor dyn: id_dyn: no J pulses, start J 40.82 g cm^2 from: stored ramps result (id_dyn full: with the J pulses)
+INF 21.914309 motor dyn: spin, open loop 1.000 A (1.100 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 3-phase, terminal order A B C, VBUS 21.05 V
+DBG 21.928230 loop state request motor_id
+DBG 22.001472 bar 22.001471
+DBG 22.004052 t_chip 30.316
+DBG 22.006632 vbus 20.954, vdd 10.286
+DBG 23.001513 bar 23.001512
+DBG 23.004083 t_chip 30.316
+DBG 23.006654 vbus 20.935, vdd 10.286
+DBG 24.001515 bar 24.001515
+DBG 24.004084 t_chip 30.316
+DBG 24.006657 vbus 20.915, vdd 10.282
+DBG 25.001530 bar 25.001530
+DBG 25.004101 t_chip 29.380
+DBG 25.006668 vbus 20.895, vdd 10.290
+DBG 25.023180 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 25.031494 PD request accepted
+DBG 25.031523 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 466 us
+INF 25.098433 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 25.098487 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 486 us
+DBG 26.001618 bar 26.001618
+DBG 26.004191 t_chip 30.316
+DBG 26.006784 vbus 20.895, vdd 10.290
+DBG 27.001749 bar 27.001748
+DBG 27.004318 t_chip 30.316
+DBG 27.006882 vbus 20.915, vdd 10.282
+DBG 28.001778 bar 28.001778
+DBG 28.004345 t_chip 29.380
+DBG 28.006913 vbus 20.915, vdd 10.290
+DBG 29.001786 bar 29.001786
+DBG 29.004356 t_chip 29.848
+DBG 29.006925 vbus 20.875, vdd 10.286
+DBG 30.001815 bar 30.001815
+DBG 30.004382 t_chip 30.316
+DBG 30.006948 vbus 20.915, vdd 10.295
+DBG 30.023287 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 30.031550 PD request accepted
+DBG 30.031577 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 457 us
+INF 30.098490 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 30.098538 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 476 us
+DBG 31.001877 bar 31.001877
+DBG 31.004449 t_chip 29.848
+DBG 31.007033 vbus 20.895, vdd 10.273
+DBG 32.001999 bar 32.001999
+DBG 32.004569 t_chip 30.784
+DBG 32.007136 vbus 20.915, vdd 10.290
+DBG 33.002001 bar 33.002001
+DBG 33.004568 t_chip 30.316
+DBG 33.007134 vbus 20.895, vdd 10.286
+DBG 34.002061 bar 34.002061
+DBG 34.004630 t_chip 30.316
+DBG 34.007200 vbus 20.895, vdd 10.290
+DBG 35.002099 bar 35.002099
+DBG 35.004672 t_chip 29.848
+DBG 35.007242 vbus 20.895, vdd 10.290
+DBG 35.023329 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 35.031587 PD request accepted
+DBG 35.031610 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 451 us
+INF 35.047394 motor dyn: settle phase 219 ms (the rotor moved at the start)
+DBG 35.054189 motor dyn: settle 4380 loops, current baseline (sample 0 / sample 1) A -17.00 / 23.64 B -63.08 / 92.86 C 19.96 / 119.46 mA
+INF 35.069745 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 262381 valid, 0 not valid, i rms 0.874 / 0.875 A
+INF 35.083327 motor dyn: spin: forward part: encoder +16387 counts, field +16384 counts (3-phase, terminal order A B C)
+INF 35.145832 motor dyn: spin: INL 4/turn (26.29 counts) not used: the same frequency as the electrical harmonic 1 (np 4)
+INF 35.240309 motor dyn: spin: theta0 -152.57 deg el. (before 207.48), mean i_q forward 179.96 mA, back -180.30 mA: friction 180.13 mA = 7.565 mN m (k_t 0.0420 N m/A from psi 7.00 mWb), offset -0.17 mA
+INF 35.258122 motor dyn: spin: torque current harmonic 1 per electrical period: 36.61 mA = 1.538 mN m, theta_det 183.45 deg el. (of 360)
+INF 35.270247 motor dyn: spin: torque current harmonic 2 per electrical period: 10.85 mA = 0.456 mN m, theta_det 58.64 deg el. (of 180)
+INF 35.282263 motor dyn: spin: torque current harmonic 6 per electrical period: 253.71 mA = 10.656 mN m, theta_det 0.29 deg el. (of 60)
+INF 35.294273 motor dyn: spin: torque current harmonic 12 per electrical period: 43.77 mA = 1.838 mN m, theta_det 0.32 deg el. (of 30)
+INF 35.306219 motor dyn: spin: detent (6 per el. period) in 4 electrical periods: mean 253.77 mA, sd 2.74 mA, min 250.79, max 257.25 mA
+INF 35.318244 motor dyn: spin: encoder INL 1/turn 20.92 counts at -141.9 deg, 2/turn 6.95 counts at 68.4 deg, 4/turn 0.00 counts at 0.0 deg (a sin(h phi + phase)), 3/turn (not used) 1.82 counts
+INF 35.335367 motor dyn: spin: parameters set: theta0 207.43 deg el., INL. Detent (h 6, 12) kept for the coast fit
+DBG 35.345564 loop state request off
+INF 35.349370 motor dyn: speed levels, 17 segments, approx. 45.5 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.99 V, |u| limit 11.64 V
+DBG 35.362935 loop state request motor_id
+INF 35.367733 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 35.367805 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 528 us
+DBG 36.002121 bar 36.002120
+DBG 36.004700 t_chip 29.380
+DBG 36.007288 vbus 20.954, vdd 10.295
+DBG 37.002254 bar 37.002254
+DBG 37.004828 t_chip 30.316
+DBG 37.007400 vbus 20.954, vdd 10.286
+DBG 38.002362 bar 38.002362
+DBG 38.004934 t_chip 30.784
+DBG 38.007504 vbus 20.915, vdd 10.299
+DBG 39.002591 bar 39.002590
+DBG 39.005161 t_chip 30.316
+DBG 39.007728 vbus 20.935, vdd 10.286
+DBG 40.002598 bar 40.002597
+DBG 40.005168 t_chip 30.316
+DBG 40.007737 vbus 20.935, vdd 10.303
+DBG 40.023474 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 40.031752 PD request accepted
+DBG 40.031781 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 458 us
+INF 40.098814 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 40.098863 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 476 us
+DBG 41.002694 bar 41.002694
+DBG 41.005269 t_chip 29.380
+DBG 41.007852 vbus 20.875, vdd 10.290
+DBG 42.002873 bar 42.002873
+DBG 42.005442 t_chip 30.784
+DBG 42.008007 vbus 20.954, vdd 10.282
+DBG 43.002920 bar 43.002919
+DBG 43.005488 t_chip 30.316
+DBG 43.008055 vbus 20.935, vdd 10.286
+DBG 44.002992 bar 44.002991
+DBG 44.005562 t_chip 30.784
+DBG 44.008131 vbus 20.895, vdd 10.282
+DBG 45.003013 bar 45.003012
+DBG 45.005584 t_chip 30.784
+DBG 45.008152 vbus 20.935, vdd 10.278
+DBG 45.023603 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 45.031859 PD request accepted
+DBG 45.031884 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 452 us
+INF 45.099289 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 45.099335 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 470 us
+DBG 46.003074 bar 46.003074
+DBG 46.005649 t_chip 29.848
+DBG 46.008231 vbus 20.915, vdd 10.299
+DBG 47.003188 bar 47.003187
+DBG 47.005759 t_chip 30.316
+DBG 47.008329 vbus 20.935, vdd 10.286
+DBG 48.003254 bar 48.003254
+DBG 48.005828 t_chip 30.784
+DBG 48.008398 vbus 20.856, vdd 10.290
+DBG 49.003329 bar 49.003329
+DBG 49.005899 t_chip 30.316
+DBG 49.008467 vbus 20.915, vdd 10.278
+DBG 50.003350 bar 50.003349
+DBG 50.005919 t_chip 30.316
+DBG 50.008487 vbus 20.856, vdd 10.269
+DBG 50.023675 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 50.031936 PD request accepted
+DBG 50.031961 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 452 us
+INF 50.099106 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 50.099151 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 472 us
+DBG 51.003408 bar 51.003408
+DBG 51.005979 t_chip 30.316
+DBG 51.008561 vbus 20.915, vdd 10.278
+DBG 52.003533 bar 52.003533
+DBG 52.006103 t_chip 29.848
+DBG 52.008672 vbus 20.954, vdd 10.282
+DBG 53.003574 bar 53.003573
+DBG 53.006142 t_chip 30.316
+DBG 53.008711 vbus 20.816, vdd 10.295
+DBG 54.003648 bar 54.003647
+DBG 54.006216 t_chip 30.784
+DBG 54.008786 vbus 20.915, vdd 10.290
+DBG 55.003691 bar 55.003691
+DBG 55.006259 t_chip 30.316
+DBG 55.008824 vbus 20.638, vdd 10.299
+DBG 55.023766 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 55.032017 PD request accepted
+DBG 55.032043 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 451 us
+INF 55.099064 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 55.099112 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 474 us
+DBG 56.003788 bar 56.003788
+DBG 56.006362 t_chip 30.784
+DBG 56.008946 vbus 20.796, vdd 10.316
+DBG 57.003798 bar 57.003798
+DBG 57.006367 t_chip 30.316
+DBG 57.008935 vbus 20.796, vdd 10.303
+DBG 58.003823 bar 58.003823
+DBG 58.006394 t_chip 30.316
+DBG 58.008959 vbus 20.915, vdd 10.282
+DBG 59.003855 bar 59.003855
+DBG 59.006422 t_chip 30.316
+DBG 59.008994 vbus 20.935, vdd 10.278
+DBG 60.003897 bar 60.003896
+DBG 60.006468 t_chip 29.848
+DBG 60.009033 vbus 20.915, vdd 10.299
+DBG 60.023853 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 60.032114 PD request accepted
+DBG 60.032143 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 455 us
+INF 60.099538 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 60.099584 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 469 us
+DBG 61.003974 bar 61.003974
+DBG 61.006547 t_chip 30.784
+DBG 61.009127 vbus 20.935, vdd 10.295
+DBG 62.004062 bar 62.004061
+DBG 62.006634 t_chip 30.316
+DBG 62.009201 vbus 20.954, vdd 10.286
+DBG 63.004114 bar 63.004114
+DBG 63.006686 t_chip 30.316
+DBG 63.009252 vbus 20.915, vdd 10.290
+DBG 64.004179 bar 64.004179
+DBG 64.006749 t_chip 30.316
+DBG 64.009316 vbus 20.915, vdd 10.278
+DBG 65.004228 bar 65.004227
+DBG 65.006799 t_chip 30.316
+DBG 65.009368 vbus 20.915, vdd 10.290
+DBG 65.023938 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 65.032300 PD request accepted
+DBG 65.032326 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 452 us
+INF 65.099598 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 65.099645 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 472 us
+DBG 66.004255 bar 66.004255
+DBG 66.006826 t_chip 30.316
+DBG 66.009406 vbus 20.954, vdd 10.295
+DBG 67.004373 bar 67.004372
+DBG 67.006942 t_chip 30.784
+DBG 67.009510 vbus 20.915, vdd 10.273
+DBG 68.004375 bar 68.004375
+DBG 68.006943 t_chip 30.784
+DBG 68.009514 vbus 20.974, vdd 10.295
+DBG 69.004463 bar 69.004463
+DBG 69.007032 t_chip 30.316
+DBG 69.009600 vbus 20.875, vdd 10.290
+DBG 70.004510 bar 70.004510
+DBG 70.007080 t_chip 30.784
+DBG 70.009649 vbus 20.954, vdd 10.295
+DBG 70.023990 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 70.032240 PD request accepted
+DBG 70.032265 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 451 us
+INF 70.099760 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 70.099803 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 469 us
+DBG 71.004613 bar 71.004613
+DBG 71.007186 t_chip 30.316
+DBG 71.009764 vbus 20.875, vdd 10.299
+DBG 72.004706 bar 72.004706
+DBG 72.007283 t_chip 30.316
+DBG 72.009851 vbus 20.875, vdd 10.286
+DBG 73.004770 bar 73.004770
+DBG 73.007341 t_chip 30.784
+DBG 73.009909 vbus 20.935, vdd 10.312
+DBG 74.004884 bar 74.004884
+DBG 74.007452 t_chip 30.316
+DBG 74.010019 vbus 20.895, vdd 10.278
+DBG 75.005031 bar 75.005030
+DBG 75.007599 t_chip 29.848
+DBG 75.010167 vbus 20.935, vdd 10.278
+DBG 75.024102 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 75.032360 PD request accepted
+DBG 75.032381 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 448 us
+INF 75.100884 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 75.100932 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 473 us
+DBG 76.005146 bar 76.005145
+DBG 76.007719 t_chip 30.316
+DBG 76.010301 vbus 20.974, vdd 10.295
+DBG 77.005205 bar 77.005205
+DBG 77.007773 t_chip 31.253
+DBG 77.010345 vbus 20.915, vdd 10.282
+DBG 78.005323 bar 78.005323
+DBG 78.007894 t_chip 31.253
+DBG 78.010461 vbus 20.658, vdd 10.299
+DBG 79.005354 bar 79.005353
+DBG 79.007923 t_chip 30.316
+DBG 79.010488 vbus 20.776, vdd 10.295
+DBG 80.005380 bar 80.005379
+DBG 80.007949 t_chip 29.380
+DBG 80.010517 vbus 20.836, vdd 10.282
+DBG 80.024212 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 80.032468 PD request accepted
+DBG 80.032494 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 452 us
+INF 80.100112 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 80.100158 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 473 us
+DBG 80.973020 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A 5.01 / 52.07 B -38.16 / 117.65 C 21.92 / 122.50 mA
+INF 80.985081 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (0 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 81.009616 motor dyn: speed:  0  +0.500 +0.0012 +0.1078    +0.00   +13.77    0  friction current   +89.32 mA
+INF 81.019586 motor dyn: speed:  1  +1.000 -0.0015 +0.2580    +0.00   +59.84    0  friction current   +87.38 mA
+INF 81.029534 motor dyn: speed:  2  +1.496 -0.0025 +0.3811    +0.01   +85.97    0  friction current   +85.53 mA
+INF 81.039481 motor dyn: speed:  3  +2.502 -0.0038 +0.5703    -0.01   +93.87    0  friction current   +84.62 mA
+INF 81.049431 motor dyn: speed:  4 +11.999 -0.0089 +2.2622    -0.01  +120.34    0  friction current  +119.50 mA
+INF 81.059379 motor dyn: speed:  5 +18.000 -0.0156 +3.3345    +0.00  +126.39    0  friction current  +126.19 mA
+INF 81.069315 motor dyn: speed:  6 +24.000 -0.0233 +4.4033    -0.02  +118.92    0  friction current  +118.95 mA
+INF 81.079259 motor dyn: speed:  7 +29.998 -0.0331 +5.4685    +0.00  +128.10    0  friction current  +128.22 mA
+INF 81.089212 motor dyn: speed:  8  -0.498 +0.0023 -0.1022    +0.00   -11.42    0  friction current   -88.94 mA
+INF 81.099154 motor dyn: speed:  9  -1.002 +0.0020 -0.2566    -0.00   -58.04    0  friction current   -85.91 mA
+INF 81.109098 motor dyn: speed: 10  -1.501 -0.0012 -0.3800    +0.00   -84.56    0  friction current   -84.25 mA
+INF 81.119046 motor dyn: speed: 11  -2.505 -0.0031 -0.5705    -0.01   -94.15    0  friction current   -83.92 mA
+INF 81.128995 motor dyn: speed: 12 -12.000 -0.0092 -2.2619    -0.01  -118.68    0  friction current  -117.82 mA
+INF 81.138943 motor dyn: speed: 13 -17.999 -0.0165 -3.3317    +0.01  -125.33    0  friction current  -125.16 mA
+INF 81.148882 motor dyn: speed: 14 -24.000 -0.0237 -4.3998    -0.01  -117.09    0  friction current  -117.13 mA
+INF 81.158824 motor dyn: speed: 15 -30.001 -0.0344 -5.4659    +0.00  -126.91    0  friction current  -126.83 mA
+INF 81.168954 motor dyn: speed: psi_m 7.0716 mWb (R 1.100 Ohm fixed, rms 12.32 mV), with R free: psi_m 7.0287 mWb, R 1.296 Ohm (rms 7.32 mV)
+INF 81.181700 motor dyn: speed: frame error eps0 0.009 deg el., speed term 11.12 us: delay t_d 268.1 us (output advance 279.2 us, timing 279.2 us, current advance 143.9 us), rms 5.93 mV
+INF 81.198110 motor dyn: speed: t_d - timing -11.1 us (timing sd 0.008 us). L sensitivity of t_d -26.7 us/mH (model L 0.750 mH): t_d = timing at L 0.334 mH. t_d sets no parameter
+INF 81.214165 motor dyn: speed: with the iron-loss term a |w_e|: t_d 281.3 us (sd 1.3, t_d - timing +2.1 us), iron-loss current a psi / L 82.2 mA (sd 7.6, model L 0.750 mH), flux lag 0.50 deg el., eps0 0.009 deg el., rms 1.88 mV (without the term 5.93 mV). Sets no parameter
+INF 81.238435 motor dyn: speed: friction from the measured current: tau_c 3.693 mN m, B 0.0105 mN m s (0.0657 mN m per rev/s), rms 0.312 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 81.259638 motor dyn: speed: detent torque current (J 4.08e-06 kg m^2): level  w rev/s  h 6: amplitude mA, phase deg (of the h phi frame), J part mA  h 12: amplitude mA, phase deg
+INF 81.275822 motor dyn: speed: detent  0  +0.500   186.62    -0.9  42.34    10.31   +82.4
+INF 81.284008 motor dyn: speed: detent  1  +1.000   185.30    +0.5  54.31    11.75   +72.8
+INF 81.292147 motor dyn: speed: detent  2  +1.496   188.14    +2.0  59.08    16.47   +74.2
+INF 81.300274 motor dyn: speed: detent  8  -0.498   184.84    -1.5  43.10    11.24   -88.0
+INF 81.308389 motor dyn: speed: detent  9  -1.002   187.27    -2.9  52.24    14.25   -80.0
+INF 81.316509 motor dyn: speed: detent 10  -1.501   187.94    -4.4  57.78    18.58   -78.9
+INF 81.324675 motor dyn: speed: detent with J free: h 6 180.48 mA, phase -1.2 deg, J 4.65e-06 kg m^2 (J used: 4.08e-06)
+INF 81.335345 motor dyn: speed: detent mean: h 6 186.56 mA, phase -1.2 deg, sd of the levels 6.98 mA; h 12 2.82 mA, phase -21.5 deg. Spin test: h 6 253.71 mA, phase -1.7 deg
+INF 81.350728 motor dyn: J 4.082e-06 -> 4.124e-06 kg m^2 (k_t 0.0424 N m/A from psi_m 7.0716 mWb)
+INF 81.359472 motor dyn: speed: parameters set: detent from the speed levels (the feedforward of the next tests, the coast fit and the FOC servo)
+INF 81.372323 motor dyn: speed: parameters set: psi_m 7.0716 mWb, theta0 207.44 deg el., current friction tau_ci 3.693 mN m, B_i 0.0105 mN m s (output advance 279.2 us, not changed)
+DBG 81.388393 loop state request off
+INF 81.392207 motor dyn: speed ramps 6.0 <-> 24.0 rev/s at 573 rev/s^2, 63 segments, approx. 8.5 s, J start value 4.12e-06 kg m^2, k_t 0.0424 N m/A
+DBG 81.405396 loop state request motor_id
+DBG 81.409220 bar 81.409216
+DBG 81.411788 t_chip 30.316
+DBG 81.414359 vbus 20.954, vdd 10.286
+DBG 82.409318 bar 82.409318
+DBG 82.411897 t_chip 30.316
+DBG 82.414466 vbus 20.935, vdd 10.282
+DBG 83.409337 bar 83.409337
+DBG 83.411907 t_chip 30.784
+DBG 83.414477 vbus 20.954, vdd 10.286
+DBG 84.409382 bar 84.409382
+DBG 84.411956 t_chip 30.784
+DBG 84.414520 vbus 20.816, vdd 10.290
+DBG 85.024367 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 85.032678 PD request accepted
+DBG 85.032707 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 462 us
+INF 85.100852 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 85.100909 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 493 us
+DBG 85.409474 bar 85.409474
+DBG 85.412047 t_chip 29.380
+DBG 85.414638 vbus 20.954, vdd 10.278
+DBG 86.409501 bar 86.409501
+DBG 86.412071 t_chip 31.253
+DBG 86.414643 vbus 20.974, vdd 10.295
+DBG 87.409521 bar 87.409520
+DBG 87.412090 t_chip 30.784
+DBG 87.414659 vbus 20.776, vdd 10.282
+DBG 88.409598 bar 88.409598
+DBG 88.412168 t_chip 30.784
+DBG 88.414735 vbus 20.796, vdd 10.265
+DBG 89.409676 bar 89.409676
+DBG 89.412247 t_chip 30.316
+DBG 89.414819 vbus 20.974, vdd 10.278
+DBG 90.024377 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 90.032640 PD request accepted
+DBG 90.032665 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 452 us
+INF 90.100694 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 90.100741 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 475 us
+DBG 90.409755 bar 90.409755
+DBG 90.412328 t_chip 30.316
+DBG 90.414911 vbus 20.935, vdd 10.295
+DBG 90.479096 motor dyn: settle 2266 loops, current baseline (sample 0 / sample 1) A 102.52 / 144.29 B 10.82 / 163.96 C 111.87 / 205.75 mA
+INF 90.494083 motor dyn: ramps: J of each ramp (g cm^2): 41 41 43 41 41 41 41 40 41 40 39 40 41 41 40 41 40 42 42 41 42 40 41 41 39 40 42 40 40 40 41 39 40 41 40 41 41 40 40 41. 0 loops at the voltage limit
+INF 90.512275 motor dyn: ramps: J 4.068e-06 kg m^2 (40.68 g cm^2), up 40.74, down 40.62 g cm^2, 40 ramps, sd of one ramp 0.83 g cm^2 (sd of the mean 0.13), k_t 0.0424 N m/A
+INF 90.527575 motor dyn: ramps: (up - down) / 2 0.06 g cm^2: friction error or a speed-dependent torque
+INF 90.536809 motor dyn: ramps: parameter set: J 4.068e-06 kg m^2, sd 0.32 g cm^2 (sd of the mean 0.13, (up - down) / 2 0.06, (J - J before) / 2 -0.28, J before 41.24 g cm^2 from: stored ramps result)
+INF 90.554495 motor J store: ramps result stored: J 40.68 g cm^2, sd 0.32 g cm^2 (the file write follows when the loop is off)
+DBG 90.565739 loop state request off
+INF 90.569458 motor dyn: coast from 30.00 rev/s, bridge off for 0.20 s, J 4.068e-06 kg m^2, k_t 0.0424 N m/A
+DBG 90.579225 loop state request motor_id
+DBG 91.409858 bar 91.409857
+DBG 91.412444 t_chip 29.848
+DBG 91.415029 vbus 20.836, vdd 10.273
+DBG 92.409882 bar 92.409882
+DBG 92.412456 t_chip 31.253
+DBG 92.415029 vbus 20.895, vdd 10.278
+DBG 92.695793 motor dyn: settle 2329 loops, current baseline (sample 0 / sample 1) A 81.72 / 166.14 B 32.67 / 185.69 C 126.73 / 230.88 mA
+DBG 95.240255 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 95.679076 PD request accepted
+DBG 95.679117 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 475 us
+INF 96.267687 motor dyn: coast: start 30.150 rev/s, 97.5 ms to 30 % (1950 samples, 0 not valid), 1.853 turns: tau_c 4.247 +- 0.017 mN m, B 0.0105 +- 0.0001 mN m s, detent scale 3.6016 +- 0.1826, rms 13.18 counts (J 4.068e-06 fixed)
+INF 96.288109 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 584.30 mA (model 186.56 mA x s_det 3.6016 x tau_ci / tau_c 0.8696, mean speed 19.00 rev/s); J that agrees with the speed-level friction: 3.538e-06 kg m^2
+INF 95.679718 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 95.679760 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 476 us
+DBG 95.679906 PD RX 3 messages in one run, 438335 us since the last run
+DBG 100.378422 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 100.765591 PD request accepted
+DBG 100.765632 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 472 us
+INF 100.766223 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 100.766261 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 464 us
+DBG 100.766408 PD RX 3 messages in one run, 386687 us since the last run
+INF 104.146803 motor dyn: coast: detent phase check: rms 12.39 / 13.18 / 12.52 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 104.160357 motor dyn: coast: 1 forward, 0 back: tau_c 4.247 mN m (forward 4.247, back 0.000), B 0.0105 mN m s (forward 0.0105, back 0.0000): parameters set
+DBG 104.174491 loop state request off
+INF 104.178306 motor dyn: coast from -30.00 rev/s, bridge off for 0.20 s, J 4.068e-06 kg m^2, k_t 0.0424 N m/A
+DBG 104.188239 loop state request motor_id
+DBG 104.192152 bar 104.192149
+DBG 104.194895 t_chip 30.316
+DBG 104.197560 vbus 20.935, vdd 10.282
+DBG 105.192164 bar 105.192163
+DBG 105.194914 t_chip 31.253
+DBG 105.197576 vbus 20.974, vdd 10.260
+DBG 105.378503 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 105.386895 PD request accepted
+DBG 105.386929 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 467 us
+INF 105.454239 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 105.454291 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 483 us
+DBG 106.192274 bar 106.192274
+DBG 106.195023 t_chip 30.784
+DBG 106.197698 vbus 21.014, vdd 10.286
+DBG 106.304283 motor dyn: settle 2318 loops, current baseline (sample 0 / sample 1) A 8.16 / 90.64 B -31.24 / 119.14 C 53.37 / 148.12 mA
+INF 109.589203 motor dyn: coast: start -30.191 rev/s, 98.4 ms to 30 % (1969 samples, 0 not valid), -1.879 turns: tau_c 3.898 +- 0.012 mN m, B 0.0128 +- 0.0001 mN m s, detent scale 1.5699 +- 0.1255, rms 10.86 counts (J 4.068e-06 fixed)
+INF 109.609882 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 277.48 mA (model 186.56 mA x s_det 1.5699 x tau_ci / tau_c 0.9474, mean speed 19.08 rev/s); J that agrees with the speed-level friction: 3.854e-06 kg m^2
+DBG 110.404087 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 110.782428 PD request accepted
+DBG 110.782470 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 476 us
+INF 110.783063 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 110.783101 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 466 us
+DBG 110.783248 PD RX 3 messages in one run, 377859 us since the last run
+DBG 115.588138 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 115.900586 PD request accepted
+DBG 115.900620 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 466 us
+INF 116.565466 motor dyn: coast: detent phase check: rms 10.88 / 10.86 / 10.89 counts at -5 / 0 / +5 deg: best shift -0.3 deg (h phi frame)
+INF 116.577888 motor dyn: coast: 1 forward, 1 back: tau_c 4.072 mN m (forward 4.247, back 3.898), B 0.0116 mN m s (forward 0.0105, back 0.0128): parameters set
+DBG 116.592018 loop state request off
+INF 116.595816 motor dyn: coast from 30.00 rev/s, bridge off for 0.20 s, J 4.068e-06 kg m^2, k_t 0.0424 N m/A
+DBG 116.605651 loop state request motor_id
+DBG 116.609566 bar 116.609562
+DBG 116.612308 t_chip 30.784
+DBG 116.614971 vbus 20.915, vdd 10.282
+INF 115.901206 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 115.901241 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 459 us
+DBG 115.901387 PD RX 3 messages in one run, 311969 us since the last run
+DBG 117.609643 bar 117.609643
+DBG 117.612391 t_chip 31.253
+DBG 117.615048 vbus 20.895, vdd 10.278
+DBG 118.609704 bar 118.609704
+DBG 118.612452 t_chip 31.253
+DBG 118.615109 vbus 21.033, vdd 10.278
+DBG 118.717638 motor dyn: settle 2237 loops, current baseline (sample 0 / sample 1) A -35.25 / 27.11 B -45.55 / 106.43 C 32.85 / 133.44 mA
+DBG 120.628784 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 121.076247 PD request accepted
+DBG 121.076288 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 474 us
+INF 121.076884 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 121.076926 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 469 us
+DBG 121.077074 PD RX 3 messages in one run, 446982 us since the last run
+INF 122.645059 motor dyn: coast: start 29.987 rev/s, 99.2 ms to 30 % (1985 samples, 0 not valid), 1.874 turns: tau_c 4.264 +- 0.014 mN m, B 0.0103 +- 0.0001 mN m s, detent scale 0.5350 +- 0.1101, rms 13.34 counts (J 4.068e-06 fixed)
+INF 122.665562 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 86.44 mA (model 186.56 mA x s_det 0.5350 x tau_ci / tau_c 0.8660, mean speed 18.88 rev/s); J that agrees with the speed-level friction: 3.523e-06 kg m^2
+DBG 125.831837 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 126.226507 PD request accepted
+DBG 126.226547 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 470 us
+INF 126.227133 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 126.227170 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 462 us
+DBG 126.227315 PD RX 3 messages in one run, 394188 us since the last run
+DBG 130.906608 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 131.353901 PD request accepted
+DBG 131.353936 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 464 us
+INF 131.354520 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+INF 132.558555 motor dyn: coast: detent phase check: rms 13.31 / 13.34 / 13.34 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 132.572108 motor dyn: coast: 2 forward, 1 back: tau_c 4.077 mN m (forward 4.256, back 3.898), B 0.0116 mN m s (forward 0.0104, back 0.0128): parameters set
+DBG 132.586236 loop state request off
+INF 132.590036 motor dyn: coast from -30.00 rev/s, bridge off for 0.20 s, J 4.068e-06 kg m^2, k_t 0.0424 N m/A
+DBG 132.599958 loop state request motor_id
+DBG 132.603869 bar 132.603866
+DBG 132.606609 t_chip 31.253
+DBG 132.609267 vbus 20.915, vdd 10.299
+DBG 131.354553 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 457 us
+DBG 131.354698 PD RX 3 messages in one run, 446808 us since the last run
+DBG 133.603948 bar 133.603948
+DBG 133.606698 t_chip 31.253
+DBG 133.609359 vbus 20.915, vdd 10.273
+DBG 134.604151 bar 134.604150
+DBG 134.606897 t_chip 30.784
+DBG 134.609554 vbus 20.954, vdd 10.282
+DBG 134.715993 motor dyn: settle 2319 loops, current baseline (sample 0 / sample 1) A -16.15 / 34.98 B -63.62 / 88.55 C 2.17 / 98.95 mA
+DBG 136.010666 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 136.191095 PD request accepted
+DBG 136.191139 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 477 us
+INF 136.191735 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 136.191775 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 470 us
+DBG 136.191920 PD RX 3 messages in one run, 179949 us since the last run
+INF 137.553531 motor dyn: coast: start -30.148 rev/s, 99.1 ms to 30 % (1982 samples, 0 not valid), -1.878 turns: tau_c 3.898 +- 0.015 mN m, B 0.0128 +- 0.0001 mN m s, detent scale 1.6250 +- 0.1139, rms 10.69 counts (J 4.068e-06 fixed)
+INF 137.574206 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 287.23 mA (model 186.56 mA x s_det 1.6250 x tau_ci / tau_c 0.9474, mean speed 18.95 rev/s); J that agrees with the speed-level friction: 3.854e-06 kg m^2
+DBG 141.050201 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 141.430959 PD request accepted
+DBG 141.430998 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 471 us
+INF 141.431586 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 141.431626 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 467 us
+DBG 141.431771 PD RX 3 messages in one run, 380276 us since the last run
+INF 144.799438 motor dyn: coast: detent phase check: rms 10.70 / 10.69 / 10.69 counts at -5 / 0 / +5 deg: best shift +3.1 deg (h phi frame)
+INF 144.811868 motor dyn: coast: 2 forward, 2 back: tau_c 4.077 mN m (forward 4.256, back 3.898), B 0.0116 mN m s (forward 0.0104, back 0.0128): parameters set
+DBG 144.825999 loop state request off
+INF 144.829789 motor dyn: coast from 30.00 rev/s, bridge off for 0.20 s, J 4.068e-06 kg m^2, k_t 0.0424 N m/A
+DBG 144.839625 loop state request motor_id
+DBG 144.843543 bar 144.843539
+DBG 144.846287 t_chip 31.253
+DBG 144.848945 vbus 20.915, vdd 10.282
+DBG 145.843545 bar 145.843545
+DBG 145.846295 t_chip 31.253
+DBG 145.848962 vbus 20.875, vdd 10.286
+DBG 146.050373 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 146.058763 PD request accepted
+DBG 146.058792 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 462 us
+INF 146.126980 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 146.127034 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 487 us
+DBG 146.843624 bar 146.843623
+DBG 146.846374 t_chip 30.784
+DBG 146.849054 vbus 21.014, vdd 10.273
+DBG 146.949741 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -90.22 / -28.30 B -55.77 / 97.22 C -19.13 / 81.72 mA
+INF 150.332496 motor dyn: coast: start 29.904 rev/s, 93.0 ms to 30 % (1861 samples, 0 not valid), 1.814 turns: tau_c 4.560 +- 0.019 mN m, B 0.0080 +- 0.0002 mN m s, detent scale 0.8960 +- 0.0687, rms 11.49 counts (J 4.068e-06 fixed)
+INF 150.352999 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: 135.38 mA (model 186.56 mA x s_det 0.8960 x tau_ci / tau_c 0.8099, mean speed 19.49 rev/s); J that agrees with the speed-level friction: 3.295e-06 kg m^2
+DBG 151.359207 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 151.777560 PD request accepted
+DBG 151.777597 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 470 us
+INF 151.778189 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 151.778227 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 465 us
+DBG 151.778372 PD RX 3 messages in one run, 417870 us since the last run
+DBG 156.575163 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 156.968446 PD request accepted
+DBG 156.968482 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 466 us
+INF 156.969069 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 156.969105 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 459 us
+DBG 156.969252 PD RX 3 messages in one run, 392802 us since the last run
+INF 159.215767 motor dyn: coast: detent phase check: rms 11.49 / 11.49 / 11.49 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 159.229320 motor dyn: coast: 3 forward, 2 back: tau_c 4.127 mN m (forward 4.357, back 3.898), B 0.0112 mN m s (forward 0.0096, back 0.0128): parameters set
+DBG 159.243451 loop state request off
+INF 159.247244 motor dyn: coast from -30.00 rev/s, bridge off for 0.20 s, J 4.068e-06 kg m^2, k_t 0.0424 N m/A
+DBG 159.257177 loop state request motor_id
+DBG 159.261086 bar 159.261082
+DBG 159.263829 t_chip 31.253
+DBG 159.266494 vbus 20.895, vdd 10.273
+DBG 160.261180 bar 160.261179
+DBG 160.263926 t_chip 30.784
+DBG 160.266585 vbus 20.954, vdd 10.278
+DBG 161.261213 bar 161.261213
+DBG 161.263961 t_chip 31.253
+DBG 161.266611 vbus 21.014, vdd 10.295
+DBG 161.371295 motor dyn: settle 2279 loops, current baseline (sample 0 / sample 1) A -44.18 / 20.73 B -65.32 / 94.32 C -19.18 / 79.01 mA
+DBG 161.714392 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 161.907085 PD request accepted
+DBG 161.907124 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 473 us
+INF 161.907718 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 161.907758 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 465 us
+DBG 161.907907 PD RX 3 messages in one run, 192211 us since the last run
+INF 164.507364 motor dyn: coast: start -30.083 rev/s, 93.9 ms to 30 % (1878 samples, 0 not valid), -1.841 turns: tau_c 3.866 +- 0.022 mN m, B 0.0131 +- 0.0002 mN m s, detent scale -1.3828 +- 0.1093, rms 11.06 counts (J 4.068e-06 fixed)
+INF 164.528127 motor dyn: coast: detent h 6 from the coast and the speed-level friction current: -246.44 mA (model 186.56 mA x s_det -1.3828 x tau_ci / tau_c 0.9553, mean speed 19.60 rev/s); J that agrees with the speed-level friction: 3.886e-06 kg m^2
+DBG 166.742395 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 166.934910 PD request accepted
+DBG 166.934947 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 469 us
+INF 166.935543 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 166.935583 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 467 us
+DBG 166.935729 PD RX 3 messages in one run, 192033 us since the last run
+INF 171.340265 motor dyn: coast: detent phase check: rms 11.01 / 11.06 / 10.98 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 171.353820 motor dyn: coast: 3 forward, 3 back: tau_c 4.122 mN m (forward 4.357, back 3.887), B 0.0112 mN m s (forward 0.0096, back 0.0129): parameters set
+DBG 171.367949 loop state request off
+INF 171.371393 motor dyn: sequence done
+DBG 171.375031 bar 171.375029
+DBG 171.377772 t_chip 31.253
+DBG 171.380426 vbus 20.994, vdd 10.286
+INF 171.430274 motor J store: /motor_j.bin written, 76 bytes
+DBG 171.742514 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 171.750954 PD request accepted
+DBG 171.750987 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 470 us
+INF 171.818890 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 171.818951 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 498 us
+DBG 172.375070 bar 172.375069
+DBG 172.377820 t_chip 31.721
+DBG 172.380545 vbus 20.974, vdd 10.282
+### exit 0
+### 20:13:11 FOC hold
+### 0.3 s: send help
+hhehelhelphelp
+DBG 172.773481 process_line: help
+DBG 172.776580 process_command: help
+WRN 172.780205 unknown command: help
+### 0.7 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 173.198729 process_line: drv_en
+DBG 173.202003 process_command: drv_en
+INF 173.205671 TMC6200 already enabled
+DBG 173.375248 bar 173.375248
+DBG 173.377999 t_chip 31.253
+DBG 173.380699 vbus 20.994, vdd 10.282
+### 1.2 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 173.627081 process_line: foc_start
+DBG 173.630608 process_command: foc_start
+INF 173.635455 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 173.659210 foc: LQG: current filter (15 doubling steps): K i 0.4570, v_e 0.01042. Mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 40.7 g cm^2, J estimate on, delta sd 1.00, random walk 0.020 / sqrt(s)
+INF 173.678578 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 17.5 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 173.696927 foc: LQG: LQR at J_0 (11, 9 steps) q: f_i 0.936 V/A, f_p 0.0624, f_th 42.08 V/rad, f_w 0.1312 V s/rad, g 2.105 V/A. Current only: f_i 0.342 V/A, f_p 0.0236, g 1.468 V/A
+INF 173.713293 foc: motor: 3-phase A B C, np 4, R 1.100 Ohm, L 0.750 mH, psi_m 7.0716 mWb (k_t 0.0424 N m/A), theta0 207.44 deg el., t_adv 279.2 us, J 4.068e-06 kg m^2, tau_ci 3.693 mN m, B_i 0.0105 mN m s
+INF 173.731418 foc: |u| max 11.63 V
+INF 173.734689 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.050 A, kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 173.760344 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.00 rev/s, emf_a 0, j_cal 0, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 173.804340 loop state request control
+INF 173.808130 foc: start: settle and current baseline, then position hold
+INF 173.914337 foc: running (110.0 ms settle), baseline A -32.3 B 6.1 C 26.6 mA, position hold at 0.3931 rev (encoder)
+DBG 174.375300 bar 174.375299
+DBG 174.378057 t_chip 31.721
+DBG 174.380718 vbus 20.935, vdd 10.278
+### 2.6 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 175.078176 process_line: loop_end_delay 0
+DBG 175.082332 process_command: loop_end_delay
+INF 175.086619 loop end delay set to 0 clocks
+DBG 175.375381 bar 175.375381
+DBG 175.378126 t_chip 31.721
+DBG 175.380800 vbus 20.935, vdd 10.286
+DBG 176.375442 bar 176.375442
+DBG 176.378190 t_chip 31.253
+DBG 176.380845 vbus 20.935, vdd 10.282
+DBG 176.742559 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 176.750953 PD request accepted
+DBG 176.750986 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 468 us
+INF 176.818201 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 176.818261 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 498 us
+DBG 177.375465 bar 177.375465
+DBG 177.378214 t_chip 31.721
+DBG 177.380893 vbus 20.974, vdd 10.278
+DBG 178.375592 bar 178.375592
+DBG 178.378339 t_chip 31.253
+DBG 178.380996 vbus 20.935, vdd 10.295
+### 6.0 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 178.494010 process_line: foc_status
+DBG 178.497627 process_command: foc_status
+INF 178.501688 foc: 4.61 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.01 rms 0.85 max 2.66 counts, w -0.001 rev/s, i_q -24.1 mA (ref -23.4), i_d -1.1 mA, load 15.7 mA, v_e -0.009 V, |u| 0.03 V, i1 -1.7 i2 -24.0 mA, sat 0, enc bad 0, J 43.2 g cm^2
+INF 178.525872 foc: J estimate: J 43.2 g cm^2, sd 40.5 (start 40.7)
+### 6.4 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 178.921627 process_line: loop_end_delay
+DBG 178.925599 process_command: loop_end_delay
+INF 178.929844 loop end delay 0 clocks, loop end after the wrap: min 44.900 mean 45.069 max 45.393 us (76865 loops)
+INF 178.940167 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 178.948222 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 179.375624 bar 179.375624
+DBG 179.378370 t_chip 30.784
+DBG 179.381031 vbus 20.915, vdd 10.273
+### exit 0
+### 20:13:18 motion moves, round 1
+### 0.3 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 180.048499 process_line: loop_end_delay 0
+DBG 180.052639 process_command: loop_end_delay
+INF 180.056899 loop end delay set to 0 clocks
+DBG 180.375674 bar 180.375673
+DBG 180.378418 t_chip 31.721
+DBG 180.381105 vbus 20.954, vdd 10.269
+### 1.0 s: send mot_enable
+mmomotmot_mot_emot_enmot_enamot_enabmot_enablmot_enablemot_enable
+DBG 180.677894 process_line: mot_enable
+DBG 180.681511 process_command: mot_enable
+INF 180.685883 mot: enabled, origin at the position reference, hold
+DBG 181.375733 bar 181.375732
+DBG 181.378484 t_chip 31.253
+DBG 181.381157 vbus 20.935, vdd 10.278
+### 1.9 s: send mot_move 2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 2mot_move 2 mot_move 2 1mot_move 2 10mot_move 2 100mot_move 2 1000mot_move 2 1000
+DBG 181.651124 process_line: mot_move 2 1000
+DBG 181.655195 process_command: mot_move
+INF 181.659488 mot: push ok queued=1
+DBG 181.742611 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 181.751027 PD request accepted
+DBG 181.751057 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 468 us
+INF 181.818788 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 181.818845 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 491 us
+### 2.4 s: send mot_move -2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -2mot_move -2 mot_move -2 1mot_move -2 10mot_move -2 100mot_move -2 1000mot_move -2 1000
+DBG 182.079865 process_line: mot_move -2 1000
+DBG 182.084009 process_command: mot_move
+INF 182.088293 mot: push ok queued=2
+DBG 182.375779 bar 182.375778
+DBG 182.378535 t_chip 31.721
+DBG 182.381237 vbus 20.954, vdd 10.286
+### 2.8 s: send mot_move 1 500
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 1mot_move 1 mot_move 1 5mot_move 1 50mot_move 1 500mot_move 1 500
+DBG 182.500430 process_line: mot_move 1 500
+DBG 182.504394 process_command: mot_move
+INF 182.508625 mot: push ok queued=3
+### 3.2 s: send mot_move -1 500
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -1mot_move -1 mot_move -1 5mot_move -1 50mot_move -1 500mot_move -1 500
+DBG 182.937965 process_line: mot_move -1 500
+DBG 182.942020 process_command: mot_move
+INF 182.946217 mot: push ok queued=3
+### 3.6 s: send mot_move 0.5 300
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.5mot_move 0.5 mot_move 0.5 3mot_move 0.5 30mot_move 0.5 300mot_move 0.5 300
+DBG 183.372354 process_line: mot_move 0.5 300
+DBG 183.376498 process_command: mot_move
+INF 183.380712 mot: push ok queued=4
+DBG 183.384457 bar 183.384456
+DBG 183.387215 t_chip 31.721
+DBG 183.389914 vbus 20.954, vdd 10.286
+### 4.1 s: send mot_move -0.5 300
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -0mot_move -0.mot_move -0.5mot_move -0.5 mot_move -0.5 3mot_move -0.5 30mot_move -0.5 300mot_move -0.5 300
+DBG 183.797656 process_line: mot_move -0.5 300
+DBG 183.801881 process_command: mot_move
+INF 183.806122 mot: push ok queued=4
+### 4.5 s: send mot_move 0.05 100
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.0mot_move 0.05mot_move 0.05 mot_move 0.05 1mot_move 0.05 10mot_move 0.05 100mot_move 0.05 100
+DBG 184.228840 process_line: mot_move 0.05 100
+DBG 184.233069 process_command: mot_move
+INF 184.237315 mot: push ok queued=4
+DBG 184.384479 bar 184.384479
+DBG 184.387231 t_chip 31.253
+DBG 184.389921 vbus 20.935, vdd 10.273
+### 4.9 s: send mot_move -0.05 100
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -0mot_move -0.mot_move -0.0mot_move -0.05mot_move -0.05 mot_move -0.05 1mot_move -0.05 10mot_move -0.05 100mot_move -0.05 100
+DBG 184.652362 process_line: mot_move -0.05 100
+DBG 184.656674 process_command: mot_move
+INF 184.660941 mot: push ok queued=5
+DBG 185.384655 bar 185.384655
+DBG 185.387407 t_chip 30.784
+DBG 185.390090 vbus 20.875, vdd 10.286
+DBG 186.384721 bar 186.384721
+DBG 186.387471 t_chip 31.253
+DBG 186.390130 vbus 20.856, vdd 10.273
+DBG 186.742656 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 186.751061 PD request accepted
+DBG 186.751093 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 466 us
+INF 186.819572 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 186.819628 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 490 us
+DBG 187.384744 bar 187.384744
+DBG 187.387496 t_chip 30.784
+DBG 187.390178 vbus 20.875, vdd 10.286
+DBG 188.384869 bar 188.384869
+DBG 188.387616 t_chip 31.253
+DBG 188.390270 vbus 20.875, vdd 10.295
+### 9.6 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 189.284010 process_line: mot_status
+DBG 189.287626 process_command: mot_status
+INF 189.291684 mot: status st=hold fault=0 queued=0 done=8 pushed=8 now=189892083019 tail_end=186079555807 ref=0 err=-24.056 log=4303
+DBG 189.384975 bar 189.384974
+DBG 189.387722 t_chip 31.253
+DBG 189.390388 vbus 20.875, vdd 10.290
+### 10.0 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 189.705115 process_line: foc_status
+DBG 189.708744 process_command: foc_status
+INF 189.712770 foc: 15.81 s motion: x 0.0097 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -5.27 rms 113.03 max 164.72 counts, w 0.074 rev/s, i_q -39.6 mA (ref -49.4), i_d -0.6 mA, load -26.9 mA, v_e -0.025 V, |u| 1.87 V, i1 205.2 i2 -44.5 mA, sat 0, enc bad 0, J 133.1 g cm^2
+INF 189.737384 foc: J estimate: J 133.1 g cm^2, sd 19.4 (start 40.7)
+### 10.4 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 190.139417 process_line: loop_end_delay
+DBG 190.143384 process_command: loop_end_delay
+INF 190.147621 loop end delay 0 clocks, loop end after the wrap: min 44.900 mean 47.565 max 48.320 us (201814 loops)
+INF 190.158027 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 190.166086 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 190.385152 bar 190.385152
+DBG 190.387900 t_chip 31.253
+DBG 190.390560 vbus 20.875, vdd 10.273
+### 11.2 s: send mot_disable
+mmomotmot_mot_dmot_dimot_dismot_disamot_disabmot_disablmot_disablemot_disable
+DBG 190.880822 process_line: mot_disable
+DBG 190.884524 process_command: mot_disable
+INF 190.888592 mot: disable: position hold of the FOC servo
+DBG 191.385234 bar 191.385234
+DBG 191.387985 t_chip 31.721
+DBG 191.390661 vbus 20.856, vdd 10.299
+### 11.9 s: send state
+sststastatstatestate
+DBG 191.613635 process_line: state
+DBG 191.616813 process_command: state
+INF 191.620259 loop state control, zero calibration valid, TMC6200 enabled
+DBG 191.742748 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 191.751135 PD request accepted
+DBG 191.751161 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 463 us
+INF 191.818271 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 191.818328 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 493 us
+### exit 0
+### 20:13:31 motion moves, round 2
+DBG 192.385333 bar 192.385333
+DBG 192.388097 t_chip 30.784
+DBG 192.390791 vbus 20.895, vdd 10.273
+### 0.3 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 192.440846 process_line: loop_end_delay 0
+DBG 192.444987 process_command: loop_end_delay
+INF 192.449252 loop end delay set to 0 clocks
+### 1.0 s: send mot_enable
+mmomotmot_mot_emot_enmot_enamot_enabmot_enablmot_enablemot_enable
+DBG 193.074255 process_line: mot_enable
+DBG 193.077865 process_command: mot_enable
+INF 193.082211 mot: enabled, origin at the position reference, hold
+DBG 193.385356 bar 193.385356
+DBG 193.388109 t_chip 31.253
+DBG 193.390791 vbus 21.033, vdd 10.269
+### 1.9 s: send mot_move 2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 2mot_move 2 mot_move 2 1mot_move 2 10mot_move 2 100mot_move 2 1000mot_move 2 1000
+DBG 194.044471 process_line: mot_move 2 1000
+DBG 194.048525 process_command: mot_move
+INF 194.052764 mot: push ok queued=1
+DBG 194.385547 bar 194.385547
+DBG 194.388301 t_chip 31.721
+DBG 194.391006 vbus 20.895, vdd 10.295
+### 2.4 s: send mot_move -2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -2mot_move -2 mot_move -2 1mot_move -2 10mot_move -2 100mot_move -2 1000mot_move -2 1000
+DBG 194.468372 process_line: mot_move -2 1000
+DBG 194.472508 process_command: mot_move
+INF 194.476744 mot: push ok queued=2
+ERR 194.527670 foc: fault: speed above the limit (50.272), bridge off, state off
+DBG 194.534941 loop state request off
+ERR 194.538391 mot: fault: servo stopped, motion mode off
+### 2.8 s: send mot_move 1 500
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 1mot_move 1 mot_move 1 5mot_move 1 50mot_move 1 500mot_move 1 500
+DBG 194.890935 process_line: mot_move 1 500
+DBG 194.894896 process_command: mot_move
+ERR 194.898831 mot: push error 1 (state)
+### 3.2 s: send mot_move -1 500
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -1mot_move -1 mot_move -1 5mot_move -1 50mot_move -1 500mot_move -1 500
+DBG 195.323374 process_line: mot_move -1 500
+DBG 195.327424 process_command: mot_move
+ERR 195.331326 mot: push error 1 (state)
+DBG 195.385713 bar 195.385713
+DBG 195.388462 t_chip 31.721
+DBG 195.391147 vbus 20.994, vdd 10.286
+### 3.6 s: send mot_move 0.5 300
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.5mot_move 0.5 mot_move 0.5 3mot_move 0.5 30mot_move 0.5 300mot_move 0.5 300
+DBG 195.759067 process_line: mot_move 0.5 300
+DBG 195.763216 process_command: mot_move
+ERR 195.767155 mot: push error 1 (state)
+### 4.1 s: send mot_move -0.5 300
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -0mot_move -0.mot_move -0.5mot_move -0.5 mot_move -0.5 3mot_move -0.5 30mot_move -0.5 300mot_move -0.5 300
+DBG 196.203486 process_line: mot_move -0.5 300
+DBG 196.207712 process_command: mot_move
+ERR 196.211638 mot: push error 1 (state)
+DBG 196.385762 bar 196.385762
+DBG 196.388512 t_chip 31.721
+DBG 196.391195 vbus 20.994, vdd 10.269
+### 4.5 s: send mot_move 0.05 100
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 0mot_move 0.mot_move 0.0mot_move 0.05mot_move 0.05 mot_move 0.05 1mot_move 0.05 10mot_move 0.05 100mot_move 0.05 100
+DBG 196.634089 process_line: mot_move 0.05 100
+DBG 196.638319 process_command: mot_move
+ERR 196.642285 mot: push error 1 (state)
+DBG 196.742856 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 196.751263 PD request accepted
+DBG 196.751299 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 469 us
+INF 196.818261 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 196.818316 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 489 us
+### 4.9 s: send mot_move -0.05 100
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -0mot_move -0.mot_move -0.0mot_move -0.05mot_move -0.05 mot_move -0.05 1mot_move -0.05 10mot_move -0.05 100mot_move -0.05 100
+DBG 197.063273 process_line: mot_move -0.05 100
+DBG 197.067590 process_command: mot_move
+ERR 197.071607 mot: push error 1 (state)
+DBG 197.385839 bar 197.385839
+DBG 197.388591 t_chip 31.253
+DBG 197.391289 vbus 21.033, vdd 10.278
+DBG 198.385960 bar 198.385960
+DBG 198.388706 t_chip 31.721
+DBG 198.391364 vbus 20.974, vdd 10.273
+DBG 199.385999 bar 199.385998
+DBG 199.388744 t_chip 31.253
+DBG 199.391400 vbus 20.954, vdd 10.273
+DBG 200.386089 bar 200.386089
+DBG 200.388837 t_chip 31.253
+DBG 200.391491 vbus 21.014, vdd 10.282
+DBG 201.386143 bar 201.386143
+DBG 201.388888 t_chip 31.253
+DBG 201.391537 vbus 20.974, vdd 10.269
+### 9.6 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 201.720592 process_line: mot_status
+DBG 201.724213 process_command: mot_status
+INF 201.728235 mot: status st=off fault=3 queued=0 done=0 pushed=2 now=202328634437 tail_end=196672868055 ref=805189371 err=-63.349 log=722
+### bad line, stop
+### exit 4
+### 20:13:41 trace and command burst (hold)
+INF 201.818205 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 201.818278 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 513 us
+### 0.3 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 202.156233 process_line: loop_end_delay 0
+DBG 202.160374 process_command: loop_end_delay
+INF 202.164640 loop end delay set to 0 clocks
+DBG 202.386174 bar 202.386174
+DBG 202.388921 t_chip 30.784
+DBG 202.391617 vbus 20.994, vdd 10.286
+### 1.0 s: send foc_trace 5 now
+ffofocfoc_foc_tfoc_trfoc_trafoc_tracfoc_tracefoc_trace foc_trace 5foc_trace 5 foc_trace 5 nfoc_trace 5 nofoc_trace 5 nowfoc_trace 5 now
+DBG 202.802082 process_line: foc_trace 5 now
+DBG 202.806135 process_command: foc_trace
+INF 202.810117 foc: trace: 1536 samples, each 0.25 ms, start now
+### 1.4 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 203.224236 process_line: foc_status
+DBG 203.227854 process_command: foc_status
+INF 203.231840 foc: not running
+DBG 203.386291 bar 203.386291
+DBG 203.389041 t_chip 31.253
+DBG 203.391727 vbus 20.974, vdd 10.273
+### 1.8 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 203.657593 process_line: mot_status
+DBG 203.661219 process_command: mot_status
+INF 203.665217 mot: status st=off fault=3 queued=0 done=0 pushed=2 now=204265620112 tail_end=196672868055 ref=805189371 err=-63.349 log=722
+### bad line, stop
+### exit 4
+### 20:13:43 speed 2 rev/s
+### 0.3 s: send foc_speed 2
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 2foc_speed 2
+DBG 204.088036 process_line: foc_speed 2
+DBG 204.091737 process_command: foc_speed
+WRN 204.095657 foc: the servo does not run (foc_start)
+DBG 204.386365 bar 204.386364
+DBG 204.389116 t_chip 31.721
+DBG 204.391805 vbus 20.974, vdd 10.269
+DBG 205.386380 bar 205.386380
+DBG 205.389125 t_chip 31.253
+DBG 205.391779 vbus 20.974, vdd 10.273
+DBG 206.386397 bar 206.386397
+DBG 206.389141 t_chip 30.784
+DBG 206.391798 vbus 20.994, vdd 10.286
+### 2.8 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 206.538142 process_line: loop_end_delay 0
+DBG 206.542276 process_command: loop_end_delay
+INF 206.546530 loop end delay set to 0 clocks
+DBG 206.743127 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 206.751498 PD request accepted
+DBG 206.751530 PD RX token 0x7 header 0x09a3 cmd 3 n 0 ext 0 (0x0000) id 4, handled in 464 us
+INF 206.819305 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 206.819360 PD RX token 0x7 header 0x0ba6 cmd 6 n 0 ext 0 (0x0000) id 5, handled in 490 us
+DBG 207.386452 bar 207.386451
+DBG 207.389198 t_chip 31.721
+DBG 207.391876 vbus 20.974, vdd 10.273
+DBG 208.386531 bar 208.386531
+DBG 208.389274 t_chip 30.784
+DBG 208.391930 vbus 20.974, vdd 10.282
+DBG 209.386589 bar 209.386589
+DBG 209.389334 t_chip 31.721
+DBG 209.391991 vbus 20.935, vdd 10.295
+DBG 210.386691 bar 210.386690
+DBG 210.389434 t_chip 31.721
+DBG 210.392089 vbus 20.994, vdd 10.282
+### 7.2 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 210.979506 process_line: foc_status
+DBG 210.983123 process_command: foc_status
+INF 210.987129 foc: not running
+DBG 211.386747 bar 211.386746
+DBG 211.389495 t_chip 30.784
+DBG 211.392175 vbus 20.994, vdd 10.269
+### 7.6 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 211.414443 process_line: loop_end_delay
+DBG 211.418408 process_command: loop_end_delay
+INF 211.422644 loop end delay 0 clocks, no MOTOR_ID loops
+DBG 211.743165 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 211.751524 PD request accepted
+DBG 211.751553 PD RX token 0x7 header 0x0da3 cmd 3 n 0 ext 0 (0x0000) id 6, handled in 460 us
+INF 211.817846 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 211.817894 PD RX token 0x7 header 0x0fa6 cmd 6 n 0 ext 0 (0x0000) id 7, handled in 477 us
+### 8.4 s: send foc_speed 0
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 0foc_speed 0
+DBG 212.156598 process_line: foc_speed 0
+DBG 212.160302 process_command: foc_speed
+WRN 212.164219 foc: the servo does not run (foc_start)
+DBG 212.386795 bar 212.386795
+DBG 212.389544 t_chip 31.253
+DBG 212.392236 vbus 20.994, vdd 10.286
+DBG 213.386901 bar 213.386901
+DBG 213.389643 t_chip 31.253
+DBG 213.392300 vbus 20.954, vdd 10.282
+DBG 214.387020 bar 214.387020
+DBG 214.389767 t_chip 31.721
+DBG 214.392418 vbus 20.994, vdd 10.286
+### exit 0
+### 20:13:53 torque 0 mA
+### 0.3 s: send foc_iq 0
+ffofocfoc_foc_ifoc_iqfoc_iq foc_iq 0foc_iq 0
+DBG 214.983532 process_line: foc_iq 0
+DBG 214.987017 process_command: foc_iq
+WRN 214.990670 foc: the servo does not run (foc_start)
+DBG 215.387110 bar 215.387110
+DBG 215.389855 t_chip 31.253
+DBG 215.392544 vbus 20.994, vdd 10.269
+### 1.3 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 215.955472 process_line: loop_end_delay 0
+DBG 215.959609 process_command: loop_end_delay
+INF 215.963866 loop end delay set to 0 clocks
+DBG 216.387132 bar 216.387131
+DBG 216.389873 t_chip 31.721
+DBG 216.392538 vbus 20.994, vdd 10.282
+DBG 216.743198 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 216.751568 PD request accepted
+DBG 216.751598 PD RX token 0x7 header 0x01a3 cmd 3 n 0 ext 0 (0x0000) id 0, handled in 461 us
+INF 216.818648 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 216.818700 PD RX token 0x7 header 0x03a6 cmd 6 n 0 ext 0 (0x0000) id 1, handled in 486 us
+DBG 217.387187 bar 217.387186
+DBG 217.389935 t_chip 31.253
+DBG 217.392611 vbus 20.974, vdd 10.295
+DBG 218.387274 bar 218.387274
+DBG 218.390021 t_chip 30.784
+DBG 218.392678 vbus 20.994, vdd 10.278
+DBG 219.387281 bar 219.387281
+DBG 219.390027 t_chip 31.253
+DBG 219.392681 vbus 20.994, vdd 10.282
+### 5.7 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 220.370107 process_line: foc_status
+DBG 220.373724 process_command: foc_status
+INF 220.377727 foc: not running
+DBG 220.387296 bar 220.387295
+DBG 220.390046 t_chip 30.784
+DBG 220.392722 vbus 20.994, vdd 10.269
+### 6.1 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 220.806624 process_line: loop_end_delay
+DBG 220.810587 process_command: loop_end_delay
+INF 220.814826 loop end delay 0 clocks, no MOTOR_ID loops
+DBG 221.387299 bar 221.387299
+DBG 221.390045 t_chip 30.784
+DBG 221.392717 vbus 20.974, vdd 10.290
+### exit 0
+DBG 221.743267 PD Request 0x7348343c: PDO 7 PPS, 21000mV, 3000mA, target 0mV
+DBG 221.751643 PD request accepted
+DBG 221.751672 PD RX token 0x7 header 0x05a3 cmd 3 n 0 ext 0 (0x0000) id 2, handled in 460 us
+INF 221.817980 PD PS_RDY, SPR PPS contract established, PDO 7, 21000 mV, 3000 mA
+DBG 221.818033 PD RX token 0x7 header 0x07a6 cmd 6 n 0 ext 0 (0x0000) id 3, handled in 486 us
+### 0.3 s: send stop
+sststostopstop
+DBG 221.913774 process_line: stop
+DBG 221.916865 process_command: stop
+DBG 221.920233 loop state request off
+DBG 222.387366 bar 222.387366
+DBG 222.390111 t_chip 32.189
+DBG 222.392799 vbus 20.954, vdd 10.290
+### 1.8 s: send state
+sststastatstatestate
+DBG 223.365347 process_line: state
+DBG 223.368524 process_command: state
+INF 223.371985 loop state off, zero calibration valid, TMC6200 enabled
+DBG 223.387401 bar 223.387401
+DBG 223.390149 t_chip 30.784
+DBG 223.392820 vbus 20.974, vdd 10.273
+### exit 0
+### 20:14:03 port 2 (board 1) on
+### board 1 port after 1 s: /dev/cu.usbmodem12201
+port 2: enabled 1, VBUS 15.00 V, 22 mA

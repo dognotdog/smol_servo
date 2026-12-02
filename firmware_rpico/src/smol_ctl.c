@@ -18,14 +18,16 @@
  * Shared LQG controller. See smol_ctl.h, notes/foc-servo.md and notes/stage2-lqg-plan.md.
  *
  * Frames and output: the same as smol_motor_dyn.c (theta_e = np theta_enc - theta0, Park i_d = i1 cos + i2 sin, i_q = -i1 sin + i2 cos, torque k_t i_q, k_t = np psi_m).
- * All 3 terminals stay in cc 25..1225 (the range of the offset table), thus |u| <= 0.68 VBUS (2-phase) or 0.55 VBUS (3-phase). The terminal currents come from the valid samples (smol_isense_sel.h):
- * both samples in cc 409..857, one sample outside, with its sample time in the skew correction. The same method as the stage 2 tests.
+ * All 3 terminals stay in cc 25..1225 (the range of the offset table), thus |u| <= 0.68 VBUS (2-phase) or 0.55 VBUS (3-phase). Each valid current sample (smol_isense_sel.h: both samples in cc 409..857,
+ * one sample outside) is a measurement of the current filter.
  *
- * Controller: LQG. All estimates are in the loop on core 1. Core 0 calculates the steady-state current filter gains, the LQR gains and the filter noise values (smol_ctl_prepare, smol_lqg.c). No PI loops and no angle PLL.
+ * Controller: LQG. All estimates are in the loop on core 1. Core 0 calculates the LQR gains, the filter model coefficients and the noise values (smol_ctl_prepare, smol_lqg.c). No PI loops and no angle PLL.
  * - Decoupling and EMF as feedforward: u_d = v_d - w_e L i_q, u_q = v_q + w_e (L i_d + psi). The model for v is then linear: L di/dt = v - R i.
- * - Current filters, q and d axis, state [i (A), v_e (V)]: L di/dt = v + v_e - R i, measurement i. Steady-state gains (the same for both axes).
+ * - Current filter (notes/foc-servo.md 9), state [i_d, v_ed, i_q, v_eq, b] at the mean sample time t_m of the loop: L di/dt = v + v_e - R i on each axis, b: an offset common to all samples.
  *   v_e: the voltage error (random walk): dead time, R error, EMF error. Without v_e, a model error gives a constant innovation and thus a position offset at hold.
- *   Input: the decoupled voltage of the last loop (one loop output delay).
+ *   Input: the decoupled voltages of the loops (one loop output delay), at most 2 in each interval, exact zero-order hold. Covariance in each loop.
+ *   Measurement: one for each terminal, the valid sample or the mean of both samples. Sample: z = c_p . R(theta at the sample time) i(sample time) + b. The update in the information form on [i_d, i_q, b] (Woodbury form for the 5 x 5 covariance).
+ *   The controller uses the prediction of the posterior to the state time t_s.
  * - Mechanical Kalman filter, state [theta (rad), w (rad/s), i_l (A), delta = J / J_0 - 1] (notes/foc-servo.md 7):
  *   J dw/dt = k_t (i_q - i_known - i_l). The model uses the estimate J^ = J_0 (1 + delta^): dw/dt = (k_t / J^) (i_q - i_known - i_l) - ((J - J^) / J^) a_ref.
  *   The J error acts as the torque -(J - J^) alpha, and alpha is approx. the reference acceleration a_ref (no sensor noise). Thus the J sensitivity is d(dw/dt)/d(delta) = -a_ref / (1 + delta^):
@@ -36,8 +38,7 @@
  *   Encoder variance R = (kf_x)^2 + (w T_s)^2 / 12: the ANGLEUNC sample period (T_s = kf_xs, default 90 us) gives a sawtooth angle error of 0..w T_s.
  *   Its mean (the mean sample age, 45 us of delay) is in the encoder age, its variance is the speed term. The error is correlated over approx. 2 loops (the filter assumes white noise).
  * - Times (smol_servo_loop_timing, notes/timing-review.md): the state is at t_s = output time - 1.5 loops (+33.5 us after the loop wrap). t_enc = encoder age + t_s (204 us, with the 45 us mean ANGLEUNC sample age).
- *   The currents are at the mean sample time, t_ci = t_s + mean current age (60.1 us) before the state: the current transform uses the angle at that time, with the skew correction of the terminals (skew).
- *   The current filters compare the measurement with the estimate at the measurement time (i_delay): the linear interpolation of the posterior of the last loop and the a priori estimate.
+ *   The mean sample time t_m is t_ci = t_s + mean current age (60.1 us) before the state (i_delay). The current filter uses the angle of the mechanical estimate at t_m, and each sample at its own time (skew).
  * - LQR (designed at J_0) on z = [i - i_ref, p - p_ref, theta - theta_ref, w - w_ref] (p: the voltage of the last loop, p_ref = R i_ref), d axis z = [i_d, p_d].
  *   In the form i_dem = i_ref - (J / J_0) (f2 e_theta + f3 e_w) / g, v = g i_dem - f0 i - f1 (p + v_e) - v_e (g = f0 + R (1 + f1)): this is the same law on p + v_e, and i_dem gets the limit i_max.
  *   i_ref = J a_ref / k_t + i_known + i_l (estimated), J = J_0 (1 + delta) (estimated). The factor J / J_0 keeps the closed loop motion of the J_0 design.
@@ -76,31 +77,18 @@ static bool _sin_ready;
 /**
  * Core 1 helpers (the same as smol_motor_dyn.c)
  */
-static inline float __not_in_flash_func(_wrap1)(float ph) {
-	int32_t k = (int32_t)ph;
-	ph -= (float)k;
-	if (ph < 0.0f)
-		ph += 1.0f;
-	if (ph >= 1.0f)
-		ph -= 1.0f;
-	return ph;
-}
-
-static inline void __not_in_flash_func(_sincos)(float ph, float* s, float* c) {
-	const float x = _wrap1(ph) * (float)CTL_SIN_N;
-	uint32_t i = (uint32_t)x;
-	if (i >= CTL_SIN_N)
-		i = CTL_SIN_N - 1u;
-	const float f = x - (float)i;
-	*s = _sin_tab[i] + f * (_sin_tab[i + 1u] - _sin_tab[i]);
-	float xc = x + (float)(CTL_SIN_N / 4u);
-	if (xc >= (float)CTL_SIN_N)
-		xc -= (float)CTL_SIN_N;
-	uint32_t j = (uint32_t)xc;
-	if (j >= CTL_SIN_N)
-		j = CTL_SIN_N - 1u;
-	const float g = xc - (float)j;
-	*c = _sin_tab[j] + g * (_sin_tab[j + 1u] - _sin_tab[j]);
+/**
+ * sin and cos of a phase u in Q32 (2^32 = 1 rev): the table index is the top 10 bits, the interpolation fraction the low 22 bits. The cos index is the sin index plus a quarter rev (mod 1024).
+ * No wrap and no branches: the integer phase wraps by itself.
+ */
+_Static_assert(CTL_SIN_N == 1024u, "_sincos: 10 index bits");
+static __force_inline void _sincos(uint32_t u, float* s, float* c) {
+	const uint32_t i = u >> 22;
+	const float f = (float)(u & 0x3fffffu) * (1.0f / 4194304.0f);
+	const float* const ts = &_sin_tab[i];
+	const float* const tc = &_sin_tab[(i + CTL_SIN_N / 4u) & (CTL_SIN_N - 1u)];
+	*s = ts[0] + f * (ts[1] - ts[0]);
+	*c = tc[0] + f * (tc[1] - tc[0]);
 }
 
 static inline float __not_in_flash_func(_sqrt)(float x) {
@@ -126,9 +114,8 @@ static inline float __not_in_flash_func(_clampf)(float x, float lim) {
 }
 
 static float __not_in_flash_func(_inl)(uint32_t raw14) {
-	const float ph = (float)raw14 * (1.0f / (float)CTL_CPT);
 	float s1, c1;
-	_sincos(ph, &s1, &c1);
+	_sincos(raw14 << 18, &s1, &c1);
 	// harmonics 2 and 4 from the double-angle formulas: one _sincos call
 	const float c2 = c1 * c1 - s1 * s1, s2 = 2.0f * s1 * c1;
 	const float c4 = c2 * c2 - s2 * s2, s4 = 2.0f * s2 * c2;
@@ -176,12 +163,37 @@ static void __not_in_flash_func(_est_add)(float d) {
 	_s.est_f = f - (float)k;
 }
 
-// mechanical angle of the estimate, advanced by adv_s, times np, minus off (rev): an electrical angle
-static float __not_in_flash_func(_el_phase)(float adv_s, float off_rev) {
-	const uint32_t mi = (uint32_t)_s.est_i & 0x3fffu;
-	const uint32_t x = (_k.np * mi) & 0x3fffu;
-	const float ph = ((float)x + (float)_k.np * (_s.est_f + _s.w * adv_s * _k.r2c)) * (1.0f / (float)CTL_CPT) - off_rev;
-	return _wrap1(ph);
+// clamp to +-lim without branches (VMAXNM, VMINNM). A NaN gives -lim.
+static __force_inline float _clampf_nm(float x, float lim) {
+#if defined(__arm__) && defined(__ARM_FP)
+	const float nl = -lim;
+	__asm("vmaxnm.f32 %0, %0, %1\n\tvminnm.f32 %0, %0, %2" : "+t"(x) : "t"(nl), "t"(lim));
+	return x;
+#else
+	return (x > -lim) ? ((x < lim) ? x : lim) : -lim;
+#endif
+}
+
+/**
+ * Electrical angle in Q32 (2^32 = 1 rev): np times the mechanical angle of the estimate, advanced by adv_s, minus theta0.
+ * - integer part: np est_i counts, shifted by 18 (16384 counts = 2^32). The mod 2^32 wrap is the mod 1 rev wrap.
+ * - the rest (est_f plus the advance, counts): in float, times np 2^18, clamped to +-0.49 rev. Thus np w adv must stay below pi
+ *   (advance 279 us: 225 rad/s at np 50, 2815 rad/s at np 4). The clamp limits a wrong value (a NaN gives -0.49 rev).
+ */
+#define CTL_Q32_REST_MAX (0.49f * 4294967296.0f)
+static __force_inline uint32_t _el_phase(float adv_s) {
+	const uint32_t xi = ((uint32_t)_s.est_i * _k.np) << 18;
+	const float r = _clampf_nm(_k.np_q18 * (_s.est_f + _s.w * adv_s * _k.r2c), CTL_Q32_REST_MAX);
+	return xi + (uint32_t)(int32_t)r - _k.th0_q;
+}
+
+// core 0: the Q32 phase constants (th0_q, np_q18, det_dq) from theta0, np and det_dph
+static void _phase_consts(void) {
+	const double t = (double)_k.theta0 - floor((double)_k.theta0);
+	_k.th0_q = (uint32_t)(uint64_t)llround(t * 4294967296.0);
+	_k.np_q18 = (float)_k.np * 262144.0f;
+	const double d = (double)_k.det_dph - floor((double)_k.det_dph);
+	_k.det_dq = (uint32_t)(uint64_t)llround(d * 4294967296.0);
 }
 
 // Kalman start: angle from the encoder (INL removed), all other states and the last voltages zero, delta 0 (J = J_0), the start covariance
@@ -191,8 +203,6 @@ void __not_in_flash_func(smol_ctl_kf_init)(void) {
 	if (_s.have_ref)
 		_est_add(-_inl(_s.raw14));
 	_s.kq = 0.0f;
-	_s.kq_post = 0.0f;
-	_s.kd_post = 0.0f;
 	_s.w = 0.0f;
 	_s.kl = 0.0f;
 	_s.dj = 0.0f;
@@ -201,6 +211,27 @@ void __not_in_flash_func(smol_ctl_kf_init)(void) {
 	_s.ved = 0.0f;
 	_s.p_q = 0.0f;
 	_s.p_d = 0.0f;
+	// current filter: the weight of each sample from its variance in the baseline window (at least r_min) plus the model error r_add. Start covariance (notes/foc-servo.md 9).
+	// One measurement for each terminal: one valid sample (weight 1 / r) or the mean of both (variance (r0 + r1) / 4, independent samples).
+	float rm = 0.0f;
+	for (int p = 0; p < SMOL_SERVO_PHASES; ++p) {
+		const float r0 = __builtin_fmaxf(_s.base_var[p][0], _k.r_min) + _k.r_add;
+		const float r1 = __builtin_fmaxf(_s.base_var[p][1], _k.r_min) + _k.r_add;
+		_s.cw[p][0] = 0.0f;
+		_s.cw[p][SMOL_ISENSE_S0] = 1.0f / r0;
+		_s.cw[p][SMOL_ISENSE_S1] = 1.0f / r1;
+		_s.cw[p][SMOL_ISENSE_BOTH] = 4.0f / (r0 + r1);
+		rm += r0 + r1;
+	}
+	rm *= 1.0f / (2.0f * (float)SMOL_SERVO_PHASES);
+	_s.ci_d = 0.0f;
+	_s.ci_q = 0.0f;
+	_s.cb = 0.0f;
+	// diagonal (0 i_d, 5 v_ed, 9 i_q, 12 v_eq, 14 b), the other entries 0. No zero loops: GCC makes a memset call of them (flash).
+	for (int i = 0; i < 15; ++i)
+		_s.cP[i] = ((i == 0) || (i == 9) || (i == 14)) ? rm : (((i == 5) || (i == 12)) ? _g.cp0_e : 0.0f);
+	_s.ph_d[0] = _s.ph_d[1] = _s.ph_d[2] = _s.ph_d[3] = 0.0f;
+	_s.ph_q[0] = _s.ph_q[1] = _s.ph_q[2] = _s.ph_q[3] = 0.0f;
 	for (int i = 0; i < 10; ++i)
 		_s.P[i] = _g.p0[i];
 	_s.p33_c = 0.0f;
@@ -225,20 +256,9 @@ void __not_in_flash_func(smol_ctl_kf_init)(void) {
 }
 
 /**
- * Kalman measurement update. iq_m, id_m: measured currents in the a priori frame.
- * Current filters (q and d, steady-state gains): [i, v_e], y = i.
- * Mechanical filter [theta, w, i_l, delta], y = theta - t_enc w (the encoder angle, INL removed). One scalar update, P = P - P H^T H P / S.
+ * Mechanical filter measurement update: [theta, w, i_l, delta], y = theta - t_enc w (the encoder angle, INL removed). One scalar update, P = P - P H^T H P / S.
  */
-static void __not_in_flash_func(_kf_update)(float iq_m, float id_m) {
-	// the estimate at the measurement time (i_lag loops before the state): on the line through the posterior of the last loop and the a priori estimate
-	// (i_lag > 1 is an extrapolation past the last posterior, approx. 1.2 loops with the default timing)
-	const float f = _g.i_lag;
-	const float yi = iq_m - (_s.kq - f * (_s.kq - _s.kq_post));
-	_s.kq += _g.ke_k[0] * yi;
-	_s.ve += _g.ke_k[1] * yi;
-	const float yd = id_m - (_s.kd - f * (_s.kd - _s.kd_post));
-	_s.kd += _g.ke_k[0] * yd;
-	_s.ved += _g.ke_k[1] * yd;
+static void __not_in_flash_func(_kf_update)(void) {
 	if (!(_s.valid && _s.have_ref))
 		return;
 	const float te = _g.t_enc;
@@ -299,8 +319,6 @@ static void __not_in_flash_func(_kf_update)(float iq_m, float id_m) {
 static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float sw, float q_j, float q_a) {
 	const float t = CTL_DT;
 	const float i0 = _s.kq;
-	_s.kq_post = _s.kq;
-	_s.kd_post = _s.kd;
 	_s.kq = _g.ke_a * _s.kq + _g.ke_b * (_s.p_q + _s.ve);
 	_s.kd = _g.ke_a * _s.kd + _g.ke_b * (_s.p_d + _s.ved);
 	float m = 0.5f * (i0 + _s.kq) - i_known - _s.kl;
@@ -396,15 +414,16 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float s
 		P[9] = s9;
 	}
 	// at a_ref = 0 the encoder gives no J information, and P33 increases with the random walk q_r. Limit: P33 <= p33_max (the start value j_sd^2).
-	// The scale D P D with D = diag(1, 1, 1, s) keeps P positive definite.
-	if (P[9] > _g.p33_max) {
-		const float sc = _sqrt(_g.p33_max / P[9]);
-		P[3] *= sc;
-		P[6] *= sc;
-		P[8] *= sc;
-		P[9] = _g.p33_max;
-		_s.p33_c = 0.0f;
-	}
+	// The scale D P D with D = diag(1, 1, 1, s) keeps P positive definite. Calculated in each loop (s = 1 below the limit): the same work in each loop.
+	const float p9 = P[9];
+	const bool over = (p9 > _g.p33_max);
+	const float q = _g.p33_max / p9;
+	const float sc = _sqrt(over ? q : 1.0f);
+	P[3] *= sc;
+	P[6] *= sc;
+	P[8] *= sc;
+	P[9] = over ? _g.p33_max : p9;
+	_s.p33_c = over ? 0.0f : _s.p33_c;
 }
 
 // friction as a current (A) at the speed w (rad/s): Coulomb part drag_c, linear in w below drag_ws, and the viscous part drag_b. sw: its derivative (A per rad/s).
@@ -423,7 +442,7 @@ static inline float __not_in_flash_func(_drag)(float w, float* sw) {
 
 // output frame of this loop (after the measurement update, before the prediction): the electrical angle at the output time
 void __not_in_flash_func(smol_ctl_frame)(void) {
-	_s.fr_ph = _el_phase(_k.t_out, _k.theta0);
+	_s.fr_ph = _el_phase(_k.t_out);
 	_sincos(_s.fr_ph, &_s.fr_s, &_s.fr_c);
 }
 
@@ -441,7 +460,7 @@ float __not_in_flash_func(smol_ctl_det_y)(void) {
 		c4 = c2 * c2 - s2 * s2;
 	}
 	else
-		_sincos(_k.det_h * _wrap1(_s.fr_ph + _k.det_dph), &s4, &c4);
+		_sincos(_k.det_h * (_s.fr_ph + _k.det_dq), &s4, &c4);
 	const float s8 = 2.0f * s4 * c4, c8 = c4 * c4 - s4 * s4;
 	return _k.h_a[0] * s1 + _k.h_b[0] * c1 + _k.h_a[1] * s2 + _k.h_b[1] * c2 + _k.h_a[2] * s4 + _k.h_b[2] * c4 + _k.h_a[3] * s8 + _k.h_b[3] * c8;
 }
@@ -578,10 +597,6 @@ static int _design(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, smol_ct
 			qd2[a * 2 + b] = qc2[a * 2 + b] * t + (aq + qa) * t * t * 0.5;
 		}
 	}
-	const double h2[2] = {1, 0};
-	const double rki = (double)c->kf_i * (double)c->kf_i;
-	double ke[2];
-	const int n_ke = smol_lqg_kalman(2, 1, a2, h2, qd2, &rki, ke);
 	// LQR q axis on z = [i, p, theta, w]
 	const double az[16] = {
 		ad[0], bd[0], 0, 0,
@@ -601,18 +616,37 @@ static int _design(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, smol_ct
 	const double qz2[4] = {1.0 / (ei * ei), 0, 0, 0};
 	double fc[2];
 	const int n_lc = smol_lqg_lqr(2, 1, ac2, bz2, qz2, &rz, fc);
-	if ((n_ke < 0) || (n_lq < 0) || (n_lc < 0)) {
-		err_println("%s: LQG design: no Riccati solution (Kalman current %d, LQR q %d, current %d)", tag, n_ke, n_lq, n_lc);
+	if ((n_lq < 0) || (n_lc < 0)) {
+		err_println("%s: LQG design: no Riccati solution (LQR q %d, current %d)", tag, n_lq, n_lc);
 		return -1;
 	}
 	g->j_kt = (float)(j / kt);
 	g->c0 = (float)(kt / j);
 	g->ke_a = (float)ad[0];
 	g->ke_b = (float)bd[0];
-	g->ke_k[0] = (float)ke[0];
-	g->ke_k[1] = (float)ke[1];
-	const double i_age = ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
-	g->i_lag = c->i_delay ? (float)((t_s + 1e-9 * i_age) / t) : 0.0f;
+	// sample-wise current filter (notes/foc-servo.md 9): tau = t_ci = (km + phi) T from the mean sample time t_m to the state time t_s (smol_ctl_prepare sets t_ci and km).
+	// Zero-order hold of L di/dt = v + v_e - R i over h: i+ = al(h) i + be(h) (v + v_e), al = exp(-R h / L), be = (1 - al) / R.
+	const double tau = (double)_k.t_ci;
+	const double phi = tau / t - (double)_k.km;
+	const double h1 = phi * t, h2 = (1.0 - phi) * t, hm = (double)_k.km * t;
+#define CTL_AL(h) exp(-r * (h) / l)
+#define CTL_BE(h) ((r > 1e-9) ? -expm1(-r * (h) / l) / r : (h) / l)
+	// t_m(k-1) -> t_m(k): phi T with p(k-km-3), then (1 - phi) T with p(k-km-2)
+	g->kp_a = (float)(CTL_AL(h2) * CTL_BE(h1));
+	g->kp_b = (float)CTL_BE(h2);
+	// t_m(k) -> t_s(k): phi T with p(k-km-2), then km T with p(k-km-1)
+	g->kc_a = (float)CTL_AL(tau);
+	g->kc_b = (float)CTL_BE(tau);
+	g->kc_ua = (float)(CTL_AL(hm) * CTL_BE(h1));
+	g->kc_ub = (float)CTL_BE(hm);
+#undef CTL_AL
+#undef CTL_BE
+	// process noise per loop of each axis [i, v_e] (Qd above), b random walk, start variance of v_e: kf_v^2
+	g->cq_ii = (float)qd2[0];
+	g->cq_ie = (float)qd2[1];
+	g->cq_ee = (float)qd2[3];
+	g->cq_b = (float)((double)c->kf_b * (double)c->kf_b * t);
+	g->cp0_e = (float)((double)c->kf_v * (double)c->kf_v);
 	g->t_enc = (float)t_enc;
 	// mechanical filter noise per loop: the torque current noise on w (at J_0, core 1 multiplies by (J_0 / J^)^2), and the theta terms of Qc T + (A Qc + Qc A^T) T^2 / 2 + A Qc A^T T^3 / 3
 	const double qw = st * (kt / j) * (kt / j) * t;
@@ -652,8 +686,10 @@ static int _design(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, smol_ct
 	g->lc_g = (float)(fc[0] + r * (1.0 + fc[1]));
 	if (!verbose)
 		return 0;
-	info_println("%s: LQG: current filter (%d doubling steps): K i %.4f, v_e %.4g. Mechanical filter [theta, w, i_l, delta]: t_enc %.1f us, J_0 %.1f g cm^2, J estimate %s, delta sd %.2f, random walk %.3f / sqrt(s)", tag,
-		n_ke, ke[0], ke[1], 1e6 * t_enc, 1e7 * j, c->j_adapt ? "on" : "off (j_adapt 0)", j_sd, c->j_adapt ? (double)c->kf_j : 0.0);
+	info_println("%s: LQG: current filter: each valid sample, state [i_d, v_ed, i_q, v_eq, b] at the mean sample time (%.1f us before the state). Process noise per loop: i %.1f mA, v_e %.2f mV, b %.2f mA. Sample noise: the baseline window plus kf_i %.3f A",
+		tag, 1e6 * tau, 1e3 * sqrt(qd2[0]), 1e3 * sqrt(qd2[3]), 1e3 * sqrt((double)g->cq_b), (double)c->kf_i);
+	info_println("%s: LQG: mechanical filter [theta, w, i_l, delta]: t_enc %.1f us, J_0 %.1f g cm^2, J estimate %s, delta sd %.2f, random walk %.3f / sqrt(s)", tag,
+		1e6 * t_enc, 1e7 * j, c->j_adapt ? "on" : "off (j_adapt 0)", j_sd, c->j_adapt ? (double)c->kf_j : 0.0);
 	info_println("%s: LQG: process voltage noise kf_v %.3f V and the terminal edge jitter %.1f mV per loop (TMC6200 synchronization, sd %.1f ns per edge); output time sd %.1f ns (TMC6200 clock and analog delay)", tag,
 		(double)c->kf_v, 1e3 * v_jit, (double)lt.edge_jitter_ns, (double)lt.u_time_sd_ns);
 	if (c->j_adapt && c->j_cal)
@@ -663,40 +699,222 @@ static int _design(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, smol_ct
 	return 0;
 }
 
+#ifdef SMOL_CTL_BENCH
+static volatile uint32_t _bm[8];
+#define CTL_BM(i) (_bm[i] = (*(volatile uint32_t*)0xE0001004u))
+#else
+#define CTL_BM(i) ((void)0)
+#endif
+// information sums of the measurements on M = {i_d, i_q, b} (_cf_update step 2): J (upper part) and g
+typedef struct {
+	float j00, j01, j02, j11, j12, j22, g0, g1, g2;
+} _cf_inf_t;
+
+// prior of the sample step: x (i_d, i_q), m = v_e + ua - R x, n = ub - ua (d, q; ua = p(k-km-2), ub = p(k-km-1)), the offset b.
+// The current at t_m + delta: kk x + kdl v_e + (kdl - keb) ua + keb ub = x + kdl m + keb n (kk = 1 - R kdl).
+typedef struct {
+	float xd, xq, md, mq, nd, nq, xb;
+} _cf_vec_t;
+
+/**
+ * One measurement of terminal p (p: a constant after inlining): one valid sample, or the mean of both. The same work for each case (the constants km_t[p][ok]).
+ * Direction at t_m: hm = (c_p . R(theta) e_d, c_p . R(theta) e_q). At the angle e = w_e ka after t_m: h = cos e hm + sin e hm_perp, hm_perp = (hq, -hd).
+ * Second order in the angle (error < 2e-4 for |e| <= 0.1 rad: 4800 rad/s electrical at 21 us): sin e = e, cos e = 1 - (w_e^2 / 2) kb2.
+ * The mean of both samples: h = cos(w_e kds) R(w_e kdt) hm (kb2 = kdt^2 + kds^2), dh = (h_1 - h_0) / 2 = w_e kds h_perp (kg).
+ * The current at the sample: i_j = x + kdl_j m + keb_j n (_cf_vec_t), its factor of x is kk_j.
+ * One sample j: z^ = h_j . i_j + b, H = (kk_j h_j, 1).
+ * The mean of both: z^ = (h_0 . i_0 + h_1 . i_1) / 2 + b = h . im + dh . di + b, H = (kk h + dkk dh, 1), im the current at the mean constants,
+ * di = dkl m + dkb n (half differences). dh = 0 for one sample.
+ */
+static __force_inline void _cf_term(_cf_inf_t* f, uint32_t p, float cm, float sm, float we, float hw2, const float amps[SMOL_SERVO_PHASES][2], const float r[SMOL_SERVO_PHASES][2], uint8_t ok, const _cf_vec_t* v) {
+	const float c1 = _k.kc[p][0], c2 = _k.kc[p][1];
+	const float hdm = c1 * cm + c2 * sm, hqm = c2 * cm - c1 * sm;
+	const uint32_t k = ok & 3u;
+	const smol_ctl_tmeas_t* const t = &_k.km_t[p][k];
+	const float e = we * t->ka;
+	const float c = 1.0f - hw2 * t->kb2;
+	const float hd = c * hdm + e * hqm, hq = c * hqm - e * hdm;
+	const float fe = we * t->kg;
+	const float dhd = fe * hq, dhq = -fe * hd;
+	const float isd = v->xd + t->kdl * v->md + t->keb * v->nd;
+	const float isq = v->xq + t->kdl * v->mq + t->keb * v->nq;
+	const float dl = _k.dkl[p], db = _k.dkb[p], dk = _k.dkk[p];
+	const float did = dl * v->md + db * v->nd, diq = dl * v->mq + db * v->nq;
+	const float z0 = amps[p][0] - _s.base[p][0] - r[p][0];
+	const float z1 = amps[p][1] - _s.base[p][1] - r[p][1];
+	const float z = t->za * z0 + t->zb * z1;
+	const float nu = z - (hd * isd + hq * isq + dhd * did + dhq * diq + v->xb);
+	const float h0 = t->kk * hd + dk * dhd, h1 = t->kk * hq + dk * dhq;
+	const float w = _s.cw[p][k];
+	const float wh0 = w * h0, wh1 = w * h1;
+	f->j00 += wh0 * h0;
+	f->j01 += wh0 * h1;
+	f->j02 += wh0;
+	f->j11 += wh1 * h1;
+	f->j12 += wh1;
+	f->j22 += w;
+	f->g0 += wh0 * nu;
+	f->g1 += wh1 * nu;
+	f->g2 += w * nu;
+}
+
+/**
+ * Sample-wise current filter (notes/foc-servo.md 9). The same work in each loop: a sample that is not valid has the weight 0.
+ * 1. Prediction of the posterior of the last loop (at t_m(k-1)) to t_m(k): i+ = ke_a i + ke_b v_e + kp_a p(k-km-3) + kp_b p(k-km-2) on each axis, P+ = F P F^T + Q.
+ * 2. Information of the measurements on [i_d, i_q, b]: J = sum w h h^T, g = sum w h nu. One measurement for each terminal (_cf_term): the valid sample, or the mean of both samples.
+ *    Sample j of terminal p at t_m + delta: z = amps - base - ripple, z^ = (h_d, h_q) . i(t_m + delta) + b,
+ *    i(t_m + delta) = kk i + kdl v_e^ + (kdl - keb) p(k-km-2) + keb p(k-km-1) (v_e^: the prior, no information on v_e from the slope),
+ *    h = (kk h_d, kk h_q, 1), (h_d, h_q) = (c_p . R(theta) e_d, c_p . R(theta) e_q) at the angle of the sample: the angle at t_m, turned by w_e kdt[p] (terminal) and -+ w_e kds (sample 0, 1), second order in the angle.
+ *    The mean: z = (z_0 + z_1) / 2, z^ and h the means of the two samples, the weight 4 / (r_0 + r_1) (independent sample noise).
+ * 3. Update (Woodbury form, M = {i_d, i_q, b}): A = I + J S (S = P_MM), x+ = x- + P_:M A^-1 g, P+ = P - P_:M (A^-1 J) P_M:. The same result as a scalar update of each measurement in turn.
+ * 4. State of the controller at t_s: i_s = kc_a i + kc_b v_e + kc_ua p(k-km-2) + kc_ub p(k-km-1).
+ * Returns the angle at t_m (s, c) for the fixed-frame output.
+ */
+static void __not_in_flash_func(_cf_update)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, float* s_m, float* c_m) {
+	CTL_BM(0);
+	const uint32_t km = _k.km;
+	// 1. prediction to t_m(k)
+	const float fa = _g.ke_a, fb = _g.ke_b;
+	float* const P = _s.cP;
+	const float ed = _s.ved, eq = _s.ve, xb = _s.cb;
+	const float xd = fa * _s.ci_d + fb * ed + _g.kp_a * _s.ph_d[km + 2u] + _g.kp_b * _s.ph_d[km + 1u];
+	const float xq = fa * _s.ci_q + fb * eq + _g.kp_a * _s.ph_q[km + 2u] + _g.kp_b * _s.ph_q[km + 1u];
+	float n00, n01, n02, n03, n04, n11, n12, n13, n14, n22, n23, n24, n33, n34, n44;
+	{
+		const float p00 = P[0], p01 = P[1], p02 = P[2], p03 = P[3], p04 = P[4], p11 = P[5], p12 = P[6], p13 = P[7], p14 = P[8];
+		const float p22 = P[9], p23 = P[10], p24 = P[11], p33 = P[12], p34 = P[13], p44 = P[14];
+		const float g02 = fa * p02 + fb * p12, g03 = fa * p03 + fb * p13;
+		n00 = fa * (fa * p00 + fb * p01) + fb * (fa * p01 + fb * p11) + _g.cq_ii;
+		n01 = fa * p01 + fb * p11 + _g.cq_ie;
+		n02 = fa * g02 + fb * g03;
+		n03 = g03;
+		n04 = fa * p04 + fb * p14;
+		n11 = p11 + _g.cq_ee;
+		n12 = fa * p12 + fb * p13;
+		n13 = p13;
+		n14 = p14;
+		n22 = fa * (fa * p22 + fb * p23) + fb * (fa * p23 + fb * p33) + _g.cq_ii;
+		n23 = fa * p23 + fb * p33 + _g.cq_ie;
+		n24 = fa * p24 + fb * p34;
+		n33 = p33 + _g.cq_ee;
+		n34 = p34;
+		n44 = p44 + _g.cq_b;
+	}
+	CTL_BM(1);
+	// 2. information of the samples. The angle at t_m, the electrical speed.
+	float sm, cm;
+	_sincos(_el_phase(-_k.t_ci), &sm, &cm);
+	*s_m = sm;
+	*c_m = cm;
+	const float we = (float)_k.np * _s.w;
+	const float hw2 = 0.5f * we * we;
+	// the voltages of the sample interval (d, q)
+	const float uad = _s.ph_d[km + 1u], ubd = _s.ph_d[km], uaq = _s.ph_q[km + 1u], ubq = _s.ph_q[km];
+	CTL_BM(2);
+	float r[SMOL_SERVO_PHASES][2];
+	smol_isense_ripple(sel, &_k.rip, r);
+	CTL_BM(3);
+	_cf_inf_t f = {0};
+	const float rr = _k.r;
+	const _cf_vec_t v = {xd, xq, ed + uad - rr * xd, eq + uaq - rr * xq, ubd - uad, ubq - uaq, xb};
+	_cf_term(&f, 0u, cm, sm, we, hw2, amps, r, sel->ok[0], &v);
+	_cf_term(&f, 1u, cm, sm, we, hw2, amps, r, sel->ok[1], &v);
+	_cf_term(&f, 2u, cm, sm, we, hw2, amps, r, sel->ok[2], &v);
+	const float j00 = f.j00, j01 = f.j01, j02 = f.j02, j11 = f.j11, j12 = f.j12, j22 = f.j22, g0 = f.g0, g1 = f.g1, g2 = f.g2;
+	CTL_BM(4);
+	// 3. A = I + J S, S = P_MM (M: i_d 0, i_q 2, b 4)
+	const float s00 = n00, s01 = n02, s02 = n04, s11 = n22, s12 = n24, s22 = n44;
+	const float a00 = 1.0f + j00 * s00 + j01 * s01 + j02 * s02;
+	const float a01 = j00 * s01 + j01 * s11 + j02 * s12;
+	const float a02 = j00 * s02 + j01 * s12 + j02 * s22;
+	const float a10 = j01 * s00 + j11 * s01 + j12 * s02;
+	const float a11 = 1.0f + j01 * s01 + j11 * s11 + j12 * s12;
+	const float a12 = j01 * s02 + j11 * s12 + j12 * s22;
+	const float a20 = j02 * s00 + j12 * s01 + j22 * s02;
+	const float a21 = j02 * s01 + j12 * s11 + j22 * s12;
+	const float a22 = 1.0f + j02 * s02 + j12 * s12 + j22 * s22;
+	// A^-1 = adj(A) / det(A). det(A) = det(I + J S) >= 1 (J, S positive semidefinite).
+	const float c00 = a11 * a22 - a12 * a21, c01 = a02 * a21 - a01 * a22, c02 = a01 * a12 - a02 * a11;
+	const float c10 = a12 * a20 - a10 * a22, c11 = a00 * a22 - a02 * a20, c12 = a02 * a10 - a00 * a12;
+	const float c20 = a10 * a21 - a11 * a20, c21 = a01 * a20 - a00 * a21, c22 = a00 * a11 - a01 * a10;
+	const float di = 1.0f / (a00 * c00 + a01 * c10 + a02 * c20);
+	// u = A^-1 g
+	const float u0 = di * (c00 * g0 + c01 * g1 + c02 * g2);
+	const float u1 = di * (c10 * g0 + c11 * g1 + c12 * g2);
+	const float u2 = di * (c20 * g0 + c21 * g1 + c22 * g2);
+	// T = A^-1 J (symmetric: the upper part)
+	const float t00 = di * (c00 * j00 + c01 * j01 + c02 * j02);
+	const float t01 = di * (c00 * j01 + c01 * j11 + c02 * j12);
+	const float t02 = di * (c00 * j02 + c01 * j12 + c02 * j22);
+	const float t11 = di * (c10 * j01 + c11 * j11 + c12 * j12);
+	const float t12 = di * (c10 * j02 + c11 * j12 + c12 * j22);
+	const float t22 = di * (c20 * j02 + c21 * j12 + c22 * j22);
+	CTL_BM(5);
+	// C = P_:M: row i is (n_i0, n_i2, n_i4) (rows i_d, v_ed, i_q, v_eq, b). x+ = x- + C u. D = C T, P+ = P - D C^T (the upper part).
+	// Straight-line code (no loops, no arrays): the values stay in registers.
+#define CF_X(c0, c1, c2) ((c0) * u0 + (c1) * u1 + (c2) * u2)
+#define CF_D(c0, c1, c2, d0, d1, d2) \
+	const float d0 = (c0) * t00 + (c1) * t01 + (c2) * t02; \
+	const float d1 = (c0) * t01 + (c1) * t11 + (c2) * t12; \
+	const float d2 = (c0) * t02 + (c1) * t12 + (c2) * t22
+	const float yd = xd + CF_X(n00, n02, n04);
+	const float yed = ed + CF_X(n01, n12, n14);
+	const float yq = xq + CF_X(n02, n22, n24);
+	const float yeq = eq + CF_X(n03, n23, n34);
+	_s.cb = xb + CF_X(n04, n24, n44);
+	_s.ci_d = yd;
+	_s.ci_q = yq;
+	_s.ved = yed;
+	_s.ve = yeq;
+	CF_D(n00, n02, n04, d00, d01, d02);
+	CF_D(n01, n12, n14, d10, d11, d12);
+	CF_D(n02, n22, n24, d20, d21, d22);
+	CF_D(n03, n23, n34, d30, d31, d32);
+	CF_D(n04, n24, n44, d40, d41, d42);
+	CTL_BM(6);
+	// the diagonal at least a small positive value (float rounding)
+#define CF_P(n, dr0, dr1, dr2, c0, c1, c2) ((n) - ((dr0) * (c0) + (dr1) * (c1) + (dr2) * (c2)))
+	P[0] = __builtin_fmaxf(CF_P(n00, d00, d01, d02, n00, n02, n04), 1e-12f);
+	P[1] = CF_P(n01, d00, d01, d02, n01, n12, n14);
+	P[2] = CF_P(n02, d00, d01, d02, n02, n22, n24);
+	P[3] = CF_P(n03, d00, d01, d02, n03, n23, n34);
+	P[4] = CF_P(n04, d00, d01, d02, n04, n24, n44);
+	P[5] = __builtin_fmaxf(CF_P(n11, d10, d11, d12, n01, n12, n14), 1e-12f);
+	P[6] = CF_P(n12, d10, d11, d12, n02, n22, n24);
+	P[7] = CF_P(n13, d10, d11, d12, n03, n23, n34);
+	P[8] = CF_P(n14, d10, d11, d12, n04, n24, n44);
+	P[9] = __builtin_fmaxf(CF_P(n22, d20, d21, d22, n02, n22, n24), 1e-12f);
+	P[10] = CF_P(n23, d20, d21, d22, n03, n23, n34);
+	P[11] = CF_P(n24, d20, d21, d22, n04, n24, n44);
+	P[12] = __builtin_fmaxf(CF_P(n33, d30, d31, d32, n03, n23, n34), 1e-12f);
+	P[13] = CF_P(n34, d30, d31, d32, n04, n24, n44);
+	P[14] = __builtin_fmaxf(CF_P(n44, d40, d41, d42, n04, n24, n44), 1e-12f);
+#undef CF_X
+#undef CF_D
+#undef CF_P
+	// 4. the state of the controller at t_s
+	_s.kd = _g.kc_a * yd + _g.kc_b * yed + _g.kc_ua * uad + _g.kc_ub * ubd;
+	_s.kq = _g.kc_a * yq + _g.kc_b * yeq + _g.kc_ua * uaq + _g.kc_ub * ubq;
+	CTL_BM(7);
+}
+
 int __not_in_flash_func(smol_ctl_measure)(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, float abort_a, smol_ctl_meas_t* m) {
-	// terminal currents from the valid samples (smol_isense_sel.h), the same method as the stage 2 tests. A terminal without a valid sample: -(the other 2), or the value of the last loop.
-	smol_isense_currents(amps, _s.base, sel, &_k.rip, _s.a, _s.a_dt);
-	smol_isense_skew(_k.ske, _k.ske_p, _s.a_dt, _s.ske);
-	const float* const a = _s.a;
+	// overcurrent: the valid samples minus the baseline (smol_isense_check_a, the same as the loop check)
+	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+		_s.a[p] = smol_isense_check_a(amps[p], _s.base[p], sel->ok[p]);
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-		if (_absf(a[p]) > abort_a)
+		if (_absf(_s.a[p]) > abort_a)
 			return (int)p;
 	}
-	// 3-phase: amplitude-invariant Clarke. 2-phase: the winding currents, the mean of the 3 terminals (shared terminal ts)
-	float i1m, i2m;
-	if (_k.three) {
-		i1m = (2.0f * a[_k.ta] - a[_k.tb] - a[_k.tc]) * (1.0f / 3.0f);
-		i2m = (a[_k.tb] - a[_k.tc]) * 0.57735027f;
-	}
-	else {
-		i1m = (2.0f * a[_k.ta] - a[_k.ts] - a[_k.tc]) * (1.0f / 3.0f);
-		i2m = (2.0f * a[_k.tc] - a[_k.ts] - a[_k.ta]) * (1.0f / 3.0f);
-	}
-	// the terminal currents at the mean sample time (first order in w_e times the sample skew, with the sample times of the selected samples of this loop)
-	const float we_m = (float)_k.np * _s.w;
-	const float i1 = i1m - we_m * (_s.ske[0] * i1m + _s.ske[1] * i2m);
-	const float i2 = i2m - we_m * (_s.ske[2] * i1m + _s.ske[3] * i2m);
-
-	// Kalman update: the measured currents in the frame at their sample time (t_ci before the a priori state), the encoder angle
 	float s, c;
-	_sincos(_el_phase(-_k.t_ci, _k.theta0), &s, &c);
-	const float id = i1 * c + i2 * s;
-	const float iq = -i1 * s + i2 * c;
-	_kf_update(iq, id);
-	m->i1 = i1;
-	m->i2 = i2;
-	m->iq = iq;
+	_cf_update(amps, sel, &s, &c);
+	_kf_update();
+	// the posterior at the mean sample time, in the frame of the estimate and in the fixed frame
+	const float id = _s.ci_d, iq = _s.ci_q;
 	m->id = id;
+	m->iq = iq;
+	m->i1 = id * c - iq * s;
+	m->i2 = id * s + iq * c;
 	return -1;
 }
 
@@ -837,14 +1055,12 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	float uq = vq + dec_q;
 	const float m2 = ud * ud + uq * uq;
 	float um = _sqrt(m2);
-	bool sat = false;
-	if (um > _k.ulim) {
-		const float sc = _k.ulim / um;
-		ud *= sc;
-		uq *= sc;
-		um = _k.ulim;
-		sat = true;
-	}
+	// |u| <= ulim: the scale ulim / max(|u|, ulim) in each loop (1 below the limit): the same work in each loop
+	const bool sat = (um > _k.ulim);
+	const float sc = _k.ulim / (sat ? um : _k.ulim);
+	ud *= sc;
+	uq *= sc;
+	um = sat ? _k.ulim : um;
 	const float s = _s.fr_s, c = _s.fr_c;
 	smol_ctl_out_uv(out, ud * c - uq * s, ud * s + uq * c, we, um);
 
@@ -879,6 +1095,15 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	_kf_predict(i_model, a_j, sw, q_j, q_a);
 	_s.p_d = ud + dec_d;
 	_s.p_q = uq - dec_q;
+	// voltage history of the current filter: p(k-1) .. p(k-4) at the next loop. No shift loop: GCC makes a memmove call of it (flash).
+	_s.ph_d[3] = _s.ph_d[2];
+	_s.ph_d[2] = _s.ph_d[1];
+	_s.ph_d[1] = _s.ph_d[0];
+	_s.ph_q[3] = _s.ph_q[2];
+	_s.ph_q[2] = _s.ph_q[1];
+	_s.ph_q[1] = _s.ph_q[0];
+	_s.ph_d[0] = _s.p_d;
+	_s.ph_q[0] = _s.p_q;
 	r->i_dem = i_dem;
 	r->um = um;
 	r->sat = sat;
@@ -894,6 +1119,182 @@ void smol_ctl_sin_init(void) {
 		_sin_tab[i] = sinf(CTL_TWO_PI * (float)i / (float)CTL_SIN_N);
 	_sin_ready = true;
 }
+
+#ifdef SMOL_CTL_BENCH
+// Bench (core 0, the FOC must be off): cycles of the current filter with test values (DWT cycle counter, interrupts off). Saves and restores the filter data.
+// c[0]: _cf_update, c[1]: smol_ctl_measure, c[2]: smol_isense_ripple. Each the minimum and the mean of n calls.
+#define CTL_DWT_CTRL (*(volatile uint32_t*)0xE0001000u)
+#define CTL_DWT_CYCCNT (*(volatile uint32_t*)0xE0001004u)
+#define CTL_DEMCR (*(volatile uint32_t*)0xE000EDFCu)
+void smol_ctl_bench(uint32_t n, uint32_t c_min[3], float c_mean[3]) {
+	static smol_ctl_k_t k0;
+	static smol_ctl_gain_t g0;
+	static smol_ctl_state_t s0;
+	k0 = _k;
+	g0 = _g;
+	s0 = _s;
+	smol_ctl_sin_init();
+	_k.three = true;
+	_k.np = 4u;
+	_k.km = 1u;
+	_k.t_ci = 60e-6f;
+	_k.kds = SMOL_ISENSE_SAMPLE_DT_S;
+	_k.r = 0.95f;
+	const float kc[3][2] = {{1.0f, 0.0f}, {-0.5f, 0.8660254f}, {-0.5f, -0.8660254f}};
+	for (int p = 0; p < 3; ++p) {
+		_k.kc[p][0] = kc[p][0];
+		_k.kc[p][1] = kc[p][1];
+		_k.kdt[p] = 1e-7f * (float)(p - 1);
+		// sample 0 at -kds, sample 1 at +kds: index 1 and 2, the mean at index 0 and 3
+		const float d = SMOL_ISENSE_SAMPLE_DT_S;
+		for (int k = 0; k < 4; ++k) {
+			smol_ctl_tmeas_t* const t = &_k.km_t[p][k];
+			const float sg = (k == 1) ? -1.0f : ((k == 2) ? 1.0f : 0.0f);
+			const float ka = _k.kdt[p] + sg * d;
+			t->kk = 1.0f - 0.95f * sg * d / 0.27e-3f;
+			t->kdl = sg * d / 0.27e-3f;
+			t->keb = (k == 1) ? 0.0f : ((k == 2) ? d / 0.27e-3f : 0.5f * d / 0.27e-3f);
+			t->za = (k == 1) ? 1.0f : ((k == 3) ? 0.5f : 0.0f);
+			t->zb = (k == 2) ? 1.0f : ((k == 3) ? 0.5f : 0.0f);
+			t->ka = ka;
+			t->kb2 = ka * ka + ((k == 1) || (k == 2) ? 0.0f : d * d);
+			t->kg = (k == 3) ? d : 0.0f;
+		}
+		_k.dkk[p] = -0.95f * d / 0.27e-3f;
+		_k.dkl[p] = d / 0.27e-3f;
+		_k.dkb[p] = 0.5f * d / 0.27e-3f;
+		_s.cw[p][0] = 0.0f;
+		_s.cw[p][1] = _s.cw[p][2] = 1.0f / 0.0012f;
+		_s.cw[p][3] = 2.0f / 0.0012f;
+		_s.base[p][0] = _s.base[p][1] = 0.01f;
+	}
+	smol_isense_rip_init(&_k.rip, true, true, 0u, 1u, 2u, 20.0f, 0.27e-3f, 30.0f);
+	_g.ke_a = 0.84f;
+	_g.ke_b = 0.17f;
+	_g.kp_a = 0.02f;
+	_g.kp_b = 0.15f;
+	_g.kc_a = 0.8f;
+	_g.kc_b = 0.2f;
+	_g.kc_ua = 0.1f;
+	_g.kc_ub = 0.1f;
+	_g.cq_ii = 0.0086f;
+	_g.cq_ie = 1e-5f;
+	_g.cq_ee = 5e-7f;
+	_g.cq_b = 5e-7f;
+	_g.cp0_e = 0.25f;
+	_s.w = 30.0f;
+	_s.valid = false;
+	for (int i = 0; i < 15; ++i)
+		_s.cP[i] = ((i == 0) || (i == 9) || (i == 14)) ? 1e-3f : (((i == 5) || (i == 12)) ? 0.25f : 0.0f);
+	_s.ci_d = _s.ci_q = _s.cb = _s.ved = _s.ve = 0.0f;
+	for (int i = 0; i < 4; ++i)
+		_s.ph_d[i] = _s.ph_q[i] = 0.1f;
+	smol_isense_sel_t sel;
+	for (int p = 0; p < 3; ++p) {
+		sel.ok[p] = SMOL_ISENSE_BOTH;
+		for (int q = 0; q < 3; ++q)
+			sel.cc[p][q] = (uint16_t)(600 + 10 * q);
+	}
+	float amps[3][2] = {{0.11f, 0.12f}, {-0.05f, -0.06f}, {-0.04f, -0.05f}};
+	CTL_DEMCR |= (1u << 24);
+	CTL_DWT_CTRL |= 1u;
+	uint32_t sum[3] = {0, 0, 0};
+	uint32_t sec[7] = {0, 0, 0, 0, 0, 0, 0};
+	for (int t = 0; t < 3; ++t)
+		c_min[t] = 0xffffffffu;
+	for (uint32_t i = 0; i < n; ++i) {
+		amps[0][0] = (i & 1u) ? 0.11f : 0.10f;
+		float s, c, r[3][2];
+		smol_ctl_meas_t m;
+		const uint32_t irq = save_and_disable_interrupts();
+		const uint32_t t0 = CTL_DWT_CYCCNT;
+		_cf_update(amps, &sel, &s, &c);
+		const uint32_t t1 = CTL_DWT_CYCCNT;
+		for (int b = 0; b < 7; ++b)
+			sec[b] += _bm[b + 1] - _bm[b];
+		(void)smol_ctl_measure(amps, &sel, 10.0f, &m);
+		const uint32_t t2 = CTL_DWT_CYCCNT;
+		smol_isense_ripple(&sel, &_k.rip, r);
+		const uint32_t t3 = CTL_DWT_CYCCNT;
+		restore_interrupts(irq);
+		const uint32_t d[3] = {t1 - t0, t2 - t1, t3 - t2};
+		for (int t = 0; t < 3; ++t) {
+			sum[t] += d[t];
+			c_min[t] = (d[t] < c_min[t]) ? d[t] : c_min[t];
+		}
+	}
+	for (int t = 0; t < 3; ++t)
+		c_mean[t] = (float)sum[t] / (float)n;
+	info_println("ctl_bench: _cf_update sections (mean cycles): prediction %.1f, angle %.1f, ripple %.1f, samples %.1f, A and inverse %.1f, D and x %.1f, P and kc %.1f",
+		(double)sec[0] / n, (double)sec[1] / n, (double)sec[2] / n, (double)sec[3] / n, (double)sec[4] / n, (double)sec[5] / n, (double)sec[6] / n);
+	// output frame, detent feedforward (det_h 6: the harmonic from its own sincos), INL: cycles with random angles and speeds, the largest error of the frame sin and cos
+	// against sinf and cosf (the electrical angle in double), and checksums of det_y and INL (old and new code: the same within the rounding)
+	{
+		_k.det_on = true;
+		_k.det_h4 = false;
+		_k.det_h = 6u;
+		_k.det_dph = 0.123f;
+		_k.det_cd = cosf(6.2831853f * 0.123f);
+		_k.det_sd = sinf(6.2831853f * 0.123f);
+		for (int h = 0; h < 4; ++h) {
+			_k.h_a[h] = 0.01f * (float)(h + 1);
+			_k.h_b[h] = -0.02f * (float)(h + 1);
+		}
+		for (int i = 0; i < SMOL_INL_N; ++i)
+			_k.inl[i] = 0.1f * (float)(i + 1);
+		_k.theta0 = 0.37f;
+		_k.t_out = 279e-6f;
+		_k.np = 4u;
+		_phase_consts();
+		uint32_t x = 7u;
+		uint32_t fs[3] = {0, 0, 0}, fm[3] = {0xffffffffu, 0xffffffffu, 0xffffffffu};
+		double e_max = 0.0, y_sum = 0.0, z_sum = 0.0;
+		for (uint32_t i = 0; i < n; ++i) {
+			x = x * 1664525u + 1013904223u;
+			_s.est_i = (int32_t)(x >> 6) - (1 << 25);
+			x = x * 1664525u + 1013904223u;
+			_s.est_f = (float)(x >> 8) * (1.0f / 16777216.0f);
+			x = x * 1664525u + 1013904223u;
+			_s.w = ((float)(x >> 8) * (1.0f / 16777216.0f) - 0.5f) * 1000.0f;
+			const uint32_t raw = (x >> 3) & 0x3fffu;
+			const uint32_t irq = save_and_disable_interrupts();
+			const uint32_t t0 = CTL_DWT_CYCCNT;
+			smol_ctl_frame();
+			const uint32_t t1 = CTL_DWT_CYCCNT;
+			// the empty asm statements keep each call between its two cycle reads (the calls have no side effects:
+			// without them the compiler can move the calls)
+			uint32_t rw = raw;
+			__asm volatile("" ::: "memory");
+			const float y = smol_ctl_det_y();
+			__asm volatile("" : : "r"(y) : "memory");
+			const uint32_t t2 = CTL_DWT_CYCCNT;
+			__asm volatile("" : "+r"(rw) : : "memory");
+			const float z = _inl(rw);
+			__asm volatile("" : : "r"(z) : "memory");
+			const uint32_t t3 = CTL_DWT_CYCCNT;
+			restore_interrupts(irq);
+			const uint32_t d[3] = {t1 - t0, t2 - t1, t3 - t2};
+			for (int t = 0; t < 3; ++t) {
+				fs[t] += d[t];
+				fm[t] = (d[t] < fm[t]) ? d[t] : fm[t];
+			}
+			y_sum += (double)y;
+			z_sum += (double)z;
+			const double mi = (double)(((uint32_t)_s.est_i) & 0x3fffu);
+			double ph = (double)_k.np * (mi + (double)_s.est_f + (double)_s.w * (double)_k.t_out * (double)_k.r2c) / (double)CTL_CPT - (double)_k.theta0;
+			ph -= floor(ph);
+			const double es = fabs((double)_s.fr_s - sin(6.283185307179586 * ph)), ec = fabs((double)_s.fr_c - cos(6.283185307179586 * ph));
+			e_max = (es > e_max) ? es : e_max;
+			e_max = (ec > e_max) ? ec : e_max;
+		}
+		info_println("ctl_bench: cycles min / mean: smol_ctl_frame %u / %.1f, smol_ctl_det_y (det_h 6) %u / %.1f, _inl %u / %.1f. Frame sin, cos error max %.2e. Checksums det_y %.6f, inl %.6f",
+			(unsigned)fm[0], (double)fs[0] / n, (unsigned)fm[1], (double)fs[1] / n, (unsigned)fm[2], (double)fs[2] / n, e_max, y_sum, z_sum);
+	}
+	_k = k0;
+	_g = g0;
+	_s = s0;
+}
+#endif
 
 void smol_ctl_reset(void) {
 	memset(&_s, 0, sizeof(_s));
@@ -964,15 +1365,73 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 		if (fabs((double)m.t_adv - t_adv_timing) > 1e-6)
 			warn_println("%s: t_adv %.1f us is not the timing value %.1f us: the output angle moves by %.1f us", tag, 1e6 * (double)m.t_adv, 1e6 * t_adv_timing, 1e6 * ((double)m.t_adv - t_adv_timing));
 		const double i_age = ((double)lt.i_age_ns[0] + (double)lt.i_age_ns[1] + (double)lt.i_age_ns[2]) / 3.0;
-		_k.t_ci = c->i_delay ? (float)(t_s + 1e-9 * i_age) : 0.0f;
-		if (c->skew) {
-			smol_servo_loop_skew_matrix(_k.three, _k.ta, _k.tb, _k.tc, i_age, _k.ske);
-			smol_servo_loop_skew_terms(_k.three, _k.ta, _k.tb, _k.tc, _k.ske_p);
+		// current filter (notes/foc-servo.md 9): the mean sample time t_m is tau = (km + phi) T before the state (i_delay), km 0 or 1
+		const double tl = 1.0 / (double)CTL_FLOOP;
+		const double tau = c->i_delay ? t_s + 1e-9 * i_age : 0.0;
+		if ((tau < 0.0) || (tau >= 2.0 * tl)) {
+			err_println("%s: the mean current sample time %.1f us before the state is outside 0 .. 2 loops", tag, 1e6 * tau);
+			return -1;
+		}
+		_k.t_ci = (float)tau;
+		_k.km = (uint32_t)floor(tau / tl);
+		const double phi_t = tau - (double)_k.km * tl;
+		// terminal vectors: 3-phase, the inverse amplitude-invariant Clarke. 2-phase: ta i1, tc i2, ts -(i1 + i2).
+		for (int p = 0; p < SMOL_SERVO_PHASES; ++p)
+			_k.kc[p][0] = _k.kc[p][1] = 0.0f;
+		if (_k.three) {
+			_k.kc[_k.ta][0] = 1.0f;
+			_k.kc[_k.tb][0] = -0.5f; _k.kc[_k.tb][1] = 0.86602540f;
+			_k.kc[_k.tc][0] = -0.5f; _k.kc[_k.tc][1] = -0.86602540f;
 		}
 		else {
-			_k.ske[0] = _k.ske[1] = _k.ske[2] = _k.ske[3] = 0.0f;
-			memset(_k.ske_p, 0, sizeof(_k.ske_p));
+			_k.kc[_k.ta][0] = 1.0f;
+			_k.kc[_k.tc][1] = 1.0f;
+			_k.kc[_k.ts][0] = -1.0f; _k.kc[_k.ts][1] = -1.0f;
 		}
+		// sample times after t_m (skew): the terminal mean time (an older sample is earlier), -+ PWM / 4 for samples 0 and 1. skew 0: all at t_m.
+		const double ds = c->skew ? (double)SMOL_ISENSE_SAMPLE_DT_S : 0.0;
+		_k.kds = (float)ds;
+		const double rr = (double)m.r, ll = (double)m.l;
+		for (int p = 0; p < SMOL_SERVO_PHASES; ++p) {
+			const double dtp = c->skew ? -1e-9 * ((double)lt.i_age_ns[p] - i_age) : 0.0;
+			_k.kdt[p] = (float)dtp;
+			double kk2[2], kdl2[2], keb2[2];
+			for (int j = 0; j < 2; ++j) {
+				const double d = dtp + (j ? ds : -ds);
+				// the voltage p(k-km-2) acts from phi T - T to phi T after t_m, p(k-km-1) after phi T
+				if ((d <= phi_t - tl) || (d >= phi_t + tl)) {
+					err_println("%s: current sample %d of terminal %d at %.1f us after the mean sample time: outside the voltage history", tag, j, p, 1e6 * d);
+					return -1;
+				}
+				// p(k-km-2) for min(d, phi_t) (d < 0: d), p(k-km-1) for the rest (eb). kk = 1 - R kdl: the filter uses it (_cf_vec_t).
+				const double eb = (d < 0.0) ? 0.0 : fmax(d - phi_t, 0.0);
+				kk2[j] = 1.0 - rr * d / ll;
+				kdl2[j] = d / ll;
+				keb2[j] = eb / ll;
+			}
+			// index ok: 1 sample 0, 2 sample 1, 3 the mean (and 0: the mean values, weight 0)
+			for (int k = 0; k < 4; ++k) {
+				smol_ctl_tmeas_t* const t = &_k.km_t[p][k];
+				const bool one = (k == SMOL_ISENSE_S0) || (k == SMOL_ISENSE_S1);
+				const int j = (k == SMOL_ISENSE_S1) ? 1 : 0;
+				const double ka = one ? dtp + (j ? ds : -ds) : dtp;
+				t->kk = (float)(one ? kk2[j] : 0.5 * (kk2[0] + kk2[1]));
+				t->kdl = (float)(one ? kdl2[j] : 0.5 * (kdl2[0] + kdl2[1]));
+				t->keb = (float)(one ? keb2[j] : 0.5 * (keb2[0] + keb2[1]));
+				t->za = (k == SMOL_ISENSE_S0) ? 1.0f : ((k == SMOL_ISENSE_BOTH) ? 0.5f : 0.0f);
+				t->zb = (k == SMOL_ISENSE_S1) ? 1.0f : ((k == SMOL_ISENSE_BOTH) ? 0.5f : 0.0f);
+				t->ka = (float)ka;
+				t->kb2 = (float)(ka * ka + (one ? 0.0 : ds * ds));
+				t->kg = (k == SMOL_ISENSE_BOTH) ? (float)ds : 0.0f;
+			}
+			_k.dkk[p] = (float)(0.5 * (kk2[1] - kk2[0]));
+			_k.dkl[p] = (float)(0.5 * (kdl2[1] - kdl2[0]));
+			_k.dkb[p] = (float)(0.5 * (keb2[1] - keb2[0]));
+		}
+		// sample noise: lower limit LSB^2 / 12 (ADC quantization at the sense gain), the model error kf_i
+		const double lsb = (double)ADC_REF_VOLTAGE / 4095.0 / ((double)smol_drv_isense_gain() * (double)ISENSE_R);
+		_k.r_min = (float)(lsb * lsb / 12.0);
+		_k.r_add = c->kf_i * c->kf_i;
 		info_println("%s: timing: state %.1f us after the loop wrap, encoder delay t_enc %.1f us, current time %.1f us before the state (%s), skew %s, output %.1f us after the state",
 			tag, 1e6 * t_s, 1e6 * (1e-9 * (double)lt.enc_age_ns + t_s), 1e6 * (double)_k.t_ci, c->i_delay ? "i_delay on" : "i_delay off: 0", c->skew ? "on" : "off", 1e6 * (double)_k.t_out);
 	}
@@ -1026,7 +1485,8 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 		_k.det_cd = (float)cos(2.0 * M_PI * dph);
 		_k.det_sd = (float)sin(2.0 * M_PI * dph);
 	}
-	_k.det_h = (float)m.det_h;
+	_k.det_h = m.det_h;
 	_k.det_h4 = (m.det_h == 4u);
+	_phase_consts();
 	return 0;
 }

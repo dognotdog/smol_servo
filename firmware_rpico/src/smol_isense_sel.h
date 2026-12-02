@@ -86,8 +86,8 @@ void smol_isense_rip_init(smol_isense_rip_t* m, bool on, bool three, uint32_t ta
  */
 void smol_isense_ripple(const smol_isense_sel_t* sel, const smol_isense_rip_t* m, float r[SMOL_SERVO_PHASES][2]);
 
-// valid samples from the cc of the period of the samples (cc) and of the period before (cc_prev)
-static inline uint8_t smol_isense_sel_cc(uint32_t cc_prev, uint32_t cc) {
+// valid samples from the cc of the period of the samples (cc) and of the period before (cc_prev). Always inline: core 1 calls it from RAM code, an out-of-line copy is in flash.
+static inline __attribute__((always_inline)) uint8_t smol_isense_sel_cc(uint32_t cc_prev, uint32_t cc) {
 #ifdef SMOL_ISENSE_SEL_ALL_VALID
 	// test build (sim with an ideal amplifier): both samples always, the method before the selection
 	(void)cc_prev;
@@ -116,7 +116,13 @@ uint32_t smol_isense_currents(const float amps[SMOL_SERVO_PHASES][2], const floa
  * Both samples valid: the smaller magnitude (a switching spike can affect one sample). One valid: its magnitude.
  * None: also the smaller magnitude of the 2 samples (the check before the selection), so that the check never skips a terminal.
  */
-float smol_isense_check_a(const float s[2], const float base[2], uint8_t ok);
+static inline float smol_isense_check_a(const float s[2], const float base[2], uint8_t ok) {
+	// no branches: min, abs and selects (core 1 and core 0)
+	const float a0 = __builtin_fabsf(s[0] - (base ? base[0] : 0.0f));
+	const float a1 = __builtin_fabsf(s[1] - (base ? base[1] : 0.0f));
+	const float mn = __builtin_fminf(a0, a1);
+	return (ok == SMOL_ISENSE_S0) ? a0 : ((ok == SMOL_ISENSE_S1) ? a1 : mn);
+}
 
 /**
  * Core 1: skew correction of this loop (2 x 2, s, the form of smol_servo_loop_skew_matrix): ske plus dt[p] times the matrix ep[p] of terminal p for each terminal (smol_servo_loop_skew_terms).

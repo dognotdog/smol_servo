@@ -424,3 +424,81 @@ Firmware: the working tree after 1d77044 (3-phase common voltage of the design d
 - The higher band (6.5 rev/s) gives a much larger spread from run to run. The 59.1 g·cm² of run 1 is an outlier of this band. The cause in the motor or the current sense at 6.2–6.5 rev/s is not known. All ramps had 0 loops at the voltage limit.
 - The sd of one ramp was also large (11–20 g·cm²) with d30bafb on this day, thus the ramp-to-ramp noise is not new.
 - J pulses: 43.56 (new), 44.99 g·cm² (d30bafb).
+
+## 9. Sample-wise current filter (design, 2026-12-01)
+
+**Problem.** The FOC current filters (6.1) use a fixed steady-state gain K in each loop. The measurement is the terminal mean of the valid samples, Clarke, a first-order skew correction and Park. Thus:
+- K does not change with the information of the loop. A terminal without a valid sample gets −(the other 2) or the value of the last loop (timing-review 18.9). One valid sample of a terminal gets the same weight as 2.
+- The sample noise is not the same on all terminals (board 2: terminal A approx. 3 times the sd of B and C, timing-review 15.2). The filter gives all terminals the same weight.
+- The measurement is approx. 1.2 loops older than the state. The filter compares it with a linear interpolation of the last posterior and the prior (i_delay). This is not a model of the delay.
+
+**Design.** One Kalman filter with a covariance in each loop. Each valid sample is a measurement. The stage 2 filter (timing-review 15) is the model for the sample update.
+
+1. **State** at the mean sample time t_m of the loop: x = [i_d, v_ed, i_q, v_eq, b]. i, v_e: as in 6.1 (L·di/dt = v + v_e − R·i in the decoupled frame). b: an offset common to all samples (A).
+   - b is not the bias state of 6.4 (fix 1). The terminal vectors c_p sum to zero, thus b is the common mode of the samples. It cannot take a d or q voltage error.
+2. **Times.** τ = i_lag·T = (m + φ)·T (m = 0 or 1, 0 ≤ φ < 1) is the time from t_m to the state time t_s of the controller. The output of loop j acts from t_s(j+1) to t_s(j+2) (6.1: one loop output delay). The filter keeps the last 4 decoupled voltages p(k−1)…p(k−4). Each interval below has at most 2 voltages, and the zero-order hold of L·di/dt = v + v_e − R·i gives exact coefficients (α(h) = e^(−R·h/L), β(h) = (1 − α(h))/R):
+   - Prediction t_m(k−1) → t_m(k): φ·T with p(k−m−3), then (1 − φ)·T with p(k−m−2).
+   - Controller state t_m(k) → t_s(k): φ·T with p(k−m−2), then m·T with p(k−m−1). The LQR uses this state (î_d, î_q, v̂_e at t_s).
+   - The mechanical filter uses î_q at t_s(k) and the prediction to t_s(k+1), as before.
+3. **Process noise:** Q of 6.1 for each axis ([i, v_e], kf_v with the edge jitter, kf_e). b: random walk kf_b (A/√s).
+4. **Measurement of sample j of terminal p** at t_m + δ_pj (δ from the loop timing: the terminal mean time and ±PWM/4):
+   - z = amps − base − r (offset table, baseline, PWM ripple: the same values as now).
+   - z = c_p · R(θ_m + ω_e·δ) · i(t_m + δ) + b + noise. R(θ) is the frame rotation at the sample time (exact, no first-order skew term).
+   - i(t_m + δ) = (1 − R·δ/L)·i(t_m) + (δ/L)·v̂_e + (1/L)·∫u. The integral uses the voltages of item 2 (at most 2). The v_e term uses the prior v̂_e: the direct information on v_e from δ (|δ| ≤ 21 µs) is less than 1 % of the information from the dynamics.
+   - Thus h = [κ·h_d, 0, κ·h_q, 0, 1] with κ = 1 − R·δ/L, h_d = c_p · R(θ)·e_d, h_q = c_p · R(θ)·e_q. The known part goes into the prediction of z.
+   - Noise variance of each sample: the variance in the baseline window (settle), at least the ADC quantization noise LSB²/12, plus kf_i² (model error, default 0).
+   - A sample that is not valid has the weight 0 (the same work in each loop). If no sample is valid, the update does nothing and the prior stays.
+5. **Update:** information form on the measured states M = {i_d, i_q, b} (3 × 3), Woodbury form for the 5 × 5 covariance:
+   - J = Σ w·h_M·h_Mᵀ, g = Σ w·h_M·ν (ν = z − ẑ, w = 1/r).
+   - A = I + J·S, S = P_MM. x⁺ = x⁻ + P_:M·A⁻¹·g. P⁺ = P − P_:M·(A⁻¹·J)·P_M:.
+   - This is the same result as the scalar update of each sample in turn (no process noise between the samples of one loop).
+6. **Output for the status:** î_d, î_q at t_m (posterior) and i1, i2 from them. The overcurrent check uses the samples (`smol_isense_check_a`, the same as the loop check), not the filter.
+7. **Options:** i_delay 0: τ = 0 (t_m = t_s). skew 0: δ = 0 for all samples (no rotation and no slope in the loop). Both are test settings, as before.
+8. **Start:** x = 0. P: i_d, i_q with the mean sample variance, v_e with kf_v², b with the mean sample variance.
+
+**Loop time.** Estimate from the stage 2 measurement (timing-review 15.2, approx. 3 clocks per float operation in SRAM code): approx. 1300 clocks (8.7 µs) for the filter, approx. 400 clocks less for the parts that it replaces (terminal means, skew, Clarke, Park, the fixed-gain update). The board 2 motion max is 48.24 µs (timing-review 18.9). Thus the loop needs approx. 6 µs of other savings: `-O2` for the core 1 files (estimate 2–4 µs, 18.1), the offset table pass (1–2 µs, 18.1), and a cheaper sample update (the rotation for each terminal, ±PWM/4 for the 2 samples).
+
+### 9.1 Implementation and results (2026-12-01)
+
+**Code.** `smol_ctl.c`: `_cf_update` (prediction, angle, information sums, update, controller state), `smol_ctl_measure` calls it in each loop. `smol_foc.c`: the settle window gives the mean and the variance of each sample (`base_var`), `foc_set kf_b`. Two exact simplifications:
+- kk = 1 − R·kdl, and the 2 voltage times of a sample add up to δ (kea + keb = kdl). Thus i(t_m + δ) = x + kdl·(v_e + u_a − R·x) + keb·(u_b − u_a): 4 multiply-adds for each sample, not 8.
+- One measurement for each terminal, not one for each sample (3 for each loop, not 6). With 2 valid samples, the measurement is the mean of the 2 samples. With 1 valid sample, it is that sample. The table `km_t[p][ok]` (index: the valid sample bits) holds the constants of each case. Thus the code is the same for all cases, without branches.
+  - The mean is exact for this model: z̄ = (z_0 + z_1)/2, ẑ = (h_0·i_0 + h_1·i_1)/2 + b = h̄·ī + Δh·Δi + b, H = (k̄k·h̄ + Δkk·Δh, 1). The bar is the mean of the 2 samples. Δ is half of (sample 1 − sample 0).
+  - The weight of the mean is 4/(r_0 + r_1). This assumes independent noise in the 2 samples. With correlated noise, the filter gives too much weight to the mean.
+- The angle of a measurement is ω_e·ka after t_m, with ka = kdt[p] ∓ kds (one sample) or kdt[p] (the mean). The filter uses second order in the angle: sin e = e, cos e = 1 − (ω_e²/2)·kb2. The error is less than 2·10⁻⁴ for |e| ≤ 0.1 rad (4800 rad/s electrical at 21 µs). For the mean, kb2 = kdt² + kds² gives cos(ω_e·kdt)·cos(ω_e·kds), and Δh = ω_e·kds·h̄⊥. `smol_ctl_prepare` sets ka, kb2 and kg (kds for the mean, else 0).
+
+**Sim** (TA/TB, MA/MB, noise scenarios NA/NB with the calibration first, seed 0). The calibration results are the same as before (the calibration does not use the FOC filter). No fault in the FOC part other than the speed fault at `foc_iq 0` (17HS16, timing-review 18.9, also with the old filter).
+
+| Motor | Case | Old filter: i_q noise (second difference, mA) | New filter (mA) |
+|---|---|---|---|
+| 17HS16 | hold | 48.5 | 5.3 |
+| 17HS16 | 5 rev/s | 32.9 | 5.3 |
+| 42BLF01 | hold | 28.8 | 20.5 |
+| 42BLF01 | 5 rev/s | 40.5 | 23.7 |
+
+The motion error rms is approx. the same (MA 2.19/2.18/2.35 counts, old 2.23/2.15/2.33. MB 0.43/0.48/0.50 counts, old 0.46/0.51/0.51).
+
+The table shows the 6-sample version. The version with one measurement for each terminal gives the same results in all scenarios: the same calibration, i_q noise 5.3/5.3 mA (17HS16) and 20.4/23.8 mA (42BLF01), motion error rms MA 2.20/2.18/2.34 counts, MB 0.43/0.49/0.50 counts. In the sim, the sample noise of terminal A is approx. 3 times the noise of B and C (A0 94 mA, B0 37 mA, C0 32 mA), as on board 2.
+
+**Loop time (bench).** `ctl_bench` (build flag `SMOL_CTL_BENCH`): core 0, the FOC and the driver off, interrupts off, DWT cycle counter, test values, 2000 calls. Board 2, 150 MHz:
+
+| Code | Cycles | µs |
+|---|---|---|
+| `smol_ctl_measure`, HEAD (fixed gain, with the old ripple model) | 1220 | 8.1 |
+| `smol_ctl_measure`, first version of the new filter | 2867 | 19.1 |
+| `smol_ctl_measure`, 6 sample updates | 2155 | 14.4 |
+| `_cf_update`, 6 sample updates: prediction 143, angle 218, ripple 275, samples and A⁻¹ 808, D and x 154, P and controller state 227 | 1900 | 12.7 |
+| `smol_ctl_measure`, 3 terminal measurements, angle as before (`_rot_small` calls) | 2093 | 13.9 |
+| `smol_ctl_measure`, 3 terminal measurements, angle from the prepare tables (now) | 1934 | 12.9 |
+| `_cf_update` now: prediction 142, angle 184, ripple 296, measurements and A⁻¹ 657, D and x 129, P and controller state 193 | 1678 | 11.2 |
+| `smol_isense_ripple`: old / now (no branches, unrolled) | 590 / 272 | 3.9 / 1.8 |
+
+Findings:
+- The core 1 code in SRAM runs at approx. 2.2 clocks per instruction. The cost is the number of instructions and memory operations. `-O2` (7 % less) and no fused multiply-add (`-ffp-contract=off`, 1 % less) do not help.
+- The bench marks are not exact section limits. The compiler moves a part of the A⁻¹ work (with the division) before mark 4. Thus "measurements and A⁻¹" includes that part.
+- The mean of the 2 samples alone saves only 62 clocks: the terminal work (direction, angle, prior current) is the largest part, not the 2 updates. The angle from the prepare tables (no `_rot_small` call, 1 multiply and 1 multiply-add for each terminal) saves 159 clocks more.
+- The net cost of the new filter is now +714 clocks (+4.8 µs) for each loop (6 sample updates: +935 clocks, +6.2 µs). The board 2 motion max was 48.24 µs (timing-review 18.9): with the new filter, approx. 53.0 µs. The hold max was 45.3 µs: approx. 50.1 µs. Both are more than the 50 µs loop. Thus the new filter is not on a board yet (an overrun is a hard stop). The motion case needs approx. 3.5 µs (530 clocks) less for a margin of 0.5 µs.
+- The current samples in ADC counts with the zero in the offset table (timing-review 18.10) save approx. 3.6 µs (bench). With both changes, the estimate for the board 2 motion max is approx. 49.4 µs, and for the hold max approx. 46.5 µs. The motion margin is then only approx. 0.6 µs. Not measured on a board.
+- The PWM prepare without branches and the electrical phase in Q32 (timing-review 18.11) save approx. 4.8 µs (bench, 42BLF01 with the det_h 6 feedforward). The estimate for the board 2 motion max is then approx. 44.6 µs, and for the hold max approx. 41.7 µs.
+- Board 2 with all three changes (timing-review 18.11): motion max 42.38 µs, hold max 39.61 µs. The overrun margin is 7.6 µs. The new filter now runs on board 2.
+- The FOC uses the new filter in the sim only. The board firmware is the 18.8 image (`fw_fix.uf2`).

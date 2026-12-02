@@ -147,6 +147,7 @@ static volatile uint32_t _flash_extra_n;
 static uint32_t _prev_flash_seq = 0;
 static bool _prev_flash = false;
 
+#if SMOL_ADC_IRQ_STATS
 static void __not_in_flash_func(_irq_stat_add)(_irq_stat_t* s, uint32_t v) {
 	if (v < s->min)
 		s->min = v;
@@ -154,6 +155,7 @@ static void __not_in_flash_func(_irq_stat_add)(_irq_stat_t* s, uint32_t v) {
 		s->max = v;
 	s->sum += v;
 }
+#endif
 
 void smol_adc_irq_time_reset(void) {
 	_irq_stat_reset = true;
@@ -173,14 +175,17 @@ uint32_t smol_adc_irq_tail_delay(void) {
 
 void smol_adc_print_irq_timing(void) {
 	uint32_t n = _irq_n;
-	if (n == 0) {
+	if (!SMOL_ADC_IRQ_STATS)
+		info_println("ADC IRQ: tail delay %" PRIu32 " clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)", _irq_tail_delay_clocks);
+	else if (n == 0) {
 		info_println("ADC IRQ: tail delay %" PRIu32 " clocks, no IRQs", _irq_tail_delay_clocks);
 		return;
 	}
-	float k = 1e6f / (float)SMOL_SERVO_LOOP_FREQ_HZ / (float)SMOL_SERVO_LOOP_PERIOD_CLOCKS;
-	info_println("ADC IRQ: tail delay %" PRIu32 " clocks, after the wrap: start min %.3f mean %.3f max %.3f us, end min %.3f mean %.3f max %.3f us (%" PRIu32 " IRQs)", _irq_tail_delay_clocks,
-		k * (float)_irq_start.min, k * (float)((double)_irq_start.sum / (double)n), k * (float)_irq_start.max,
-		k * (float)_irq_end.min, k * (float)((double)_irq_end.sum / (double)n), k * (float)_irq_end.max, n);
+	const float k = 1e6f / (float)SMOL_SERVO_LOOP_FREQ_HZ / (float)SMOL_SERVO_LOOP_PERIOD_CLOCKS;
+	if (SMOL_ADC_IRQ_STATS)
+		info_println("ADC IRQ: tail delay %" PRIu32 " clocks, after the wrap: start min %.3f mean %.3f max %.3f us, end min %.3f mean %.3f max %.3f us (%" PRIu32 " IRQs)", _irq_tail_delay_clocks,
+			k * (float)_irq_start.min, k * (float)((double)_irq_start.sum / (double)n), k * (float)_irq_start.max,
+			k * (float)_irq_end.min, k * (float)((double)_irq_end.sum / (double)n), k * (float)_irq_end.max, n);
 	info_println("ADC IRQ: period outside %d..%d clocks during a flash erase or program: %" PRIu32 " times, max %" PRIu32 " clocks; flash operation at the IRQ: none %" PRIu32 ", erase %" PRIu32 ", program %" PRIu32 "; IRQs with fewer / more than %u samples: %" PRIu32 " / %" PRIu32,
 		_adc_irq_period_clocks_min, _adc_irq_period_clocks_max, _flash_late_n, _flash_late_max_dt,
 		_flash_late_op_n[SMOL_FS_OP_NONE], _flash_late_op_n[SMOL_FS_OP_ERASE], _flash_late_op_n[SMOL_FS_OP_PROGRAM],
@@ -206,8 +211,10 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 	uint32_t ringbuf_complete_index = _ringbuf_index;
 
 	uint32_t t_clocks = smol_time32(timer1_hw);
+#if SMOL_ADC_IRQ_STATS
 	// diagnostic: the wrap of this PWM period (read now, before the test delay can pass the next wrap)
 	uint32_t t_wrap = smol_servo_loop_wrap_clocks();
+#endif
 	uint32_t dt = t_clocks - _prev_irq_t_clocks;
 	// Block of ADC reads has completed.
 	// 1. Gather ADC reads
@@ -313,6 +320,7 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 	uint32_t tail = _irq_tail_delay_clocks;
 	if (tail > 0)
 		busy_wait_at_least_cycles(tail);
+#if SMOL_ADC_IRQ_STATS
 	uint32_t t_end = smol_time32(timer1_hw);
 	if (_irq_stat_reset) {
 		_irq_start = (_irq_stat_t){.min = UINT32_MAX, .max = 0, .sum = 0};
@@ -323,6 +331,7 @@ void __not_in_flash_func(smol_adc_fifo_threshold_irq_handler)(void) {
 	_irq_stat_add(&_irq_start, t_clocks - t_wrap);
 	_irq_stat_add(&_irq_end, t_end - t_wrap);
 	_irq_n += 1;
+#endif
 
 #ifdef DEBUG_ADC_FIFO_THRES_WITH_GPIO
 	gpio_out_put_fast(DEBUG_ADC_FIFO_THRES_WITH_GPIO, 0);
@@ -545,6 +554,13 @@ void __not_in_flash_func(smol_adc_get_isense_values)(float values[3][2]) {
 		uint16_t sample1 = _adc_read_buf[i][1];
 		values[i][0] = sample0 * ADC_COUNT_TO_VOLTAGE;
 		values[i][1] = sample1 * ADC_COUNT_TO_VOLTAGE;
+	}
+}
+
+void __not_in_flash_func(smol_adc_get_isense_counts)(uint16_t counts[3][2]) {
+	for (size_t i = 0; i < 3; ++i) {
+		counts[i][0] = _adc_read_buf[i][0];
+		counts[i][1] = _adc_read_buf[i][1];
 	}
 }
 

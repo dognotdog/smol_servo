@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="720" height="420" fill="#ffffff"/>
+<text x="40" y="22" font-size="14" font-weight="bold" fill="#2C2C2A">Servo loop time for each section (board 1 medians, µs from the PWM IRQ start)</text>
+<text x="40" y="48" fill="#444441">Board 1, position hold (measured)</text>
+<rect x="40.0" y="54" width="10.9" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="52.1" y="54" width="14.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="67.5" y="54" width="62.6" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="99.4" y="75" text-anchor="middle" fill="#5F5E5A">currents</text>
+<rect x="131.4" y="54" width="6.9" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<rect x="139.4" y="54" width="142.7" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<text x="211.4" y="75" text-anchor="middle" fill="#0F6E56">measure 13.7</text>
+<rect x="283.3" y="54" width="10.9" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="295.4" y="54" width="16.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="312.8" y="54" width="96.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<text x="361.5" y="75" text-anchor="middle" fill="#534AB7">control 9.3</text>
+<rect x="410.2" y="54" width="13.6" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="425.0" y="54" width="1.5" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="426.4" y="54" width="49.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="451.6" y="75" text-anchor="middle" fill="#5F5E5A">prepare</text>
+<rect x="476.8" y="54" width="3.5" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="487.5" y="75" fill="#2C2C2A" font-weight="bold">42.1 µs</text>
+<text x="40" y="120" fill="#444441">Board 1, motion (measured)</text>
+<rect x="40.0" y="126" width="10.9" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="52.1" y="126" width="14.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="67.5" y="126" width="62.6" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="99.4" y="147" text-anchor="middle" fill="#5F5E5A">currents</text>
+<rect x="131.4" y="126" width="6.9" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<rect x="139.4" y="126" width="142.7" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<text x="211.4" y="147" text-anchor="middle" fill="#0F6E56">measure 13.7</text>
+<rect x="283.3" y="126" width="33.8" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="318.2" y="126" width="16.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="335.7" y="126" width="96.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<text x="384.4" y="147" text-anchor="middle" fill="#534AB7">control 9.3</text>
+<rect x="433.1" y="126" width="17.6" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="451.9" y="126" width="1.5" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="453.3" y="126" width="49.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="478.5" y="147" text-anchor="middle" fill="#5F5E5A">prepare</text>
+<rect x="503.7" y="126" width="3.5" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="514.4" y="147" fill="#2C2C2A" font-weight="bold">44.6 µs</text>
+<text x="40" y="192" fill="#444441">Board 1, motion, filter with 6 sample updates (estimate)</text>
+<rect x="40.0" y="198" width="10.9" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="52.1" y="198" width="14.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="67.5" y="198" width="62.6" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="99.4" y="219" text-anchor="middle" fill="#5F5E5A">currents</text>
+<rect x="131.4" y="198" width="6.9" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<rect x="139.4" y="198" width="142.7" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<text x="211.4" y="219" text-anchor="middle" fill="#0F6E56">measure 13.7</text>
+<rect x="283.3" y="198" width="63.9" height="34" rx="2" fill="#FAECE7" stroke="#993C1D" stroke-width="0.7"/>
+<text x="315.8" y="219" text-anchor="middle" fill="#993C1D">+6.2</text>
+<rect x="348.4" y="198" width="33.8" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="383.4" y="198" width="16.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="400.8" y="198" width="96.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<text x="449.5" y="219" text-anchor="middle" fill="#534AB7">control 9.3</text>
+<rect x="498.2" y="198" width="17.6" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="517.0" y="198" width="1.5" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="518.4" y="198" width="49.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="543.6" y="219" text-anchor="middle" fill="#5F5E5A">prepare</text>
+<rect x="568.8" y="198" width="3.5" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="579.5" y="219" fill="#A32D2D" font-weight="bold">50.8 µs</text>
+<text x="40" y="264" fill="#444441">Board 1, motion, filter with 3 terminal measurements, now (estimate)</text>
+<rect x="40.0" y="270" width="10.9" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="52.1" y="270" width="14.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<rect x="67.5" y="270" width="62.6" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="99.4" y="291" text-anchor="middle" fill="#5F5E5A">currents</text>
+<rect x="131.4" y="270" width="6.9" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<rect x="139.4" y="270" width="142.7" height="34" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<text x="211.4" y="291" text-anchor="middle" fill="#0F6E56">measure 13.7</text>
+<rect x="283.3" y="270" width="49.2" height="34" rx="2" fill="#FAECE7" stroke="#993C1D" stroke-width="0.7"/>
+<text x="308.5" y="291" text-anchor="middle" fill="#993C1D">+4.8</text>
+<rect x="333.7" y="270" width="33.8" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="368.6" y="270" width="16.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="386.1" y="270" width="96.2" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<text x="434.8" y="291" text-anchor="middle" fill="#534AB7">control 9.3</text>
+<rect x="483.5" y="270" width="17.6" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="502.3" y="270" width="1.5" height="34" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/>
+<rect x="503.7" y="270" width="49.2" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="528.9" y="291" text-anchor="middle" fill="#5F5E5A">prepare</text>
+<rect x="554.1" y="270" width="3.5" height="34" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/>
+<text x="564.8" y="291" fill="#2C2C2A" font-weight="bold">49.4 µs</text>
+<line x1="565.0" y1="44" x2="565.0" y2="324" stroke="#E24B4A" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="565.0" y="36" text-anchor="middle" fill="#A32D2D">next loop</text>
+<line x1="40" y1="328" x2="617.5" y2="328" stroke="#888780" stroke-width="0.7"/>
+<text x="40.0" y="344" text-anchor="middle" fill="#444441">0</text>
+<text x="145.0" y="344" text-anchor="middle" fill="#444441">10</text>
+<text x="250.0" y="344" text-anchor="middle" fill="#444441">20</text>
+<text x="355.0" y="344" text-anchor="middle" fill="#444441">30</text>
+<text x="460.0" y="344" text-anchor="middle" fill="#444441">40</text>
+<text x="565.0" y="344" text-anchor="middle" fill="#444441">50 µs</text>
+<rect x="40" y="355" width="10" height="10" rx="2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.7"/><text x="56" y="364" fill="#444441">Loop: start, sensors, currents, PWM prepare</text>
+<rect x="370" y="355" width="10" height="10" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/><text x="386" y="364" fill="#444441">FOC: encoder, measure (filters)</text>
+<rect x="40" y="375" width="10" height="10" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7"/><text x="56" y="384" fill="#444441">FOC: reference, frame, control, tail</text>
+<rect x="370" y="375" width="10" height="10" rx="2" fill="#FAECE7" stroke="#993C1D" stroke-width="0.7"/><text x="386" y="384" fill="#444441">New filter: extra cost (bench, board 2)</text>
+<text x="40" y="410" fill="#444441">These are medians. The board 2 maximum: motion 48.2 µs, approx. 53.0 µs with the filter now. Hold 45.3 µs, approx. 50.1 µs.</text>
+</svg>

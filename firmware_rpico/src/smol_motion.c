@@ -144,20 +144,25 @@ static inline void __not_in_flash_func(_eval)(const _seg_t* s, int32_t e) {
 	_a = a;
 }
 
+/**
+ * Core 1 rule: the same work in each loop of the motion mode (predictable loop time, notes/timing-review.md 18.8). smol_motion_step evaluates a segment in
+ * each loop (HOLD, FAULT and BRAKE: a rest segment at the hold position), the state changes are selects, and the brake is calculated in each loop.
+ * A motion entry (smol_motion_core1_enter) only sets a request: the next smol_motion_step resets the state with selects, then answers core 0.
+ */
+// rest segment: d = 0, vc = 0, ac = 0, inv_dur = 0. smol_motion_step sets q0 to the hold position.
+static _seg_t _rest;
+// entry request of smol_motion_core1_enter(true) and its request number (core 1)
+static bool _ent;
+static uint32_t _ent_req;
+
 void __no_inline_not_in_flash_func(smol_motion_core1_enter)(bool ok) {
 	if (ok) {
-		_rd = _wr;
-		_pos = 0;
-		_v = 0.0f;
-		_a = 0.0f;
-		_done = 0;
-		_fault1 = SMOL_MOT_FAULT_NONE;
-		_abort_ack = _abort_req;
-		_log_w = 0;
-		_log_k = 0;
-		_st = SMOL_MOT_HOLD;
+		// the reset and the answer follow in smol_motion_step of this loop (the FOC calls it after this in the motion mode)
+		_ent = true;
+		_ent_req = _enter_req;
+		return;
 	}
-	_enter_ok = ok;
+	_enter_ok = false;
 	__dmb();
 	_enter_ack = _enter_req;
 }
@@ -171,96 +176,66 @@ bool __no_inline_not_in_flash_func(smol_motion_core1_at_rest)(void) {
 	return (st == SMOL_MOT_HOLD) || (st == SMOL_MOT_FAULT);
 }
 
-static void __not_in_flash_func(_brake_start)(uint32_t fault) {
-	_fault1 = fault;
-	_st = SMOL_MOT_BRAKE;
-}
-
 void __no_inline_not_in_flash_func(smol_motion_step)(uint32_t t_ns, int64_t* pos_q16, float* v, float* acc) {
-	if (_abort_req != _abort_ack) {
-		_abort_ack = _abort_req;
-		const uint32_t st = _st;
-		if (st == SMOL_MOT_RUN)
-			_brake_start(SMOL_MOT_FAULT_ABORT);
-		else if (st == SMOL_MOT_HOLD) {
-			_fault1 = SMOL_MOT_FAULT_ABORT;
-			_st = SMOL_MOT_FAULT;
-		}
-	}
-	uint32_t st = _st;
-	if (st == SMOL_MOT_HOLD) {
-		_v = 0.0f;
-		_a = 0.0f;
-		const uint32_t rd = _rd;
-		if (rd != _wr) {
-			__dmb();
-			if ((int32_t)(t_ns - _q[rd % SMOL_MOT_QUEUE_N].t0) >= 0) {
-				st = SMOL_MOT_RUN;
-				_st = st;
-			}
-		}
-	}
-	if (st == SMOL_MOT_RUN) {
-		uint32_t rd = _rd;
-		const _seg_t* s = &_q[rd % SMOL_MOT_QUEUE_N];
-		int32_t e = (int32_t)(t_ns - s->t0);
-		bool eval = true;
-		while (e >= (int32_t)s->dur) {
-			// the segment is done: its end state
-			_pos = s->q_end;
-			_v = s->v_end;
-			_a = s->a_end;
-			const bool rest = (s->rest != 0u);
-			rd += 1u;
-			_rd = rd;
-			_done += 1u;
-			if (rd == _wr) {
-				// the queue is empty: hold at rest, else brake (underrun)
-				if (rest) {
-					_v = 0.0f;
-					_a = 0.0f;
-					_st = SMOL_MOT_HOLD;
-				}
-				else
-					_brake_start(SMOL_MOT_FAULT_UNDERRUN);
-				eval = false;
-				break;
-			}
-			__dmb();
-			s = &_q[rd % SMOL_MOT_QUEUE_N];
-			e = (int32_t)(t_ns - s->t0);
-			if (e < 0) {
-				// a gap after a segment that ends at rest (core 0 allows a gap only then)
-				_v = 0.0f;
-				_a = 0.0f;
-				_st = SMOL_MOT_HOLD;
-				eval = false;
-				break;
-			}
-		}
-		if (eval)
-			_eval(s, e);
-	}
-	st = _st;
-	if (st == SMOL_MOT_BRAKE) {
-		const float b = _brake;
-		const float v0 = _v;
-		float dv = -v0;
-		if (dv > b)
-			dv = b;
-		else if (dv < -b)
-			dv = -b;
-		const float v1 = v0 + dv;
-		_v = v1;
-		_a = dv;
-		_pos += (int32_t)(v1 * 65536.0f);
-		if (v1 == 0.0f)
-			_st = SMOL_MOT_FAULT;
-	}
-	else if (st != SMOL_MOT_RUN) {
-		_v = 0.0f;
-		_a = 0.0f;
-	}
+	// entry: the reset values (select)
+	const bool ent = _ent;
+	_ent = false;
+	const uint32_t wr = _wr;
+	uint32_t st = ent ? SMOL_MOT_HOLD : _st;
+	uint32_t f1 = ent ? SMOL_MOT_FAULT_NONE : _fault1;
+	const uint32_t rd = ent ? wr : _rd;
+	const int64_t pos = ent ? 0 : _pos;
+	const float vel = ent ? 0.0f : _v;
+	const uint32_t done = ent ? 0u : _done;
+	_log_w = ent ? 0u : _log_w;
+	_log_k = ent ? 0u : _log_k;
+	// abort of core 0: RUN brakes, HOLD goes to FAULT (an entry discards a pending abort)
+	const uint32_t ar = _abort_req;
+	const bool ab = !ent && (ar != _abort_ack);
+	_abort_ack = ar;
+	f1 = (ab && ((st == SMOL_MOT_RUN) || (st == SMOL_MOT_HOLD))) ? SMOL_MOT_FAULT_ABORT : f1;
+	st = (ab && (st == SMOL_MOT_RUN)) ? SMOL_MOT_BRAKE : ((ab && (st == SMOL_MOT_HOLD)) ? SMOL_MOT_FAULT : st);
+	// the head segment (the slot data after the write index)
+	__dmb();
+	const _seg_t* const s = &_q[rd % SMOL_MOT_QUEUE_N];
+	const int32_t e = (int32_t)(t_ns - s->t0);
+	// HOLD: the head segment starts
+	st = ((st == SMOL_MOT_HOLD) && (rd != wr) && (e >= 0)) ? SMOL_MOT_RUN : st;
+	// RUN: the head segment ends in this loop. At most one segment per loop: a segment is at least 1 ms long.
+	const bool end = (st == SMOL_MOT_RUN) && (e >= (int32_t)s->dur);
+	const uint32_t rd1 = rd + (end ? 1u : 0u);
+	const bool more = (rd1 != wr);
+	const _seg_t* const s1 = &_q[rd1 % SMOL_MOT_QUEUE_N];
+	const int32_t e1 = (int32_t)(t_ns - s1->t0);
+	// after the end: the next segment (e1 >= 0), HOLD (empty queue after a segment that ends at rest, or a gap after it), BRAKE (underrun)
+	const bool rest = (s->rest != 0u);
+	const bool to_brake = end && !more && !rest;
+	const bool to_hold = end && ((!more && rest) || (more && (e1 < 0)));
+	f1 = to_brake ? SMOL_MOT_FAULT_UNDERRUN : f1;
+	st = to_brake ? SMOL_MOT_BRAKE : (to_hold ? SMOL_MOT_HOLD : st);
+	_rd = rd1;
+	_done = done + (end ? 1u : 0u);
+	// the start state of HOLD and BRAKE: the end of the segment, or the state of the last loop
+	const int64_t p0 = end ? s->q_end : pos;
+	const float v0 = end ? s->v_end : vel;
+	// evaluation in each loop: RUN the segment (the next one after an end), else the rest segment at p0
+	const bool run = (st == SMOL_MOT_RUN);
+	_rest.q0 = p0;
+	_eval(run ? (end ? s1 : s) : &_rest, end ? e1 : e);
+	// brake in each loop (used in BRAKE): the speed to zero with the brake acceleration, then FAULT
+	const float b = _brake;
+	float dv = -v0;
+	dv = (dv > b) ? b : dv;
+	dv = (dv < -b) ? -b : dv;
+	const float v1 = v0 + dv;
+	const bool brk = (st == SMOL_MOT_BRAKE);
+	const int64_t p1 = p0 + (int32_t)(v1 * 65536.0f);
+	_pos = brk ? p1 : _pos;
+	_v = brk ? v1 : _v;
+	_a = brk ? dv : _a;
+	st = (brk && (v1 == 0.0f)) ? SMOL_MOT_FAULT : st;
+	_fault1 = f1;
+	_st = st;
 	*pos_q16 = _pos;
 	*v = _v;
 	*acc = _a;
@@ -269,17 +244,15 @@ void __no_inline_not_in_flash_func(smol_motion_step)(uint32_t t_ns, int64_t* pos
 	_pub_pos = _pos;
 	__dmb();
 	_pub_seq += 1u;
+	// entry: the answer to core 0 after the reset (the same store in each loop)
+	_enter_ok = ent ? true : _enter_ok;
+	__dmb();
+	_enter_ack = ent ? _ent_req : _enter_ack;
 }
 
+// the log sample of each loop goes to slot _log_w (constant work), _log_w advances each _log_dec loops (0: no log)
 void __no_inline_not_in_flash_func(smol_motion_core1_log)(uint32_t t_ns, int64_t pos_q16, float err, float iq) {
 	_err = err;
-	const uint32_t dec = _log_dec;
-	if (dec == 0u)
-		return;
-	_log_k += 1u;
-	if (_log_k < dec)
-		return;
-	_log_k = 0;
 	const uint32_t w = _log_w;
 	smol_mot_log_t* l = &_log[w % SMOL_MOT_LOG_N];
 	l->t_ns = t_ns;
@@ -287,8 +260,12 @@ void __no_inline_not_in_flash_func(smol_motion_core1_log)(uint32_t t_ns, int64_t
 	l->ref = (float)(int32_t)(pos_q16 >> 16) + (float)(uint32_t)(pos_q16 & 0xffff) * (1.0f / 65536.0f);
 	l->err = err;
 	l->iq = iq;
+	const uint32_t dec = _log_dec;
+	const uint32_t k = _log_k + 1u;
+	const bool adv = (k >= dec) && (dec != 0u);
+	_log_k = (k >= dec) ? 0u : k;
 	__dmb();
-	_log_w = w + 1u;
+	_log_w = w + (adv ? 1u : 0u);
 }
 
 /**

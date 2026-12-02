@@ -1,0 +1,934 @@
+### 20:06:02 port 1 (board 2) off
+### 20:06:04 firmware fw_cmarks.uf2
+The device was rebooted to start the application.
+### 0.3 s: send help
+
+DBG 4.930229 process_line: 
+DBG 4.932812 process_command: 
+WRN 4.935913 unknown command: 
+DBG 5.000439 bar 5.000438
+DBG 5.002843 t_chip 27.507
+DBG 5.005366 vbus 20.065, vdd 10.243
+### 0.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 5.384921 process_line: drv_en
+DBG 5.388012 process_command: drv_en
+DBG 5.392523 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000f FACTORY_CONF 0x0000000f
+INF 5.407069 TMC6200 enabled, VS 20000 mV
+### 1.2 s: send id_dyn
+iidid_id_did_dyid_dynid_dyn
+DBG 5.844664 process_line: id_dyn
+DBG 5.847755 process_command: id_dyn
+INF 5.851204 motor dyn: J start value 40.14 g cm^2, sd 2.47 g cm^2, from the stored ramps result (J 45.49 g cm^2 at k_t 0.1984 N m/A, now k_t 0.1750 N m/A, 5 results)
+INF 5.865959 motor dyn: id_dyn: no J pulses, start J 40.14 g cm^2 from: stored ramps result (id_dyn full: with the J pulses)
+INF 5.878209 motor dyn: spin, open loop 0.500 A (0.775 V), 0.200 rev/s, 1 turns each direction, approx. 12.9 s, 2-phase, shared terminal B, VBUS 20.10 V
+DBG 5.891805 loop state request motor_id
+DBG 6.000468 bar 6.000467
+DBG 6.002875 t_chip 27.507
+DBG 6.005367 vbus 20.005, vdd 10.230
+DBG 7.000520 bar 7.000519
+DBG 7.002919 t_chip 27.507
+DBG 7.005399 vbus 20.005, vdd 10.235
+DBG 8.000542 bar 8.000542
+DBG 8.002938 t_chip 27.975
+DBG 8.005417 vbus 19.966, vdd 10.248
+DBG 9.000613 bar 9.000613
+DBG 9.003008 t_chip 27.975
+DBG 9.005486 vbus 19.986, vdd 10.248
+DBG 10.000616 bar 10.000616
+DBG 10.003183 t_chip 27.975
+DBG 10.005749 vbus 19.966, vdd 10.252
+DBG 11.000811 bar 11.000810
+DBG 11.003384 t_chip 27.975
+DBG 11.005951 vbus 19.986, vdd 10.248
+DBG 12.000832 bar 12.000832
+DBG 12.003399 t_chip 27.975
+DBG 12.005965 vbus 20.005, vdd 10.239
+DBG 13.000842 bar 13.000841
+DBG 13.003414 t_chip 27.038
+DBG 13.005983 vbus 20.025, vdd 10.230
+DBG 14.000872 bar 14.000872
+DBG 14.003441 t_chip 27.975
+DBG 14.006012 vbus 19.986, vdd 10.243
+DBG 15.000913 bar 15.000913
+DBG 15.003484 t_chip 27.507
+DBG 15.006053 vbus 19.966, vdd 10.235
+DBG 16.000933 bar 16.000933
+DBG 16.003505 t_chip 27.507
+DBG 16.006072 vbus 20.005, vdd 10.239
+DBG 17.000988 bar 17.000988
+DBG 17.003557 t_chip 27.975
+DBG 17.006122 vbus 19.986, vdd 10.248
+DBG 18.001063 bar 18.001062
+DBG 18.003631 t_chip 27.975
+DBG 18.006198 vbus 20.005, vdd 10.230
+DBG 18.901870 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -122.16 / 42.68 B -188.18 / 19.01 C -194.33 / -3.14 mA
+INF 18.917681 motor dyn: spin: 100000 / 100000 samples forward / back, empty bins 0 / 0 of 2048, encoder 260201 valid, 0 not valid, i rms 0.474 / 0.478 A
+INF 18.931273 motor dyn: spin: forward part: encoder +16386 counts, field +16384 counts (2-phase, shared terminal B)
+INF 19.077060 motor dyn: spin: theta0 -126.66 deg el. (before 0.00), mean i_q forward 62.64 mA, back -63.01 mA: friction 62.83 mA = 10.995 mN m (k_t 0.1750 N m/A from psi 3.50 mWb), offset -0.19 mA
+INF 19.094582 motor dyn: spin: torque current harmonic 1 per electrical period: 47.87 mA = 8.377 mN m, theta_det 308.04 deg el. (of 360)
+INF 19.106719 motor dyn: spin: torque current harmonic 2 per electrical period: 18.31 mA = 3.205 mN m, theta_det 82.02 deg el. (of 180)
+INF 19.118738 motor dyn: spin: torque current harmonic 4 per electrical period: 29.35 mA = 5.137 mN m, theta_det 1.77 deg el. (of 90)
+INF 19.130581 motor dyn: spin: torque current harmonic 8 per electrical period: 0.85 mA = 0.149 mN m, theta_det 11.60 deg el. (of 45)
+INF 19.142583 motor dyn: spin: detent (4 per el. period) in 50 electrical periods: mean 29.44 mA, sd 2.32 mA, min 25.34, max 34.19 mA
+INF 19.154434 motor dyn: spin: encoder INL 1/turn 5.60 counts at -165.1 deg, 2/turn 7.75 counts at -63.7 deg, 4/turn 3.23 counts at 14.5 deg (a sin(h phi + phase)), 3/turn (not used) 0.11 counts
+INF 19.171650 motor dyn: spin: parameters set: theta0 233.34 deg el., INL. Detent (h 4, 8) kept for the coast fit
+DBG 19.181768 loop state request off
+INF 19.185575 motor dyn: speed levels, 17 segments, approx. 40.2 s, current loop 400 Hz, speed loop 30 Hz, i_max 1.00 A, VBUS 20.08 V, |u| limit 13.63 V
+DBG 19.199124 loop state request motor_id
+DBG 19.202949 bar 19.202945
+DBG 19.205517 t_chip 27.507
+DBG 19.208085 vbus 20.005, vdd 10.252
+DBG 20.202955 bar 20.202955
+DBG 20.205534 t_chip 27.975
+DBG 20.208106 vbus 19.986, vdd 10.248
+DBG 21.203054 bar 21.203053
+DBG 21.205625 t_chip 27.507
+DBG 21.208190 vbus 19.986, vdd 10.248
+DBG 22.203098 bar 22.203097
+DBG 22.205670 t_chip 27.975
+DBG 22.208237 vbus 19.966, vdd 10.252
+DBG 23.203148 bar 23.203148
+DBG 23.205720 t_chip 27.975
+DBG 23.208287 vbus 19.966, vdd 10.252
+DBG 24.203327 bar 24.203327
+DBG 24.205895 t_chip 27.975
+DBG 24.208460 vbus 20.025, vdd 10.230
+DBG 25.203381 bar 25.203380
+DBG 25.205951 t_chip 27.975
+DBG 25.208516 vbus 19.946, vdd 10.235
+DBG 26.203428 bar 26.203428
+DBG 26.205995 t_chip 27.507
+DBG 26.208560 vbus 19.926, vdd 10.252
+DBG 27.203502 bar 27.203502
+DBG 27.206074 t_chip 27.975
+DBG 27.208638 vbus 19.966, vdd 10.243
+DBG 28.203520 bar 28.203520
+DBG 28.206093 t_chip 27.507
+DBG 28.208659 vbus 19.986, vdd 10.243
+DBG 29.203617 bar 29.203616
+DBG 29.206188 t_chip 27.507
+DBG 29.208756 vbus 19.986, vdd 10.248
+DBG 30.203640 bar 30.203640
+DBG 30.206212 t_chip 27.038
+DBG 30.208781 vbus 20.025, vdd 10.243
+DBG 31.203744 bar 31.203743
+DBG 31.206314 t_chip 27.507
+DBG 31.208883 vbus 19.887, vdd 10.252
+DBG 32.203758 bar 32.203757
+DBG 32.206329 t_chip 27.975
+DBG 32.208893 vbus 20.005, vdd 10.260
+DBG 33.203761 bar 33.203761
+DBG 33.206332 t_chip 27.975
+DBG 33.208898 vbus 19.887, vdd 10.230
+DBG 34.203784 bar 34.203783
+DBG 34.206353 t_chip 27.975
+DBG 34.208922 vbus 19.946, vdd 10.243
+DBG 35.203813 bar 35.203812
+DBG 35.206384 t_chip 27.975
+DBG 35.208951 vbus 19.966, vdd 10.260
+DBG 36.203905 bar 36.203905
+DBG 36.206474 t_chip 28.443
+DBG 36.209044 vbus 20.045, vdd 10.248
+DBG 37.203958 bar 37.203957
+DBG 37.206528 t_chip 27.507
+DBG 37.209096 vbus 20.025, vdd 10.248
+DBG 38.204014 bar 38.204014
+DBG 38.206586 t_chip 28.443
+DBG 38.209156 vbus 19.887, vdd 10.243
+DBG 39.204127 bar 39.204126
+DBG 39.206697 t_chip 27.507
+DBG 39.209267 vbus 19.966, vdd 10.248
+DBG 40.204182 bar 40.204182
+DBG 40.206752 t_chip 27.507
+DBG 40.209319 vbus 19.966, vdd 10.256
+DBG 41.204292 bar 41.204291
+DBG 41.206862 t_chip 27.975
+DBG 41.209432 vbus 19.966, vdd 10.243
+DBG 42.204300 bar 42.204299
+DBG 42.206868 t_chip 27.975
+DBG 42.209435 vbus 19.986, vdd 10.239
+DBG 43.204334 bar 43.204333
+DBG 43.206904 t_chip 27.975
+DBG 43.209473 vbus 20.025, vdd 10.239
+DBG 44.204403 bar 44.204403
+DBG 44.206974 t_chip 27.975
+DBG 44.209542 vbus 19.926, vdd 10.252
+DBG 45.204487 bar 45.204487
+DBG 45.207060 t_chip 27.507
+DBG 45.209624 vbus 20.005, vdd 10.256
+DBG 46.204562 bar 46.204562
+DBG 46.207132 t_chip 28.443
+DBG 46.209701 vbus 19.986, vdd 10.243
+DBG 47.204661 bar 47.204661
+DBG 47.207233 t_chip 27.507
+DBG 47.209799 vbus 19.986, vdd 10.239
+DBG 48.204772 bar 48.204772
+DBG 48.207343 t_chip 28.443
+DBG 48.209912 vbus 19.986, vdd 10.248
+DBG 49.204824 bar 49.204824
+DBG 49.207393 t_chip 27.975
+DBG 49.209962 vbus 19.986, vdd 10.230
+DBG 50.204926 bar 50.204925
+DBG 50.207495 t_chip 28.443
+DBG 50.210066 vbus 19.986, vdd 10.248
+DBG 51.205014 bar 51.205014
+DBG 51.207584 t_chip 28.443
+DBG 51.210152 vbus 19.907, vdd 10.239
+DBG 52.205134 bar 52.205134
+DBG 52.207706 t_chip 27.975
+DBG 52.210276 vbus 19.966, vdd 10.248
+DBG 53.205171 bar 53.205171
+DBG 53.207740 t_chip 28.443
+DBG 53.210308 vbus 20.025, vdd 10.248
+DBG 54.205223 bar 54.205223
+DBG 54.207792 t_chip 27.975
+DBG 54.210359 vbus 19.966, vdd 10.239
+DBG 55.205345 bar 55.205345
+DBG 55.207916 t_chip 27.975
+DBG 55.210484 vbus 20.025, vdd 10.243
+DBG 56.205463 bar 56.205463
+DBG 56.208036 t_chip 27.975
+DBG 56.210603 vbus 19.966, vdd 10.252
+DBG 57.205555 bar 57.205555
+DBG 57.208127 t_chip 27.507
+DBG 57.210691 vbus 19.907, vdd 10.239
+DBG 58.205642 bar 58.205642
+DBG 58.208215 t_chip 27.507
+DBG 58.210785 vbus 20.005, vdd 10.235
+DBG 59.205728 bar 59.205728
+DBG 59.208298 t_chip 27.975
+DBG 59.210866 vbus 20.005, vdd 10.243
+DBG 59.529117 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -43.57 / 133.55 B -73.78 / 134.77 C -36.51 / 152.28 mA
+INF 59.541497 motor dyn: speed: seg  w rev/s  u_d V  u_q V  i_d mA  i_q mA  sat (1206 loops at the voltage limit in all). Means over whole turns, i_q with the detent part. Friction current: <w i_q> / <w> if the detent frequency is <= 75 Hz, else the mean of i_q - detent feedforward
+INF 59.566295 motor dyn: speed:  0  +0.504 +0.0234 +0.7430    +0.00   +71.51    0  friction current   +73.08 mA
+INF 59.576263 motor dyn: speed:  1  +1.002 +0.0458 +1.3793    -0.01   +81.86    0  friction current   +81.55 mA
+INF 59.586222 motor dyn: speed:  2  +1.502 +0.0619 +2.0154    -0.01   +92.00    0  friction current   +91.77 mA
+INF 59.596173 motor dyn: speed:  3  +2.504 +0.0902 +3.2803    +0.00  +102.92    0  friction current  +102.92 mA
+INF 59.606113 motor dyn: speed:  4  +3.716 +0.1414 +4.8518    -0.01   +99.54    0  friction current   +99.60 mA
+INF 59.616060 motor dyn: speed:  5  +5.577 +0.1624 +7.1707    -0.01  +104.72    0  friction current  +104.72 mA
+INF 59.626005 motor dyn: speed:  6  +7.438 +0.1880 +9.5155    -0.01  +107.51    0  friction current  +107.55 mA
+WRN 59.635946 motor dyn: speed: segment 7: 465 of 19362 loops at the voltage limit, not used
+INF 59.644194 motor dyn: speed:  8  -0.473 -0.0159 -0.6839    -0.01   -77.45    0  friction current   -83.92 mA
+INF 59.654139 motor dyn: speed:  9  -1.002 -0.0028 -1.3658    +0.00   -81.64    0  friction current   -81.60 mA
+INF 59.664088 motor dyn: speed: 10  -1.501 +0.0016 -1.9965    +0.00   -90.81    0  friction current   -90.60 mA
+INF 59.674033 motor dyn: speed: 11  -2.498 +0.0067 -3.2404    +0.01  -101.83    0  friction current  -101.76 mA
+INF 59.683975 motor dyn: speed: 12  -3.722 +0.0062 -4.7484    +0.02   -97.48    0  friction current   -97.53 mA
+INF 59.693915 motor dyn: speed: 13  -5.579 +0.0147 -7.1209    -0.02  -106.83    0  friction current  -106.84 mA
+INF 59.703855 motor dyn: speed: 14  -7.436 +0.0017 -9.4400    +0.00  -103.98    0  friction current  -104.00 mA
+WRN 59.713789 motor dyn: speed: segment 15: 284 of 19352 loops at the voltage limit, not used
+INF 59.722287 motor dyn: speed: psi_m 3.9817 mWb (R 1.550 Ohm fixed, rms 30.93 mV), with R free: psi_m 3.9973 mWb, R 1.311 Ohm (rms 28.60 mV)
+INF 59.735095 motor dyn: speed: frame error eps0 0.671 deg el., speed term 40.50 us: delay t_d 238.7 us (output advance 279.2 us, timing 279.2 us, current advance 143.9 us), rms 118.49 mV
+INF 59.751674 motor dyn: speed: t_d - timing -40.5 us (timing sd 0.008 us). L sensitivity of t_d -12.9 us/mH (model L 2.700 mH): t_d = timing at L -0.435 mH. t_d sets no parameter
+INF 59.767793 motor dyn: speed: with the iron-loss term a |w_e|: t_d 279.5 us (sd 1.6, t_d - timing +0.3 us), iron-loss current a psi / L 122.7 mA (sd 4.6, model L 2.700 mH), flux lag 4.77 deg el., eps0 0.670 deg el., rms 14.77 mV (without the term 118.49 mV). Sets no parameter
+INF 59.792400 motor dyn: speed: friction from the measured current: tau_c 16.494 mN m, B 0.1194 mN m s (0.7504 mN m per rev/s), rms 1.168 mN m. The current sense error at speed is in these values (the coast test gives the mechanical values)
+INF 59.813597 motor dyn: speed: detent: 0 levels with a detent frequency <= 40 Hz: the detent from the spin test stays
+INF 59.824148 motor dyn: J 4.014e-06 -> 4.566e-06 kg m^2 (k_t 0.1991 N m/A from psi_m 3.9817 mWb)
+INF 59.832957 motor dyn: speed: parameters set: psi_m 3.9817 mWb, theta0 234.01 deg el., current friction tau_ci 16.494 mN m, B_i 0.1194 mN m s (output advance 279.2 us, not changed)
+DBG 59.849109 loop state request off
+INF 59.852919 motor dyn: speed ramps 1.6 <-> 6.5 rev/s at 1635 rev/s^2, 63 segments, approx. 3.8 s, J start value 4.57e-06 kg m^2, k_t 0.1991 N m/A
+DBG 59.866117 loop state request motor_id
+DBG 60.205853 bar 60.205852
+DBG 60.208436 t_chip 27.507
+DBG 60.211015 vbus 19.986, vdd 10.243
+DBG 61.205883 bar 61.205883
+DBG 61.208457 t_chip 27.975
+DBG 61.211023 vbus 19.788, vdd 10.248
+DBG 62.205931 bar 62.205931
+DBG 62.208499 t_chip 27.975
+DBG 62.211067 vbus 19.887, vdd 10.248
+DBG 63.205986 bar 63.205986
+DBG 63.208556 t_chip 27.975
+DBG 63.211125 vbus 19.986, vdd 10.265
+DBG 64.206076 bar 64.206076
+DBG 64.208649 t_chip 27.507
+DBG 64.211217 vbus 19.887, vdd 10.243
+DBG 65.206102 bar 65.206102
+DBG 65.208672 t_chip 27.507
+DBG 65.211239 vbus 20.025, vdd 10.239
+DBG 65.679501 motor dyn: settle 2272 loops, current baseline (sample 0 / sample 1) A -34.98 / 180.01 B 16.34 / 226.31 C 67.39 / 261.61 mA
+INF 65.694400 motor dyn: ramps: J of each ramp (g cm^2): 60 32 76 33 64 31 81 37 79 29 76 30 62 36 67 25 66 32 69 27 79 22 56 29 62 42 72 39 65 32 63 44 65 26 44 34 55 31 88 40. 0 loops at the voltage limit
+INF 65.712589 motor dyn: ramps: J 4.982e-06 kg m^2 (49.82 g cm^2), up 51.86, down 47.79 g cm^2, 40 ramps, sd of one ramp 19.55 g cm^2 (sd of the mean 3.09), k_t 0.1991 N m/A
+INF 65.727972 motor dyn: ramps: (up - down) / 2 2.03 g cm^2: friction error or a speed-dependent torque
+INF 65.737201 motor dyn: ramps: parameter set: J 4.982e-06 kg m^2, sd 4.24 g cm^2 (sd of the mean 3.09, (up - down) / 2 2.03, (J - J before) / 2 2.08, J before 45.66 g cm^2 from: stored ramps result)
+INF 65.754798 motor J store: ramps result stored: J 49.82 g cm^2, sd 4.24 g cm^2 (the file write follows when the loop is off)
+DBG 65.766042 loop state request off
+INF 65.769769 motor dyn: coast from 8.17 rev/s, bridge off for 0.20 s, J 4.982e-06 kg m^2, k_t 0.1991 N m/A
+DBG 65.779441 loop state request motor_id
+DBG 66.206212 bar 66.206211
+DBG 66.208791 t_chip 28.443
+DBG 66.211370 vbus 19.551, vdd 10.239
+DBG 66.798241 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A 3.15 / 226.59 B 48.38 / 258.31 C 104.55 / 295.94 mA
+INF 67.166017 motor dyn: coast: start 8.310 rev/s, 9.6 ms to 30 % (193 samples, 0 not valid), 0.051 turns: tau_c 14.022 +- 1.098 mN m, B 0.1478 +- 0.0330 mN m s, detent scale -2.3346 +- 2.4000, rms 2.54 counts (J 4.982e-06 fixed)
+INF 67.186276 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: -80.61 mA (model 29.35 mA x s_det -2.3346 x tau_ci / tau_c 1.1763, mean speed 5.30 rev/s); J that agrees with the speed-level friction: 5.860e-06 kg m^2
+INF 67.958103 motor dyn: coast: detent phase check: rms 2.54 / 2.54 / 2.54 counts at -5 / 0 / +5 deg: best shift +3.8 deg (h phi frame)
+INF 67.970164 motor dyn: coast: 1 forward, 0 back: tau_c 14.022 mN m (forward 14.022, back 0.000), B 0.1478 mN m s (forward 0.1478, back 0.0000): parameters set
+DBG 67.984381 loop state request off
+INF 67.988095 motor dyn: coast from -8.17 rev/s, bridge off for 0.20 s, J 4.982e-06 kg m^2, k_t 0.1991 N m/A
+DBG 67.997844 loop state request motor_id
+DBG 68.001666 bar 68.001664
+DBG 68.004233 t_chip 27.975
+DBG 68.006804 vbus 19.966, vdd 10.256
+DBG 69.001749 bar 69.001749
+DBG 69.004322 t_chip 27.975
+DBG 69.006897 vbus 20.045, vdd 10.235
+DBG 69.016304 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -52.71 / 178.85 B -4.16 / 203.56 C 39.09 / 232.12 mA
+INF 69.304826 motor dyn: coast: start -7.949 rev/s, 9.4 ms to 30 % (189 samples, 0 not valid), -0.047 turns: tau_c 12.034 +- 1.168 mN m, B 0.2070 +- 0.0375 mN m s, detent scale -4.5258 +- 2.2434, rms 2.54 counts (J 4.982e-06 fixed)
+INF 69.325231 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: -182.08 mA (model 29.35 mA x s_det -4.5258 x tau_ci / tau_c 1.3706, mean speed 4.96 rev/s); J that agrees with the speed-level friction: 6.828e-06 kg m^2
+INF 70.115656 motor dyn: coast: detent phase check: rms 2.53 / 2.54 / 2.54 counts at -5 / 0 / +5 deg: best shift -49.3 deg (h phi frame)
+INF 70.127788 motor dyn: coast: 1 forward, 1 back: tau_c 13.028 mN m (forward 14.022, back 12.034), B 0.1774 mN m s (forward 0.1478, back 0.2070): parameters set
+DBG 70.142089 loop state request off
+INF 70.145792 motor dyn: coast from 8.17 rev/s, bridge off for 0.20 s, J 4.982e-06 kg m^2, k_t 0.1991 N m/A
+DBG 70.155451 loop state request motor_id
+DBG 70.159278 bar 70.159275
+DBG 70.161849 t_chip 28.911
+DBG 70.164423 vbus 19.986, vdd 10.260
+DBG 71.159461 bar 71.159461
+DBG 71.162038 t_chip 27.975
+DBG 71.164614 vbus 20.065, vdd 10.230
+INF 71.200886 motor dyn: settle phase 137 ms (the rotor moved at the start)
+DBG 71.207665 motor dyn: settle 2741 loops, current baseline (sample 0 / sample 1) A -59.72 / 175.30 B -30.26 / 177.09 C 36.01 / 227.38 mA
+INF 71.537863 motor dyn: coast: start 8.263 rev/s, 9.7 ms to 30 % (195 samples, 0 not valid), 0.051 turns: tau_c 12.845 +- 1.156 mN m, B 0.1744 +- 0.0354 mN m s, detent scale 2.7878 +- 2.0392, rms 2.67 counts (J 4.982e-06 fixed)
+INF 71.558010 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: 105.07 mA (model 29.35 mA x s_det 2.7878 x tau_ci / tau_c 1.2841, mean speed 5.25 rev/s); J that agrees with the speed-level friction: 6.397e-06 kg m^2
+INF 72.367415 motor dyn: coast: detent phase check: rms 2.67 / 2.67 / 2.67 counts at -5 / 0 / +5 deg: best shift -141.5 deg (h phi frame)
+INF 72.379638 motor dyn: coast: 2 forward, 1 back: tau_c 12.734 mN m (forward 13.434, back 12.034), B 0.1841 mN m s (forward 0.1611, back 0.2070): parameters set
+DBG 72.393938 loop state request off
+INF 72.397644 motor dyn: coast from -8.17 rev/s, bridge off for 0.20 s, J 4.982e-06 kg m^2, k_t 0.1991 N m/A
+DBG 72.407379 loop state request motor_id
+DBG 72.411201 bar 72.411198
+DBG 72.413767 t_chip 27.975
+DBG 72.416338 vbus 19.986, vdd 10.239
+DBG 73.411219 bar 73.411219
+DBG 73.413795 t_chip 28.443
+DBG 73.416364 vbus 20.045, vdd 10.248
+DBG 73.425768 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -65.99 / 166.69 B -24.42 / 182.85 C 9.99 / 201.51 mA
+INF 73.808594 motor dyn: coast: start -8.150 rev/s, 9.2 ms to 30 % (184 samples, 0 not valid), -0.049 turns: tau_c 12.678 +- 1.346 mN m, B 0.1843 +- 0.0411 mN m s, detent scale 0.5672 +- 2.4902, rms 2.67 counts (J 4.982e-06 fixed)
+INF 73.828903 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: 21.66 mA (model 29.35 mA x s_det 0.5672 x tau_ci / tau_c 1.3010, mean speed 5.27 rev/s); J that agrees with the speed-level friction: 6.481e-06 kg m^2
+INF 74.664677 motor dyn: coast: detent phase check: rms 2.67 / 2.67 / 2.67 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 74.677852 motor dyn: coast: 2 forward, 2 back: tau_c 12.895 mN m (forward 13.434, back 12.356), B 0.1784 mN m s (forward 0.1611, back 0.1956): parameters set
+DBG 74.692149 loop state request off
+INF 74.695844 motor dyn: coast from 8.16 rev/s, bridge off for 0.20 s, J 4.982e-06 kg m^2, k_t 0.1991 N m/A
+DBG 74.705493 loop state request motor_id
+DBG 74.709313 bar 74.709309
+DBG 74.711880 t_chip 27.975
+DBG 74.714452 vbus 19.966, vdd 10.243
+DBG 75.709446 bar 75.709445
+DBG 75.712020 t_chip 27.975
+DBG 75.714591 vbus 20.065, vdd 10.239
+DBG 75.723485 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -57.31 / 174.54 B -34.45 / 173.29 C -0.87 / 190.58 mA
+INF 76.098660 motor dyn: coast: start 8.167 rev/s, 9.4 ms to 30 % (188 samples, 0 not valid), 0.049 turns: tau_c 13.198 +- 1.376 mN m, B 0.1673 +- 0.0418 mN m s, detent scale -1.6324 +- 2.6229, rms 2.73 counts (J 4.982e-06 fixed)
+INF 76.118895 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: -59.88 mA (model 29.35 mA x s_det -1.6324 x tau_ci / tau_c 1.2498, mean speed 5.17 rev/s); J that agrees with the speed-level friction: 6.226e-06 kg m^2
+INF 77.015155 motor dyn: coast: detent phase check: rms 2.73 / 2.73 / 2.73 counts at -5 / 0 / +5 deg: best shift +46.8 deg (h phi frame)
+INF 77.027290 motor dyn: coast: 3 forward, 2 back: tau_c 12.856 mN m (forward 13.355, back 12.356), B 0.1794 mN m s (forward 0.1632, back 0.1956): parameters set
+DBG 77.041588 loop state request off
+INF 77.045287 motor dyn: coast from -8.16 rev/s, bridge off for 0.20 s, J 4.982e-06 kg m^2, k_t 0.1991 N m/A
+DBG 77.055024 loop state request motor_id
+DBG 77.058848 bar 77.058844
+DBG 77.061414 t_chip 27.975
+DBG 77.063984 vbus 19.946, vdd 10.252
+DBG 78.058969 bar 78.058968
+DBG 78.061542 t_chip 27.975
+DBG 78.064115 vbus 20.045, vdd 10.235
+DBG 78.072995 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -57.85 / 175.77 B -38.70 / 168.27 C 7.38 / 197.64 mA
+INF 78.418373 motor dyn: coast: start -8.252 rev/s, 9.3 ms to 30 % (187 samples, 0 not valid), -0.050 turns: tau_c 13.392 +- 1.264 mN m, B 0.1652 +- 0.0382 mN m s, detent scale 1.0959 +- 2.2524, rms 2.55 counts (J 4.982e-06 fixed)
+INF 78.438689 motor dyn: coast: detent h 4 from the coast and the speed-level friction current: 39.62 mA (model 29.35 mA x s_det 1.0959 x tau_ci / tau_c 1.2316, mean speed 5.31 rev/s); J that agrees with the speed-level friction: 6.135e-06 kg m^2
+INF 79.226940 motor dyn: coast: detent phase check: rms 2.55 / 2.55 / 2.56 counts at -5 / 0 / +5 deg: best shift +0.0 deg (h phi frame) (no minimum)
+INF 79.240122 motor dyn: coast: 3 forward, 3 back: tau_c 13.028 mN m (forward 13.355, back 12.701), B 0.1744 mN m s (forward 0.1632, back 0.1855): parameters set
+DBG 79.254418 loop state request off
+INF 79.257773 motor dyn: sequence done
+DBG 79.261328 bar 79.261326
+DBG 79.263890 t_chip 27.975
+DBG 79.266457 vbus 20.045, vdd 10.248
+INF 79.318244 motor J store: /motor_j.bin written, 76 bytes
+DBG 80.261393 bar 80.261392
+DBG 80.263989 t_chip 27.975
+DBG 80.266626 vbus 20.085, vdd 10.260
+### exit 0
+### 20:07:30 hold
+### 0.3 s: send help
+hhehelhelphelp
+DBG 80.710828 process_line: help
+DBG 80.713840 process_command: help
+WRN 80.717377 unknown command: help
+### 0.7 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 81.117763 process_line: drv_en
+DBG 81.120938 process_command: drv_en
+INF 81.124521 TMC6200 already enabled
+DBG 81.261433 bar 81.261432
+DBG 81.264014 t_chip 27.507
+DBG 81.266630 vbus 20.045, vdd 10.252
+### 1.2 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 81.560262 process_line: foc_start
+DBG 81.563703 process_command: foc_start
+INF 81.568470 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 81.592402 foc: LQG: current filter (15 doubling steps): K i 0.1500, v_e 0.01304. Mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 49.8 g cm^2, J estimate on, delta sd 1.00, random walk 0.020 / sqrt(s)
+INF 81.611681 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 16.7 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 81.629945 foc: LQG: LQR at J_0 (11, 10 steps) q: f_i 3.641 V/A, f_p 0.0664, f_th 42.04 V/rad, f_w 0.1067 V s/rad, g 5.294 V/A. Current only: f_i 0.281 V/A, f_p 0.0053, g 1.840 V/A
+INF 81.646320 foc: motor: shared B, np 50, R 1.550 Ohm, L 2.700 mH, psi_m 3.9817 mWb (k_t 0.1991 N m/A), theta0 234.01 deg el., t_adv 279.2 us, J 4.982e-06 kg m^2, tau_ci 16.494 mN m, B_i 0.1194 mN m s
+INF 81.664103 foc: |u| max 13.61 V
+INF 81.667286 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_lz 0.00 A/sqrt(s), lz_w 0.25 rev/s, kf_e 0.100 V/sqrt(s), kf_i 0.050 A, kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 81.692851 foc: config: i_max 2.00 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_ekf 0, j_exp 0, j_gate 0.00 rev/s, emf_a 0, j_cal 0, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, fric_w 0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 81.736764 loop state request control
+INF 81.740467 foc: start: settle and current baseline, then position hold
+INF 81.860624 foc: running (123.9 ms settle), baseline A 22.9 B 44.3 C 78.0 mA, position hold at 0.4927 rev (encoder)
+DBG 82.261452 bar 82.261451
+DBG 82.264034 t_chip 28.443
+DBG 82.266608 vbus 20.005, vdd 10.230
+### 2.6 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 83.024890 process_line: loop_end_delay 0
+DBG 83.028947 process_command: loop_end_delay
+INF 83.033140 loop end delay set to 0 clocks
+DBG 83.261541 bar 83.261540
+DBG 83.264112 t_chip 27.975
+DBG 83.266702 vbus 19.986, vdd 10.248
+### exit 0
+timebase 0 64.0 268435200
+### capture start 20:07:37
+### capture end 20:07:41
+captured n 67108000 st 0
+### 0.4 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 93.020711 process_line: foc_status
+DBG 93.024242 process_command: foc_status
+INF 93.028220 foc: 11.22 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.03 rms 1.07 max 3.72 counts, w -0.002 rev/s, i_q 10.4 mA (ref 11.3), i_d 0.1 mA, load -7.8 mA, v_e 0.020 V, |u| 0.06 V, i1 1.1 i2 10.3 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 93.051887 foc: J estimate: J 47.8 g cm^2, sd 48.4 (start 49.8)
+DBG 93.262290 bar 93.262289
+DBG 93.264866 t_chip 27.975
+DBG 93.267443 vbus 19.986, vdd 10.248
+### 0.8 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 93.458913 process_line: loop_end_delay
+DBG 93.462794 process_command: loop_end_delay
+INF 93.466948 loop end delay 0 clocks, loop end after the wrap: min 44.020 mean 44.082 max 44.407 us (208676 loops)
+INF 93.477275 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 93.485246 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+### 1.5 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 94.192310 process_line: loop_end_delay 0
+DBG 94.196360 process_command: loop_end_delay
+INF 94.200519 loop end delay set to 0 clocks
+DBG 94.262381 bar 94.262380
+DBG 94.264949 t_chip 27.975
+DBG 94.267535 vbus 19.986, vdd 10.239
+### exit 0
+### 20:07:45 trace and command burst (hold)
+DBG 96.262544 bar 96.262544
+DBG 96.265121 t_chip 27.975
+DBG 96.267703 vbus 20.005, vdd 10.235
+### 0.3 s: send foc_trace 5 now
+ffofocfoc_foc_tfoc_trfoc_trafoc_tracfoc_tracefoc_trace foc_trace 5foc_trace 5 foc_trace 5 nfoc_trace 5 nofoc_trace 5 nowfoc_trace 5 now
+DBG 96.568487 process_line: foc_trace 5 now
+DBG 96.572457 process_command: foc_trace
+INF 96.576356 foc: trace: 1536 samples, each 0.25 ms, start now
+### 0.8 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 97.008647 process_line: foc_status
+DBG 97.012180 process_command: foc_status
+INF 97.016096 foc: 15.22 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.03 rms 0.86 max 3.02 counts, w -0.000 rev/s, i_q 3.7 mA (ref 3.5), i_d 1.5 mA, load -15.3 mA, v_e 0.010 V, |u| 0.05 V, i1 1.9 i2 3.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 97.039662 foc: J estimate: J 47.8 g cm^2, sd 48.4 (start 49.8)
+DBG 97.262667 bar 97.262666
+DBG 97.265245 t_chip 28.443
+DBG 97.267823 vbus 20.005, vdd 10.235
+### 1.2 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 97.452517 process_line: mot_status
+DBG 97.456048 process_command: mot_status
+INF 97.459980 mot: status st=off fault=0 queued=0 done=0 pushed=0 now=98649736147 tail_end=0 ref=0 err=0.000 log=0
+### 1.7 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 97.914697 process_line: loop_end_delay
+DBG 97.918574 process_command: loop_end_delay
+INF 97.922724 loop end delay 0 clocks, loop end after the wrap: min 44.020 mean 44.090 max 44.320 us (74444 loops)
+INF 97.932953 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 97.940924 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+timebase 0 64.0 268435200
+DBG 98.262871 bar 98.262870
+DBG 98.265445 t_chip 27.975
+DBG 98.268019 vbus 19.986, vdd 10.248
+### 2.1 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 98.314624 process_line: foc_status
+DBG 98.318151 process_command: foc_status
+INF 98.322073 foc: 16.52 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.07 rms 1.01 max 2.84 counts, w -0.001 rev/s, i_q 15.3 mA (ref 15.6), i_d 4.1 mA, load -3.3 mA, v_e 0.023 V, |u| 0.08 V, i1 5.6 i2 14.8 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.345711 foc: J estimate: J 47.8 g cm^2, sd 48.4 (start 49.8)
+### capture start 20:07:48
+### 2.5 s: send foc_log 20
+ffofocfoc_foc_lfoc_lofoc_logfoc_log foc_log 2foc_log 20foc_log 20
+DBG 98.765271 process_line: foc_log 20
+DBG 98.768803 process_command: foc_log
+INF 98.780641 foc: 17.04 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.11 rms 1.00 max 3.03 counts, w 0.000 rev/s, i_q 16.8 mA (ref 17.1), i_d 0.1 mA, load -1.8 mA, v_e 0.025 V, |u| 0.09 V, i1 1.8 i2 16.7 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.804526 foc: 17.06 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.15 rms 1.15 max 3.25 counts, w -0.005 rev/s, i_q 12.7 mA (ref 16.1), i_d 5.6 mA, load -3.5 mA, v_e 0.022 V, |u| 0.09 V, i1 6.9 i2 12.1 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.828443 foc: 17.08 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.01 rms 1.14 max 3.30 counts, w -0.002 rev/s, i_q 5.2 mA (ref 7.5), i_d 6.9 mA, load -11.6 mA, v_e 0.014 V, |u| 0.08 V, i1 7.4 i2 4.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.852168 foc: 17.10 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.16 rms 0.92 max 2.67 counts, w 0.002 rev/s, i_q 5.9 mA (ref 5.4), i_d 8.0 mA, load -13.4 mA, v_e 0.011 V, |u| 0.07 V, i1 8.5 i2 5.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.875806 foc: 17.12 s position: x -0.0002 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.09 rms 0.92 max 2.82 counts, w -0.007 rev/s, i_q 2.4 mA (ref 3.9), i_d -2.9 mA, load -15.7 mA, v_e 0.009 V, |u| 0.07 V, i1 -2.7 i2 2.8 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.899797 foc: 17.14 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.16 rms 1.02 max 2.46 counts, w 0.010 rev/s, i_q 9.1 mA (ref 5.4), i_d -1.2 mA, load -12.1 mA, v_e 0.013 V, |u| 0.07 V, i1 -0.4 i2 9.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.923604 foc: 17.16 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.06 rms 0.95 max 2.28 counts, w -0.004 rev/s, i_q 4.9 mA (ref 6.9), i_d 1.2 mA, load -12.4 mA, v_e 0.014 V, |u| 0.07 V, i1 1.7 i2 4.8 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.947023 foc: 17.18 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.15 rms 1.12 max 3.14 counts, w -0.004 rev/s, i_q 4.8 mA (ref 5.1), i_d -4.9 mA, load -14.4 mA, v_e 0.012 V, |u| 0.08 V, i1 -4.4 i2 5.3 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.970899 foc: 17.20 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.21 rms 1.07 max 3.03 counts, w 0.002 rev/s, i_q 9.6 mA (ref 10.5), i_d 7.4 mA, load -8.3 mA, v_e 0.016 V, |u| 0.08 V, i1 8.3 i2 8.9 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 98.994229 foc: 17.22 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.01 rms 0.83 max 2.72 counts, w 0.002 rev/s, i_q 7.7 mA (ref 6.0), i_d -1.4 mA, load -12.5 mA, v_e 0.011 V, |u| 0.07 V, i1 -0.6 i2 7.7 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.018106 foc: 17.24 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.01 rms 0.76 max 2.43 counts, w 0.003 rev/s, i_q 11.1 mA (ref 10.3), i_d 1.7 mA, load -8.2 mA, v_e 0.015 V, |u| 0.07 V, i1 2.7 i2 10.9 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.041520 foc: 17.26 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.09 rms 0.94 max 2.63 counts, w -0.003 rev/s, i_q 8.7 mA (ref 10.5), i_d 2.7 mA, load -8.7 mA, v_e 0.016 V, |u| 0.07 V, i1 3.6 i2 8.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.065216 foc: 17.28 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.27 rms 0.98 max 2.93 counts, w 0.009 rev/s, i_q 18.0 mA (ref 12.8), i_d -10.6 mA, load -4.7 mA, v_e 0.021 V, |u| 0.08 V, i1 -8.8 i2 19.1 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.089066 foc: 17.30 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 1.22 max 4.47 counts, w 0.004 rev/s, i_q 15.1 mA (ref 13.0), i_d 6.3 mA, load -5.4 mA, v_e 0.021 V, |u| 0.08 V, i1 7.7 i2 14.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.112549 foc: 17.32 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.21 rms 1.11 max 2.54 counts, w -0.002 rev/s, i_q 17.0 mA (ref 17.1), i_d -7.1 mA, load -1.7 mA, v_e 0.027 V, |u| 0.08 V, i1 -5.4 i2 17.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.136593 foc: 17.34 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.97 max 2.78 counts, w 0.002 rev/s, i_q 18.4 mA (ref 16.7), i_d -7.2 mA, load -1.9 mA, v_e 0.027 V, |u| 0.08 V, i1 -5.4 i2 19.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.160191 foc: 17.36 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.06 rms 0.97 max 2.68 counts, w -0.006 rev/s, i_q 17.3 mA (ref 20.0), i_d -6.6 mA, load 0.3 mA, v_e 0.029 V, |u| 0.09 V, i1 -4.8 i2 18.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.183851 foc: 17.38 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.16 rms 1.20 max 4.32 counts, w 0.002 rev/s, i_q 12.8 mA (ref 14.2), i_d -7.2 mA, load -4.6 mA, v_e 0.023 V, |u| 0.10 V, i1 -5.9 i2 13.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.207722 foc: 17.40 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.14 rms 1.02 max 3.02 counts, w -0.000 rev/s, i_q 16.4 mA (ref 15.7), i_d 2.0 mA, load -3.3 mA, v_e 0.023 V, |u| 0.10 V, i1 3.7 i2 16.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.231313 foc: 17.42 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.95 max 3.24 counts, w 0.006 rev/s, i_q 21.6 mA (ref 18.9), i_d 2.4 mA, load 0.7 mA, v_e 0.027 V, |u| 0.10 V, i1 4.5 i2 21.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.254793 foc: 17.44 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.06 rms 1.07 max 2.77 counts, w -0.011 rev/s, i_q 13.6 mA (ref 18.7), i_d 3.7 mA, load -1.4 mA, v_e 0.024 V, |u| 0.09 V, i1 5.0 i2 13.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.278445 foc: 17.46 s position: x -0.0002 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.08 rms 1.12 max 3.04 counts, w 0.002 rev/s, i_q 17.5 mA (ref 15.9), i_d 4.4 mA, load -2.8 mA, v_e 0.023 V, |u| 0.09 V, i1 6.1 i2 16.9 mA, sat 0, enc bad 0, J 47.8 g cm^2
+DBG 99.301921 bar 99.301921
+DBG 99.304480 t_chip 27.975
+DBG 99.307043 vbus 19.986, vdd 10.243
+INF 99.310799 foc: 17.48 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.04 rms 1.20 max 3.55 counts, w 0.003 rev/s, i_q 18.4 mA (ref 18.0), i_d -1.4 mA, load -0.4 mA, v_e 0.025 V, |u| 0.09 V, i1 0.4 i2 18.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.334481 foc: 17.50 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.12 rms 0.84 max 2.29 counts, w -0.006 rev/s, i_q 10.1 mA (ref 13.3), i_d -1.5 mA, load -6.3 mA, v_e 0.019 V, |u| 0.09 V, i1 -0.4 i2 10.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.358139 foc: 17.52 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.08 rms 1.01 max 2.73 counts, w -0.001 rev/s, i_q 7.5 mA (ref 9.5), i_d 0.7 mA, load -9.6 mA, v_e 0.015 V, |u| 0.09 V, i1 1.5 i2 7.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.381359 foc: 17.54 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.11 rms 0.98 max 3.07 counts, w -0.009 rev/s, i_q 0.0 mA (ref 4.7), i_d 11.8 mA, load -15.4 mA, v_e 0.008 V, |u| 0.08 V, i1 11.7 i2 -1.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.404924 foc: 17.56 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.10 rms 1.08 max 3.40 counts, w 0.006 rev/s, i_q 3.6 mA (ref 1.4), i_d 3.9 mA, load -16.8 mA, v_e 0.006 V, |u| 0.08 V, i1 4.3 i2 3.3 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.428453 foc: 17.58 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.14 rms 0.92 max 3.05 counts, w -0.003 rev/s, i_q 3.2 mA (ref 3.0), i_d -2.5 mA, load -16.0 mA, v_e 0.007 V, |u| 0.08 V, i1 -2.2 i2 3.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.452127 foc: 17.60 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.04 rms 0.99 max 3.12 counts, w 0.007 rev/s, i_q 10.5 mA (ref 7.2), i_d -2.6 mA, load -10.8 mA, v_e 0.013 V, |u| 0.08 V, i1 -1.5 i2 10.7 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.475779 foc: 17.62 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.04 rms 0.90 max 2.36 counts, w 0.004 rev/s, i_q 18.1 mA (ref 14.8), i_d -10.1 mA, load -3.5 mA, v_e 0.021 V, |u| 0.09 V, i1 -8.2 i2 19.1 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.499602 foc: 17.64 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.04 rms 0.96 max 3.22 counts, w 0.002 rev/s, i_q 16.3 mA (ref 16.0), i_d -2.6 mA, load -2.5 mA, v_e 0.022 V, |u| 0.09 V, i1 -1.0 i2 16.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.523246 foc: 17.66 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.546286 foc: 17.68 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.569644 foc: 17.72 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.08 rms 0.85 max 2.28 counts, w 0.002 rev/s, i_q 12.9 mA (ref 11.3), i_d 9.4 mA, load -7.2 mA, v_e 0.018 V, |u| 0.07 V, i1 10.6 i2 11.9 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.593226 foc: 17.74 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.12 rms 1.07 max 3.43 counts, w 0.001 rev/s, i_q 12.8 mA (ref 11.1), i_d -6.2 mA, load -7.5 mA, v_e 0.019 V, |u| 0.08 V, i1 -5.0 i2 13.3 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.616882 foc: 17.76 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.07 rms 1.06 max 3.30 counts, w 0.006 rev/s, i_q 20.6 mA (ref 18.4), i_d -4.3 mA, load 0.3 mA, v_e 0.027 V, |u| 0.08 V, i1 -2.3 i2 21.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.640529 foc: 17.78 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.13 rms 1.36 max 4.32 counts, w -0.007 rev/s, i_q 12.5 mA (ref 15.5), i_d -3.0 mA, load -4.3 mA, v_e 0.022 V, |u| 0.09 V, i1 -1.9 i2 12.7 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.664261 foc: 17.80 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.687301 foc: 17.82 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.710656 foc: 17.86 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.03 rms 1.02 max 3.41 counts, w -0.002 rev/s, i_q 15.9 mA (ref 15.9), i_d -4.2 mA, load -3.2 mA, v_e 0.024 V, |u| 0.09 V, i1 -2.6 i2 16.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.734422 foc: 17.88 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.18 rms 0.99 max 2.57 counts, w -0.007 rev/s, i_q 3.8 mA (ref 8.6), i_d 6.2 mA, load -11.3 mA, v_e 0.014 V, |u| 0.08 V, i1 6.6 i2 3.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.757818 foc: 17.90 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.23 rms 0.89 max 2.29 counts, w 0.012 rev/s, i_q 11.9 mA (ref 7.4), i_d -3.2 mA, load -10.3 mA, v_e 0.014 V, |u| 0.08 V, i1 -2.0 i2 12.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+### 3.6 s: send foc_log 0
+INF 99.781383 foc: 17.92 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 7007.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.804687 foc: 17.94 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.827733 foc: 17.96 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+fINF 99.851302 foc: 18.00 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.11 rms 0.86 max 2.66 counts, w -0.001 rev/s, i_q 21.2 mA (ref 21.4), i_d -3.6 mA, load 2.6 mA, v_e 0.030 V, |u| 0.10 V, i1 -1.5 i2 21.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.874987 foc: 18.02 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.13 rms 1.08 max 2.96 counts, w -0.010 rev/s, i_q 11.7 mA (ref 15.8), i_d 5.9 mA, load -4.3 mA, v_e 0.022 V, |u| 0.10 V, i1 7.1 i2 11.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.898555 foc: 18.04 s position: x 0.0002 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.07 rms 0.98 max 3.54 counts, w 0.012 rev/s, i_q 17.9 mA (ref 14.7), i_d 0.9 mA, load -2.6 mA, v_e 0.024 V, |u| 0.09 V, i1 2.6 i2 17.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 99.922033 foc: 18.06 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.945079 foc: 18.08 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 99.968123 foc: 18.10 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foINF 99.991782 foc: 18.14 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.12 rms 0.92 max 2.23 counts, w -0.001 rev/s, i_q 26.0 mA (ref 25.4), i_d 2.6 mA, load 6.7 mA, v_e 0.035 V, |u| 0.10 V, i1 5.1 i2 25.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.015381 foc: 18.16 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.05 rms 1.05 max 3.34 counts, w -0.007 rev/s, i_q 14.6 mA (ref 18.8), i_d 8.6 mA, load -0.8 mA, v_e 0.028 V, |u| 0.09 V, i1 9.9 i2 13.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.039043 foc: 18.18 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.03 rms 0.99 max 2.99 counts, w 0.006 rev/s, i_q 17.3 mA (ref 14.2), i_d -0.3 mA, load -4.0 mA, v_e 0.026 V, |u| 0.09 V, i1 1.4 i2 17.3 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.062692 foc: 18.20 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.085817 foc: 18.22 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.108941 foc: 18.24 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+focINF 100.132767 foc: 18.28 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.07 rms 1.16 max 3.82 counts, w 0.005 rev/s, i_q 14.5 mA (ref 13.0), i_d 2.6 mA, load -5.3 mA, v_e 0.021 V, |u| 0.09 V, i1 4.0 i2 14.1 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.156363 foc: 18.30 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.08 rms 0.92 max 3.03 counts, w 0.011 rev/s, i_q 26.3 mA (ref 19.4), i_d 4.4 mA, load 2.0 mA, v_e 0.029 V, |u| 0.08 V, i1 7.0 i2 25.7 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.179936 foc: 18.32 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.20 rms 1.09 max 3.34 counts, w -0.003 rev/s, i_q 25.8 mA (ref 27.1), i_d 8.0 mA, load 8.2 mA, v_e 0.036 V, |u| 0.08 V, i1 10.5 i2 25.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+### 4.0 s: send foc_dump 64
+INF 100.203589 foc: 18.34 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.226712 foc: 18.36 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.249839 foc: 18.38 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foc_INF 100.273748 foc: 18.42 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.16 rms 0.99 max 3.18 counts, w 0.003 rev/s, i_q 28.1 mA (ref 27.8), i_d -1.0 mA, load 9.2 mA, v_e 0.043 V, |u| 0.08 V, i1 1.9 i2 28.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.297252 foc: 18.44 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.08 rms 0.99 max 3.06 counts, w -0.006 rev/s, i_q 21.5 mA (ref 25.2), i_d -3.2 mA, load 5.5 mA, v_e 0.038 V, |u| 0.08 V, i1 -1.1 i2 21.8 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.320995 foc: 18.46 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 18.73 max 2.75 counts, w 1.855 rev/s, i_q 9308.5 mA (ref 8977.2), i_d -466.1 mA, load 0.0 mA, v_e 0.000 V, |u| 35.01 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.345163 foc: 18.48 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.368289 foc: 18.50 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.391416 foc: 18.52 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+DBG 100.414543 bar 100.414543
+DBG 100.417276 t_chip 28.443
+DBG 100.419927 vbus 19.966, vdd 10.256
+foc_lINF 100.424328 foc: 18.58 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.17 rms 0.95 max 2.85 counts, w -0.005 rev/s, i_q 9.9 mA (ref 12.5), i_d 9.0 mA, load -7.1 mA, v_e 0.023 V, |u| 0.07 V, i1 9.9 i2 8.9 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.447748 foc: 18.60 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.05 rms 0.91 max 2.21 counts, w 0.001 rev/s, i_q 14.0 mA (ref 12.6), i_d -2.6 mA, load -6.2 mA, v_e 0.023 V, |u| 0.07 V, i1 -1.1 i2 14.2 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.471488 foc: 18.62 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.03 rms 0.85 max 2.75 counts, w 0.010 rev/s, i_q 24.8 mA (ref 20.0), i_d -9.3 mA, load 2.3 mA, v_e 0.031 V, |u| 0.08 V, i1 -6.7 i2 25.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.495137 foc: 18.64 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.13 rms 1.25 max 3.38 counts, w -0.002 rev/s, i_q 27.5 mA (ref 28.2), i_d -7.0 mA, load 9.2 mA, v_e 0.038 V, |u| 0.09 V, i1 -4.4 i2 28.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.518869 foc: 18.66 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.02 rms 0.84 max 2.02 counts, w -0.001 rev/s, i_q 23.4 mA (ref 24.9), i_d 4.1 mA, load 6.0 mA, v_e 0.035 V, |u| 0.09 V, i1 6.5 i2 22.9 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.542340 foc: 18.68 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foc_loINF 100.566421 foc: 18.72 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.15 rms 1.15 max 3.23 counts, w 0.004 rev/s, i_q 21.4 mA (ref 17.3), i_d -9.9 mA, load -0.9 mA, v_e 0.030 V, |u| 0.09 V, i1 -7.8 i2 22.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.590304 foc: 18.74 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.04 rms 0.99 max 2.47 counts, w 0.000 rev/s, i_q 21.2 mA (ref 20.7), i_d -4.0 mA, load 1.9 mA, v_e 0.033 V, |u| 0.09 V, i1 -1.8 i2 21.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.614053 foc: 18.76 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.06 rms 1.01 max 2.35 counts, w -0.001 rev/s, i_q 21.5 mA (ref 23.5), i_d -0.4 mA, load 4.5 mA, v_e 0.035 V, |u| 0.10 V, i1 1.8 i2 21.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.637701 foc: 18.78 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.03 rms 1.01 max 3.06 counts, w 0.005 rev/s, i_q 29.3 mA (ref 25.1), i_d 1.2 mA, load 6.9 mA, v_e 0.037 V, |u| 0.09 V, i1 4.1 i2 29.1 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.661174 foc: 18.80 s position: x -0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 7850.9 mA (ref 0.0), i_d 1731.4 mA, load 0.0 mA, v_e 0.000 V, |u| 37.08 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.684994 foc: 18.82 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foc_logINF 100.709167 foc: 18.86 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.07 rms 1.04 max 2.25 counts, w -0.005 rev/s, i_q 15.4 mA (ref 17.9), i_d 6.4 mA, load -1.6 mA, v_e 0.029 V, |u| 0.08 V, i1 8.0 i2 14.7 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.732794 foc: 18.88 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.19 rms 1.06 max 3.32 counts, w 0.003 rev/s, i_q 20.8 mA (ref 18.5), i_d 3.2 mA, load 0.2 mA, v_e 0.032 V, |u| 0.08 V, i1 5.2 i2 20.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.756277 foc: 18.90 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.02 rms 1.11 max 3.01 counts, w 0.007 rev/s, i_q 24.2 mA (ref 22.1), i_d -3.2 mA, load 4.1 mA, v_e 0.036 V, |u| 0.08 V, i1 -0.7 i2 24.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.779839 foc: 18.92 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.01 rms 0.85 max 2.35 counts, w -0.002 rev/s, i_q 26.2 mA (ref 26.0), i_d -9.3 mA, load 6.9 mA, v_e 0.039 V, |u| 0.08 V, i1 -6.6 i2 27.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.803488 foc: 18.94 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.826614 foc: 18.96 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foc_log INF 100.850881 foc: 19.00 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.16 rms 0.95 max 2.73 counts, w -0.004 rev/s, i_q 13.4 mA (ref 15.8), i_d 3.5 mA, load -3.6 mA, v_e 0.025 V, |u| 0.09 V, i1 4.9 i2 13.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.874563 foc: 19.02 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.98 max 2.65 counts, w 0.004 rev/s, i_q 16.1 mA (ref 14.1), i_d -0.5 mA, load -4.2 mA, v_e 0.023 V, |u| 0.08 V, i1 1.1 i2 16.1 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.898215 foc: 19.04 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.18 rms 1.04 max 2.62 counts, w 0.005 rev/s, i_q 22.2 mA (ref 18.9), i_d 2.9 mA, load 0.4 mA, v_e 0.028 V, |u| 0.08 V, i1 5.1 i2 21.8 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 100.921688 foc: 19.06 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.944811 foc: 19.08 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 100.967936 foc: 19.10 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foc_log 0INF 100.992283 foc: 19.14 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.14 rms 1.15 max 2.98 counts, w 0.004 rev/s, i_q 18.6 mA (ref 16.6), i_d -2.5 mA, load -1.7 mA, v_e 0.029 V, |u| 0.08 V, i1 -0.8 i2 18.8 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 101.016059 foc: 19.16 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.01 rms 0.81 max 2.68 counts, w 0.003 rev/s, i_q 23.4 mA (ref 21.1), i_d -3.8 mA, load 2.6 mA, v_e 0.033 V, |u| 0.08 V, i1 -1.4 i2 23.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 101.039623 foc: 19.18 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.07 rms 0.92 max 2.95 counts, w 0.004 rev/s, i_q 30.3 mA (ref 27.8), i_d -8.7 mA, load 9.5 mA, v_e 0.041 V, |u| 0.09 V, i1 -5.6 i2 31.0 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 101.063278 foc: 19.20 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 101.086404 foc: 19.22 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+INF 101.109529 foc: 19.24 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q 0.0 mA (ref 0.0), i_d 0.0 mA, load 0.0 mA, v_e 0.000 V, |u| 0.00 V, i1 0.0 i2 0.0 mA, sat 0, enc bad 0, J 49.8 g cm^2
+foc_log 0
+DBG 101.133777 process_line: foc_log 0
+DBG 101.137302 process_command: foc_log
+ffofocfoc_foc_dfoc_dufoc_dumfoc_dumpfoc_dump foc_dump 6foc_dump 64foc_dump 64
+DBG 101.152107 process_line: foc_dump 64
+DBG 101.155816 process_command: foc_dump
+INF 101.159651 foc: trace: 1536 samples, each 0.25 ms: index x_ref x (counts) w (rad/s) i_q_ref i_q (A) J/J_0
+INF 101.169754 foc: trace    0 3.00 0.50 -0.808 0.0365 -0.0097 0.9586
+INF 101.176046 foc: trace   64 3.00 3.08 -0.050 0.0140 0.0113 0.9586
+INF 101.182222 foc: trace  128 3.00 1.54 -0.448 0.0223 0.0089 0.9586
+INF 101.188387 foc: trace  192 3.00 2.53 0.013 0.0160 0.0305 0.9586
+INF 101.194463 foc: trace  256 3.00 3.51 0.333 0.0056 -0.0314 0.9586
+INF 101.200628 foc: trace  320 3.00 3.54 0.213 0.0059 -0.0011 0.9586
+INF 101.206794 foc: trace  384 3.00 3.26 0.413 0.0025 0.0100 0.9586
+INF 101.212869 foc: trace  448 3.00 1.57 -0.123 0.0153 0.0114 0.9586
+INF 101.219029 foc: trace  512 3.00 2.54 -0.574 0.0236 -0.0119 0.9586
+INF 101.225283 foc: trace  576 3.00 4.99 0.990 -0.0156 -0.0064 0.9586
+INF 101.231534 foc: trace  640 3.00 1.98 -0.362 0.0155 0.0331 0.9586
+### 5.0 s: send foc_status
+INF 101.237700 foc: trace  704 3.00 2.48 -0.150 0.0148 0.0526 0.9586
+INF 101.243869 foc: trace  768 3.00 4.86 0.536 -0.0049 0.0385 0.9586
+INF 101.250035 foc: trace  832 3.00 3.16 0.465 0.0002 -0.0066 0.9586
+INF 101.256204 foc: trace  896 3.00 4.56 0.448 -0.0067 0.0174 0.9586
+INF 101.262371 foc: trace  960 3.00 3.00 0.352 -0.0113 0.0180 0.9586
+INF 101.268539 foc: trace 1024 3.00 3.79 0.800 -0.0183 0.0217 0.9586
+INF 101.274702 foc: trace 1088 3.00 3.34 0.221 -0.0001 0.0162 0.9586
+INF 101.280869 foc: trace 1152 3.00 2.58 -0.286 0.0067 -0.0207 0.9586
+INF 101.287125 foc: trace 1216 3.00 2.33 -0.055 0.0006 -0.0087 0.9586
+INF 101.293383 foc: trace 1280 3.00 5.86 0.954 -0.0215 0.0059 0.9586
+INF 101.299546 foc: trace 1344 3.00 4.18 0.630 -0.0065 -0.0017 0.9586
+INF 101.305798 foc: trace 1408 3.00 1.14 -0.930 0.0334 0.0321 0.9586
+INF 101.311966 foc: trace 1472 3.00 2.33 -0.359 0.0129 0.0020 0.9586
+INF 101.318130 foc: trace end
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 101.330260 process_line: foc_status
+DBG 101.333875 process_command: foc_status
+INF 101.337878 foc: 19.58 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.01 rms 0.90 max 2.36 counts, w 0.008 rev/s, i_q 39.3 mA (ref 35.5), i_d -5.6 mA, load 17.6 mA, v_e 0.055 V, |u| 0.10 V, i1 -1.6 i2 39.6 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 101.361604 foc: J estimate: J 47.8 g cm^2, sd 48.4 (start 49.8)
+DBG 101.414671 bar 101.414670
+DBG 101.417422 t_chip 28.443
+DBG 101.420083 vbus 19.966, vdd 10.239
+### 5.5 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 101.695629 process_line: mot_status
+DBG 101.699260 process_command: mot_status
+INF 101.703263 mot: status st=off fault=0 queued=0 done=0 pushed=0 now=102893030444 tail_end=0 ref=0 err=0.000 log=0
+### 5.9 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 102.152582 process_line: foc_status
+DBG 102.156195 process_command: foc_status
+INF 102.160191 foc: 20.40 s position: x 0.0001 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.94 max 3.06 counts, w 0.003 rev/s, i_q 21.5 mA (ref 21.9), i_d -0.3 mA, load 3.4 mA, v_e 0.034 V, |u| 0.07 V, i1 1.9 i2 21.5 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 102.183835 foc: J estimate: J 47.8 g cm^2, sd 48.5 (start 49.8)
+DBG 102.414700 bar 102.414700
+DBG 102.417448 t_chip 28.443
+DBG 102.420111 vbus 19.966, vdd 10.252
+### capture end 20:07:52
+DBG 103.414807 bar 103.414807
+DBG 103.417552 t_chip 27.975
+DBG 103.420208 vbus 19.966, vdd 10.256
+captured n 67108000 st 0
+### exit 0
+DBG 104.414811 bar 104.414811
+DBG 104.417566 t_chip 27.975
+DBG 104.420236 vbus 19.986, vdd 10.260
+### 0.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 104.540803 process_line: foc_status
+DBG 104.544426 process_command: foc_status
+INF 104.548438 foc: 22.80 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.08 rms 0.96 max 2.80 counts, w 0.008 rev/s, i_q 20.3 mA (ref 15.6), i_d -2.0 mA, load -2.2 mA, v_e 0.027 V, |u| 0.08 V, i1 -0.0 i2 20.4 mA, sat 0, enc bad 0, J 47.8 g cm^2
+INF 104.572261 foc: J estimate: J 47.8 g cm^2, sd 48.5 (start 49.8)
+### 0.7 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 104.949361 process_line: loop_end_delay
+DBG 104.953332 process_command: loop_end_delay
+INF 104.957569 loop end delay 0 clocks, loop end after the wrap: min 44.013 mean 44.090 max 44.473 us (215141 loops)
+INF 104.967976 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 104.976033 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 105.414861 bar 105.414861
+DBG 105.417607 t_chip 28.911
+DBG 105.420272 vbus 19.966, vdd 10.235
+### 1.5 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 105.726347 process_line: loop_end_delay 0
+DBG 105.730486 process_command: loop_end_delay
+INF 105.734734 loop end delay set to 0 clocks
+DBG 106.414880 bar 106.414880
+DBG 106.417623 t_chip 27.975
+DBG 106.420292 vbus 19.986, vdd 10.243
+### exit 0
+### 20:07:56 motion moves
+### 0.3 s: send mot_enable
+mmomotmot_mot_emot_enmot_enamot_enabmot_enablmot_enablemot_enable
+DBG 106.929595 process_line: mot_enable
+DBG 106.933214 process_command: mot_enable
+INF 106.937567 mot: enabled, origin at the position reference, hold
+DBG 107.414891 bar 107.414891
+DBG 107.417640 t_chip 28.443
+DBG 107.420319 vbus 19.966, vdd 10.235
+### exit 0
+### 0.3 s: send mot_move 2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 2mot_move 2 mot_move 2 1mot_move 2 10mot_move 2 100mot_move 2 1000mot_move 2 1000
+DBG 109.262940 process_line: mot_move 2 1000
+DBG 109.266999 process_command: mot_move
+INF 109.271289 mot: push ok queued=1
+DBG 109.415085 bar 109.415085
+DBG 109.417841 t_chip 28.443
+DBG 109.420535 vbus 19.986, vdd 10.243
+### 0.8 s: send mot_move -2 1000
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -2mot_move -2 mot_move -2 1mot_move -2 10mot_move -2 100mot_move -2 1000mot_move -2 1000
+DBG 109.716411 process_line: mot_move -2 1000
+DBG 109.720553 process_command: mot_move
+INF 109.724804 mot: push ok queued=2
+DBG 110.415123 bar 110.415123
+DBG 110.417880 t_chip 27.975
+DBG 110.420572 vbus 20.005, vdd 10.256
+timebase 0 64.0 268435200
+### capture start 20:08:01
+DBG 111.415211 bar 111.415211
+DBG 111.417960 t_chip 27.507
+DBG 111.420622 vbus 19.966, vdd 10.243
+DBG 112.415326 bar 112.415326
+DBG 112.418075 t_chip 27.975
+DBG 112.420730 vbus 19.966, vdd 10.252
+### 4.0 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 112.922805 process_line: mot_status
+DBG 112.926424 process_command: mot_status
+INF 112.930458 mot: status st=hold fault=0 queued=0 done=2 pushed=2 now=114120223248 tail_end=112480719854 ref=0 err=0.692 log=2996
+### exit 0
+### capture end 20:08:05
+captured n 67108000 st 0
+### 0.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 116.824990 process_line: foc_status
+DBG 116.828607 process_command: foc_status
+INF 116.832627 foc: 35.08 s motion: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.05 rms 0.78 max 2.31 counts, w 0.004 rev/s, i_q -22.4 mA (ref -24.5), i_d 1.1 mA, load -42.9 mA, v_e 0.032 V, |u| 0.10 V, i1 -1.3 i2 -22.5 mA, sat 0, enc bad 0, J 48.4 g cm^2
+INF 116.856553 foc: J estimate: J 48.4 g cm^2, sd 48.5 (start 49.8)
+### 0.8 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 117.240583 process_line: loop_end_delay
+DBG 117.244551 process_command: loop_end_delay
+INF 117.248791 loop end delay 0 clocks, loop end after the wrap: min 44.033 mean 46.412 max 47.207 us (230281 loops)
+INF 117.259198 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 117.267251 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 117.415709 bar 117.415708
+DBG 117.418455 t_chip 27.975
+DBG 117.421113 vbus 20.005, vdd 10.248
+### 1.6 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 118.045694 process_line: loop_end_delay 0
+DBG 118.049832 process_command: loop_end_delay
+INF 118.054085 loop end delay set to 0 clocks
+DBG 118.415790 bar 118.415790
+DBG 118.418536 t_chip 28.443
+DBG 118.421206 vbus 19.986, vdd 10.239
+### exit 0
+### 0.3 s: send mot_move 1 800
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 1mot_move 1 mot_move 1 8mot_move 1 80mot_move 1 800DBG 120.416822 bar 120.416822
+DBG 120.419571 t_chip 28.443
+DBG 120.422235 vbus 19.966, vdd 10.243
+mot_move 1 800
+DBG 120.427322 process_line: mot_move 1 800
+DBG 120.431282 process_command: mot_move
+INF 120.435524 mot: push ok queued=1
+### 0.8 s: send mot_move -1 800
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -1mot_move -1 mot_move -1 8mot_move -1 80mot_move -1 800mot_move -1 800
+DBG 120.876705 process_line: mot_move -1 800
+DBG 120.880757 process_command: mot_move
+INF 120.884961 mot: push ok queued=2
+### 1.2 s: send mot_move 1 800
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move 1mot_move 1 mot_move 1 8mot_move 1 80mot_move 1 800mot_move 1 800
+DBG 121.285201 process_line: mot_move 1 800
+DBG 121.289210 process_command: mot_move
+INF 121.293384 mot: push ok queued=2
+DBG 121.416916 bar 121.416916
+DBG 121.419671 t_chip 28.443
+DBG 121.422359 vbus 19.986, vdd 10.248
+### 1.6 s: send mot_move -1 800
+mmomotmot_mot_mmot_momot_movmot_movemot_move mot_move -mot_move -1mot_move -1 mot_move -1 8mot_move -1 80mot_move -1 800mot_move -1 800
+DBG 121.721530 process_line: mot_move -1 800
+DBG 121.725580 process_command: mot_move
+INF 121.729794 mot: push ok queued=3
+timebase 0 64.0 268435200
+### capture start 20:08:12
+DBG 122.417035 bar 122.417034
+DBG 122.419785 t_chip 28.443
+DBG 122.422472 vbus 20.025, vdd 10.248
+DBG 123.417061 bar 123.417061
+DBG 123.419807 t_chip 28.443
+DBG 123.422461 vbus 19.926, vdd 10.248
+DBG 124.417074 bar 124.417074
+DBG 124.419818 t_chip 28.443
+DBG 124.422474 vbus 19.966, vdd 10.243
+DBG 125.417148 bar 125.417148
+DBG 125.419896 t_chip 28.443
+DBG 125.422555 vbus 20.005, vdd 10.235
+### 5.7 s: send mot_status
+mmomotmot_mot_smot_stmot_stamot_statmot_statumot_statusmot_status
+DBG 125.763653 process_line: mot_status
+DBG 125.767269 process_command: mot_status
+INF 125.771303 mot: status st=hold fault=0 queued=0 done=6 pushed=6 now=126961065015 tail_end=124844993069 ref=0 err=0.419 log=9417
+### exit 0
+### capture end 20:08:16
+captured n 67108000 st 0
+### 0.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 127.965644 process_line: foc_status
+DBG 127.969258 process_command: foc_status
+INF 127.973287 foc: 46.22 s motion: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.05 rms 1.10 max 3.20 counts, w 0.006 rev/s, i_q -11.9 mA (ref -15.2), i_d -4.4 mA, load -33.3 mA, v_e 0.045 V, |u| 0.11 V, i1 -5.6 i2 -11.4 mA, sat 0, enc bad 0, J 50.4 g cm^2
+INF 127.997299 foc: J estimate: J 50.4 g cm^2, sd 48.6 (start 49.8)
+### 0.8 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 128.407086 process_line: loop_end_delay
+DBG 128.411053 process_command: loop_end_delay
+INF 128.415294 loop end delay 0 clocks, loop end after the wrap: min 46.500 mean 46.695 max 47.147 us (207224 loops)
+INF 128.425709 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 128.433765 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 128.452855 bar 128.452855
+DBG 128.455600 t_chip 28.443
+DBG 128.458262 vbus 19.946, vdd 10.235
+### 1.6 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 129.208241 process_line: loop_end_delay 0
+DBG 129.212390 process_command: loop_end_delay
+INF 129.216643 loop end delay set to 0 clocks
+DBG 129.452930 bar 129.452929
+DBG 129.455671 t_chip 28.911
+DBG 129.458342 vbus 19.966, vdd 10.243
+### exit 0
+### 0.3 s: send mot_disable
+mmomotmot_mot_dmot_dimot_dismot_disamot_disabmot_disablmot_disablemot_disable
+DBG 130.326241 process_line: mot_disable
+DBG 130.329956 process_command: mot_disable
+INF 130.334030 mot: disable: position hold of the FOC servo
+DBG 130.452946 bar 130.452946
+DBG 130.455693 t_chip 28.443
+DBG 130.458377 vbus 19.966, vdd 10.248
+### exit 0
+### 20:08:21 speed 2 rev/s
+DBG 131.453035 bar 131.453034
+DBG 131.455791 t_chip 28.443
+DBG 131.458454 vbus 19.966, vdd 10.248
+### 0.3 s: send foc_speed 2
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 2foc_speed 2
+DBG 131.638784 process_line: foc_speed 2
+DBG 131.642485 process_command: foc_speed
+DBG 132.453076 bar 132.453075
+DBG 132.455846 t_chip 28.443
+DBG 132.458527 vbus 19.986, vdd 10.243
+DBG 133.453149 bar 133.453148
+DBG 133.455897 t_chip 28.443
+DBG 133.458554 vbus 19.966, vdd 10.235
+### 2.7 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 134.056051 process_line: loop_end_delay 0
+DBG 134.060193 process_command: loop_end_delay
+INF 134.064448 loop end delay set to 0 clocks
+DBG 134.453192 bar 134.453191
+DBG 134.455935 t_chip 28.443
+DBG 134.458611 vbus 19.966, vdd 10.239
+### exit 0
+timebase 0 64.0 268435200
+### capture start 20:08:28
+### capture end 20:08:32
+captured n 67108000 st 0
+### 0.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 144.003436 process_line: foc_status
+DBG 144.007052 process_command: foc_status
+INF 144.011072 foc: 62.26 s speed: x 24.6571 rev (target 0.0000, v_ref 2.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 2.001 rev/s, i_q 100.8 mA (ref 104.4), i_d -4.6 mA, load 14.0 mA, v_e 0.007 V, |u| 2.66 V, i1 -10.2 i2 27.3 mA, sat 0, enc bad 0, J 40.5 g cm^2
+INF 144.034907 foc: J estimate: J 40.5 g cm^2, sd 43.8 (start 49.8)
+### 0.8 s: send loop_end_delay
+llolooloopDBG 144.453996 bar 144.453996
+DBG 144.456743 t_chip 28.911
+DBG 144.459401 vbus 19.986, vdd 10.239
+loop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 144.476302 process_line: loop_end_delay
+DBG 144.480266 process_command: loop_end_delay
+INF 144.484508 loop end delay 0 clocks, loop end after the wrap: min 43.293 mean 43.421 max 43.860 us (208402 loops)
+INF 144.494905 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 144.502961 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+### 1.6 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 145.223275 process_line: loop_end_delay 0
+DBG 145.227412 process_command: loop_end_delay
+INF 145.231658 loop end delay set to 0 clocks
+DBG 145.454015 bar 145.454014
+DBG 145.456761 t_chip 28.443
+DBG 145.459432 vbus 20.005, vdd 10.252
+### exit 0
+### 0.3 s: send foc_speed 0
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 0foc_speed 0
+DBG 146.345126 process_line: foc_speed 0
+DBG 146.348832 process_command: foc_speed
+DBG 146.454115 bar 146.454115
+DBG 146.456880 t_chip 28.911
+DBG 146.459568 vbus 19.986, vdd 10.230
+DBG 147.454285 bar 147.454284
+DBG 147.457032 t_chip 28.911
+DBG 147.459687 vbus 20.005, vdd 10.252
+DBG 148.454325 bar 148.454325
+DBG 148.457071 t_chip 28.443
+DBG 148.459729 vbus 20.005, vdd 10.252
+### exit 0
+### 20:08:38 torque 0 mA
+### 0.3 s: send foc_iq 0
+ffofocfoc_foc_ifoc_iqfoc_iq foc_iq 0foc_iq 0
+DBG 149.236268 process_line: foc_iq 0
+DBG 149.239710 process_command: foc_iq
+ERR 149.299074 foc: fault: speed above the limit (50.554), bridge off, state off
+### bad line, stop
+### exit 4
+timebase 0 64.0 268435200
+### capture start 20:08:43
+### capture end 20:08:47
+captured n 67108000 st 0
+### 0.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 158.452676 process_line: foc_status
+DBG 158.456293 process_command: foc_status
+INF 158.460286 foc: not running
+DBG 158.463518 bar 158.463517
+DBG 158.466266 t_chip 28.443
+DBG 158.468954 vbus 20.025, vdd 10.235
+### 0.7 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 158.859900 process_line: loop_end_delay
+DBG 158.863864 process_command: loop_end_delay
+INF 158.868101 loop end delay 0 clocks, loop end after the wrap: min 11.733 mean 43.356 max 43.760 us (81494 loops)
+INF 158.878412 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 158.886467 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 159.463561 bar 159.463561
+DBG 159.466307 t_chip 28.443
+DBG 159.468967 vbus 20.045, vdd 10.239
+### 1.5 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 159.637967 process_line: loop_end_delay 0
+DBG 159.642107 process_command: loop_end_delay
+INF 159.646358 loop end delay set to 0 clocks
+### exit 0
+DBG 160.469090 vbus 20.045, vdd 10.239
+### 0.3 s: send stop
+sststostopstop
+DBG 160.802290 process_line: stop
+DBG 160.805384 process_command: stop
+DBG 160.808755 loop state request off
+DBG 161.463749 bar 161.463748
+DBG 161.466493 t_chip 28.911
+DBG 161.469175 vbus 20.065, vdd 10.230
+### exit 0
+DBG 162.463767 bar 162.463767
+DBG 162.466521 t_chip 28.443
+DBG 162.469186 vbus 20.045, vdd 10.226
+### 0.3 s: send stop
+sststostopstop
+DBG 162.614745 process_line: stop
+DBG 162.617832 process_command: stop
+DBG 162.621200 loop state request off
+DBG 163.463796 bar 163.463795
+DBG 163.466542 t_chip 28.443
+DBG 163.469213 vbus 20.045, vdd 10.235
+### 20:08:53 firmware fw_const.uf2 (normal build)
+The device was rebooted to start the application.
+### 20:08:58 port 1 (board 2) on
+### board 2 port after 1 s: /dev/cu.usbmodem12101
+port 1: enabled 1, VBUS 15.00 V, 25 mA
