@@ -4,7 +4,7 @@
  * Shared LQG controller (notes/stage2-lqg-plan.md): the estimators, the LQR law and the output of the FOC servo (smol_foc.c). Later also the stage 2 tests (smol_motor_dyn.c).
  * Only one user at a time (loop state CONTROL or MOTOR_ID), thus one copy of the parameters (smol_ctl_k), the gains (smol_ctl_g) and the state (smol_ctl_s).
  * - Core 0: smol_ctl_sin_init(), smol_ctl_prepare() (parameters and LQG gains) and smol_ctl_reset() only while core 1 does not use the module.
- * - Core 1: smol_ctl_enc_update(), smol_ctl_kf_init(), smol_ctl_measure(), smol_ctl_det_y(), smol_ctl_control(), smol_ctl_out_uv(). RAM only (tools/check_core1_ram.py).
+ * - Core 1: smol_ctl_enc_update(), smol_ctl_kf_init(), smol_ctl_measure(), smol_ctl_frame(), smol_ctl_det_y(), smol_ctl_control(), smol_ctl_out_uv(). RAM only (tools/check_core1_ram.py).
  * - The user (the mode logic: references, trajectory, faults) reads the state smol_ctl_s directly, and writes only the current baseline (base) and the window counter (w_bad).
  * Units: position in encoder counts (16384 per turn, integer part and fraction), reference speed in counts per loop, reference acceleration in counts per loop^2, estimated speed in rad/s (mechanical).
  * Model and timing: see smol_ctl.c and notes/foc-servo.md.
@@ -211,15 +211,18 @@ typedef struct {
 	smol_isense_rip_t rip;
 	// current demand limit (A): the user sets it after smol_ctl_prepare
 	float i_max;
-	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s)
+	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s). drag_wsi = 1 / drag_ws, drag_cw = drag_c / drag_ws (no division in the loop).
 	bool drag_on;
 	float drag_c, drag_b, drag_ws;
+	float drag_wsi, drag_cw;
 	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h (zero if off). det_h 4: double angles of harmonic 2.
 	bool det_on;
 	bool det_h4;
 	float det_h;
 	float h_a[4], h_b[4];
-	float det_th0_rev;
+	// phi minus the phase of the output frame (rev): theta0 - det_th0. Its cos and sin turn the output frame to phi (smol_ctl_det_y).
+	float det_dph;
+	float det_cd, det_sd;
 } smol_ctl_k_t;
 
 /**
@@ -250,6 +253,8 @@ typedef struct {
 	// LQR q axis (f0..f3, g) for J_0 and current only (d axis and current mode: fc0, fc1, gc)
 	float lq_f[4];
 	float lq_g;
+	// 1 / lq_g
+	float lq_gi;
 	float lc_f[2];
 	float lc_g;
 } smol_ctl_gain_t;
@@ -285,6 +290,8 @@ typedef struct {
 	// current filter posteriors of the last loop (q, d), for the estimate at the measurement time
 	float kq_post, kd_post;
 	float p_q, p_d;
+	// output frame of this loop (smol_ctl_frame): electrical angle (rev) at the output time, its sin and cos
+	float fr_ph, fr_s, fr_c;
 	// covariance of [theta (rad), w, i_l, delta]: 00 01 02 03 11 12 13 22 23 33
 	float P[10];
 	// rounding compensation of the P33 random walk (Kahan sum, _kf_predict)
@@ -352,12 +359,15 @@ void smol_ctl_kf_init(void);
 // terminal currents (the valid samples, smol_isense_sel.h), Clarke, skew correction, Park, Kalman measurement update.
 // Returns the terminal with |current| > abort_a (A, smol_ctl_s.a[]) before the update, else -1.
 int smol_ctl_measure(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel_t* sel, float abort_a, smol_ctl_meas_t* m);
-// torque current feedforward (A) at the estimated angle, advanced by adv_s: detent and ripple per electrical period (spin test)
-float smol_ctl_det_y(float adv_s);
+// output frame of this loop: the electrical angle of the estimate at the output time (t_out). Call it once in each loop after smol_ctl_measure(), before smol_ctl_det_y() and smol_ctl_control().
+void smol_ctl_frame(void);
+// torque current feedforward (A) at the output time: detent and ripple per electrical period (spin test). Uses the output frame of smol_ctl_frame().
+float smol_ctl_det_y(void);
 /**
  * LQR law, decoupling and EMF, |u| limit, output, then the Kalman prediction.
  * cur_only: current law on i_set (A, limit i_max). Else motion law on the reference acceleration acc (counts per loop^2), position error ex (reference - estimate, counts) and reference speed w_ref (rad/s).
  * i_det: the detent and ripple feedforward (A). The module adds the friction (drag_ff): on w_ref in the motion law, and in the filter on w_ref (or on the estimated speed with fric_w).
+ * The output uses the frame of smol_ctl_frame() of this loop.
  */
 void smol_ctl_control(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, smol_bridge_out_t* out, smol_ctl_res_t* r);
 // winding voltages (V, fixed frame) to the duties of the 3 PWM periods of the next loop. we: electrical speed of the frame (rad/s), um: |(u1, u2)|.

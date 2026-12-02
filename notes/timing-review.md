@@ -972,3 +972,110 @@ The stepper has a high electrical speed (np 50), so ω_e T_pwm is largest there.
 - The firmware is built with `-Os`: the loop version was not unrolled and was the slowest.
 - At the speeds of board 2 (up to 16.8 rev/s, np 4), ω_e T_pwm is ±0.40° el. The speed level results stay in the spread of the earlier runs (section 13.5, 16.6, 16.7).
 
+
+## 18. FOC loop time review (2026-12-01)
+
+Loop end max before this review: board 1 47.37 µs, board 2 48.64 µs (the next wrap is at 50 µs, section 16.3).
+
+### 18.1 Findings (`-Os` build, `build/smol_servo_rpico.elf`)
+
+- `-Os` does not inline the small hot helpers, also when they are `static inline`. One FOC loop has approx. 50 calls: `_sincos` 5–6 (its outputs go through pointers), `_el_phase` 3, `_est_add` 3, `_drag` 2, `smol_isense_cal_e_ma` and `smol_isense_cal_in_range` 6 each (`_isense_amps`), `smol_duty_to_cc` 9 (`smol_pwm_prepare`), `smol_isense_check_a` 3.
+- `-O2` for the core 1 files adds approx. 2.3 KB of RAM code. Approx. 5.4 KB of main RAM is free (bss 482 KB, mostly test buffers: `_cal` 120 KB, `_tj` 61 KB, `_sq_sum` 38 KB, `_tr` 36 KB).
+- Proposed and not done yet: `-O2` or forced inlining of the helpers (estimate 2–4 µs), one pass for `_isense_sel_update` and `_isense_amps` with the table lookup inline (1–2 µs), the ADC IRQ end time statistics only for a `loop_end_delay` measurement (approx. 1 µs per loop).
+
+### 18.2 Changes (`smol_ctl.c`, `smol_ctl.h`, `smol_foc.c`)
+
+1. `_inl`: one `_sincos`. Harmonics 2 and 4 come from the double-angle formulas (before: `_sincos` of φ and of 2φ).
+2. Output frame: the new `smol_ctl_frame()` calculates the electrical angle at the output time and its sin and cos once in each loop (`_s.fr_ph`, `fr_s`, `fr_c`). `smol_foc_step` calls it after `smol_ctl_measure`. `smol_ctl_control` uses it for the output. `smol_ctl_det_y()` (no argument now) turns the frame by the constant angle det_dph = θ0 − det_θ0 (`_k.det_cd`, `det_sd` from prepare) instead of `_el_phase` and `_sincos`. With det_h ≠ 4, the harmonic det_h still needs one `_sincos`.
+3. Divisions: `_drag` uses `_k.drag_wsi` = 1/drag_ws and `_k.drag_cw` = drag_c/drag_ws, the motion law uses `_g.lq_gi` = 1/lq_g. 5 VDIV less per loop (14 clocks each).
+
+Per loop: 2 `_sincos`, 1 `_el_phase` and 5 VDIV less. Estimate approx. 1 µs. Not measured on a board yet.
+
+### 18.3 Sim check
+
+Scenarios with `id_cal` (scratchpad `lt/A.scn`: 17HS16 with cogging and friction, position, speed, motion; `lt/B.scn`: 42BLF01, det_h 6, position, motion, speed). Old: HEAD 6561bbb. New: this change.
+- The logs are the same up to the FOC start (id_cal, spin test, id_dyn). The first FOC status differs only in the last digit (rounding: the sin table interpolation of a turned frame, the double-angle terms).
+- Later status windows differ a little, as expected for a closed loop with noise and rounding differences. No fault in all runs, no saturation.
+- Hold windows after a move with a mean error of approx. ±0.2–0.3 counts (rms 0.4–0.5 counts) occur in both builds at random windows (seeds 0–3 of B: 6 windows old, 3 windows new). This is an existing stick-state effect, not a change from this review.
+- `tools/check_core1_ram.py`: no flash references (59 functions). RAM code +24 bytes (.data 34152 → 34176).
+
+### 18.4 Board 2 (42BLF01, 20 V, 2026-12-01)
+
+Log: `board2-loop-review-2026-12-01.log`. Board 1 (hub port 2) was off during the test. Each image: flash, `id_spin 1000`, `id_dyn` (the ramps J from the store), then 2 rounds of FOC hold, 4 position moves, speed ±2 rev/s and 0, with the default FOC config. `loop_end_delay` after each round.
+
+| Image | Round 1 mean / max (µs) | Round 2 mean / max (µs) |
+|---|---|---|
+| HEAD 6561bbb (`fw_head.uf2`) | 45.94 / 47.83 | 45.94 / 47.87 |
+| This change (`fw_loopopt.uf2`) | 44.99 / 46.86 | 44.99 / 46.89 |
+
+- The change saves 0.95 µs (mean) and 0.97 µs (max), the same as the estimate of 18.2.
+- The FOC values are in the same range for both images (e_x rms 0.7–1.6 counts, no saturation, no encoder errors).
+
+**The motion mode overruns on board 2, also with HEAD.** The first test run had motion moves (`mot_enable`, `mot_move 2 1000`). Both images stopped with "loop overrun" approx. 33 ms after the push, that is at the start of the RUN state. In RUN, each loop adds `smol_usb_time_bus_ns32_safe`, `smol_motion_step` (`_eval`: 7 64-bit Q30 steps, 2 polynomials) and `smol_motion_core1_log`. On board 1 (2-phase), the motion mode added approx. 3 µs to the max (position hold 44.67 µs, motion 47.65 µs, section 16.8). Board 2 (3-phase, det_h 6: one more `_sincos`) has a position hold max of 47.85 µs with HEAD, thus approx. 3 µs more than board 1. Hold max plus approx. 3 µs is above 50 µs. Thus board 2 needs the other items of 18.1 before it can use the motion mode.
+
+After an overrun, the loop stays in FAULT: `stop` does not clear it, and `foc_start` gives "loop state control: fault, request off first (stop)". A reboot (a new flash) cleared it.
+
+### 18.5 Cause of the motion max (board 1, GPIO marks, 2026-12-01)
+
+Logs: `board1-loop-marks-2026-12-01.log`, `board1-loop-gmarks-2026-12-01.log`. Board 1 (17HS16, hub port 2), board 2 off during the test. Image: `fw_loopopt.uf2` (18.2) plus a TEST build with marks. The marks are removed again. The rebuilt image is byte-equal to `fw_loopopt.uf2`.
+
+**Method.**
+- The first TEST build used TIMER marks with statistics per section. It overran in the first FOC RUN loop: the statistics cost more than the free time (the loop ended at 48.0 µs at mark 10). After the `__breakpoint()`, core 1 locked up (no debugger: HardFault). Do not use loop statistics on core 1 for this.
+- The second TEST build toggles the loop GPIO (GPIO 8, `sio_hw->gpio_togl`, 1 store) at 10 points. A FOC run loop then has 12 edges. Scope: PicoScope 3405D, D8 = GPIO 13 (PWM IRQ), D10 = GPIO 8, 64 ns per sample, 2–4.3 s per capture.
+- The analysis groups the edges in sets of 12. The group offset is the one with a rising first edge and the longest median interval at the measurement section. All loops had the correct level pattern and a 49.98 µs period.
+- Times are from the PWM IRQ start before the loop start. `loop_end_delay` is approx. 2.33 µs more (hold mean 44.37 µs, scope 42.04 µs).
+
+Sections (median µs). Position hold: 40 000 loops. Motion HOLD state (motor at rest, `mot_enable`): 85 897 loops. Motion RUN state: the first 577 loops of capture `mot1` (end of a move).
+
+| Section | Position hold | Motion HOLD | Motion RUN |
+|---|---|---|---|
+| reference (`w_trip`, commands, bus time, `smol_motion_step`) | 1.15 | 1.92 | 3.84 |
+| FOC tail (`_win_add`, `_trace_add`, `smol_motion_core1_log`) | 0.64 | 0.83 | 0.83 |
+| All other sections | no change | no change | frame+det +0.26, control −0.26 (IRQ position) |
+
+Loop end (scope time base): position hold max 43.52 µs, motion max 46.59 µs.
+
+**Causes.** There is no random spike. Two fixed costs give the max:
+1. **The motion RUN state: +1.92 µs in each loop.** `_eval` of the segment: the 64-bit Q30 Horner loop for the position (7 steps of 19 instructions, approx. 60 % of the time), and 2 float Horner loops (v, a). The motion HOLD state adds 0.77 µs (bus time and the state step) plus 0.19 µs (log) to the position hold.
+2. **The FOC window close: +1.41 µs once per 2000 loops (100 ms), in all modes.** `_win_add` copies 17 floats from `_s.wa` to the volatile ring `_win_f` and sets `_s.wa` to zero. This is the only cause of the position hold max (median end 42.04 µs, max 43.52 µs).
+
+The motion max (46.59 µs) is the loop where both occur: +0.77 + 0.19 (HOLD and log), +1.92 (RUN), +1.41 (window close), +0.26.
+
+**Board 2 estimate.** Position hold max 46.86 µs (18.4, `loop_end_delay`) + 0.96 + 1.92 + 0.26 = approx. 50.0 µs. This is at the overrun limit.
+
+**Fix proposals.**
+- A. Window close: accumulate directly in the ring slot. The close then writes 3 values, the slot metadata and the count, and sets the next slot to zero (17 stores). The 17-float copy goes away.
+- B. Motion RUN: a cheaper position evaluation. The int64 fixed point stays (`motion-control.md`, section 2): the position is from the motion origin, and the monomial coefficients of the septic cancel. Example: a rest-to-rest segment has the terms 35, −84, 70, −20 × Δ, thus a sum of |q_k| of approx. 209 × Δ. A float Horner sum then has errors of up to approx. 7 × 6e-8 × 209 × Δ (1.4 counts for Δ = 1 rev at 16384 counts, approx. 14 counts for 10 rev). An int32 sum has the same range problem. The cheaper way: a hand-written 64 × 32 step (`SMULL`, `UMULL`, add with carry) in place of the compiler's general 64-bit code (19 instructions per step now), and u in Q31 or Q32 (no shifts by 2).
+- C. Not a max fix: in the HOLD state with an empty queue, `smol_motion_step` does not need the bus time.
+
+**Other observation.** The debug ADC timing IRQ (`smol_adc_timing_irq_handler`, PWM_IRQ_WRAP_1, priority 0, GPIO 9) is active by default (`DEBUG_ADC_TIMING_WITH_GPIO`). Its cost is in all loops and it is not a cause of the max. Its cost is not measured.
+
+### 18.6 Motion position in 24.8 on the centered basis (2026-12-01)
+
+Change (`smol_motion.c`): the core 1 segment has the start position (Q16, int64) and the displacement polynomial in Q8 counts (int32, 24.8) on x = 2u − 1 in Q31. One Horner step: `ldr`, `smull`, `add … lsl #1`, unrolled. The float v and a loops are also unrolled. Before: 64-bit Q16 on u in Q30, 19 instructions per step. Details and limits: `motion-control.md`, section 3. `tools/check_core1_ram.py`: no flash references.
+
+Accuracy test (scratchpad `mt/mot_eval_test.c`: the real `smol_motion.c`, `smol_motion_step` in each 50 µs loop against the double polynomial at the same float u):
+
+| Test | Old (Q16 on u) max / rms | New (24.8 on x) max / rms | Loop-to-loop change rms, new |
+|---|---|---|---|
+| Rest to rest, 0.001–20 rev, 2–1000 ms, at 0 and at 1000 rev | 0.0001 / 0.00002 counts | 0.026 / 0.0035 counts | 0.0045 counts |
+| Smooth random chains (3 sines, knots each 1–100 ms) | 0.0002 / 0.00002 counts | 0.025 / 0.0039 counts | 0.0044 counts |
+
+- The float time u (24-bit) gives errors of the same size in both versions: up to 0.02–0.06 counts, and 0.5 counts for 200 rev in 1 s.
+- Range: rest to rest up to 70 rev per segment. From 80 rev, the push error is "range" (as estimated, approx. 73 rev).
+- Each Horner step is 0..2 LSB too low (truncation). + 1 in d_0..d_6 (core 0) centers it. This halved the max error (0.051 to 0.026 counts).
+
+Sim (scratchpad `lt/MA.scn`, `lt/MB.scn`, 17HS16 and 42BLF01, items 2–4 sim against this change): moves 2 rev / 900 ms, ±0.5 rev / 300 ms, ±0.01–0.02 rev / 100 ms. The reference of the two builds differs by at most 0.012 counts. The following error and i_q are the same within the run-to-run variation (17HS16 e_x rms 2.23 / 2.23 counts, 42BLF01 0.46 / 0.46 counts in the first move set). No faults, the end positions are exact.
+
+Board 2 (42BLF01, 20 V, `fw_mot24.uf2`, log `board2-motion-q8-2026-12-01.log`, board 1 off during the test). Calibration with `id_dyn` (ramps J 41.09 g cm²). Two rounds of 8 motion moves (±2 rev / 1 s, ±1 rev / 0.5 s, ±0.5 rev / 0.3 s, ±0.05 rev / 0.1 s):
+
+| Run | Loops | Loop end mean | Loop end max |
+|---|---|---|---|
+| FOC position hold | 77 874 | 45.335 µs | 46.813 µs |
+| Motion moves, round 1 | 202 582 | 46.530 µs | 48.827 µs |
+| Motion moves, round 2 | 202 430 | 46.531 µs | 48.847 µs |
+
+- All 16 moves done (done=8 per round), no overrun, no fault. Before this change, board 2 overran at the start of the first move (18.4).
+- The motion max is 2.03 µs above the hold max. Without the HOLD state and the log (0.96 µs, 18.5) and the IRQ shift (0.26 µs), the RUN state now costs approx. 0.8 µs (before 1.92 µs).
+- The margin to 50 µs is approx. 1.15 µs. The window close (18.5, fix A) is still in the max.
+- e_x in the motion runs: rms 1.11 and 1.31 counts, max 2.93 and 3.98 counts (foc_status over the run).

@@ -535,8 +535,9 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 		_s.xr_f = _cs.est_f;
 	}
 
-	// feedforward: detent and ripple (all modes). The module adds the friction (not in the torque mode), then the LQR law, the output and the Kalman prediction (smol_ctl.c).
-	const float y_det = smol_ctl_det_y(_ck.t_out);
+	// output frame of this loop, feedforward: detent and ripple (all modes). The module adds the friction (not in the torque mode), then the LQR law, the output and the Kalman prediction (smol_ctl.c).
+	smol_ctl_frame();
+	const float y_det = smol_ctl_det_y();
 	const bool torque = (_s.mode == FOC_TORQUE);
 	const float w_ref = _s.v * _ck.k_w;
 	smol_ctl_res_t r;

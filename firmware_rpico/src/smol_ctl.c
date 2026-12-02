@@ -127,10 +127,10 @@ static inline float __not_in_flash_func(_clampf)(float x, float lim) {
 
 static float __not_in_flash_func(_inl)(uint32_t raw14) {
 	const float ph = (float)raw14 * (1.0f / (float)CTL_CPT);
-	float s1, c1, s2, c2;
+	float s1, c1;
 	_sincos(ph, &s1, &c1);
-	_sincos(2.0f * ph, &s2, &c2);
-	// cos(4 phi), sin(4 phi) from the double-angle formulas: no third _sincos call
+	// harmonics 2 and 4 from the double-angle formulas: one _sincos call
+	const float c2 = c1 * c1 - s1 * s1, s2 = 2.0f * s1 * c1;
 	const float c4 = c2 * c2 - s2 * s2, s4 = 2.0f * s2 * c2;
 	return _k.inl[0] * c1 + _k.inl[1] * s1 + _k.inl[2] * c2 + _k.inl[3] * s2 + _k.inl[4] * c4 + _k.inl[5] * s4;
 }
@@ -409,32 +409,39 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float s
 
 // friction as a current (A) at the speed w (rad/s): Coulomb part drag_c, linear in w below drag_ws, and the viscous part drag_b. sw: its derivative (A per rad/s).
 static inline float __not_in_flash_func(_drag)(float w, float* sw) {
-	float sg = w / _k.drag_ws;
+	float sg = w * _k.drag_wsi;
 	float d = _k.drag_b;
 	if (sg > 1.0f)
 		sg = 1.0f;
 	else if (sg < -1.0f)
 		sg = -1.0f;
 	else
-		d += _k.drag_c / _k.drag_ws;
+		d += _k.drag_cw;
 	*sw = d;
 	return _k.drag_c * sg + _k.drag_b * w;
 }
 
-// torque current feedforward (A) at the estimated angle, advanced by adv_s: detent and ripple per electrical period (spin test)
-float __not_in_flash_func(smol_ctl_det_y)(float adv_s) {
+// output frame of this loop (after the measurement update, before the prediction): the electrical angle at the output time
+void __not_in_flash_func(smol_ctl_frame)(void) {
+	_s.fr_ph = _el_phase(_k.t_out, _k.theta0);
+	_sincos(_s.fr_ph, &_s.fr_s, &_s.fr_c);
+}
+
+// torque current feedforward (A) at the output time: detent and ripple per electrical period (spin test).
+// phi = (output frame angle) + det_dph: the output frame turned by the constant angle det_dph (no _el_phase and _sincos call).
+float __not_in_flash_func(smol_ctl_det_y)(void) {
 	if (!_k.det_on)
 		return 0.0f;
-	float s1, c1, s4, c4;
-	const float ph = _el_phase(adv_s, _k.det_th0_rev);
-	_sincos(ph, &s1, &c1);
+	float s4, c4;
+	const float s1 = _s.fr_s * _k.det_cd + _s.fr_c * _k.det_sd;
+	const float c1 = _s.fr_c * _k.det_cd - _s.fr_s * _k.det_sd;
 	const float s2 = 2.0f * s1 * c1, c2 = c1 * c1 - s1 * s1;
 	if (_k.det_h4) {
 		s4 = 2.0f * s2 * c2;
 		c4 = c2 * c2 - s2 * s2;
 	}
 	else
-		_sincos(_k.det_h * ph, &s4, &c4);
+		_sincos(_k.det_h * _wrap1(_s.fr_ph + _k.det_dph), &s4, &c4);
 	const float s8 = 2.0f * s4 * c4, c8 = c4 * c4 - s4 * s4;
 	return _k.h_a[0] * s1 + _k.h_b[0] * c1 + _k.h_a[1] * s2 + _k.h_b[1] * c2 + _k.h_a[2] * s4 + _k.h_b[2] * c4 + _k.h_a[3] * s8 + _k.h_b[3] * c8;
 }
@@ -639,6 +646,7 @@ static int _design(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, smol_ct
 	for (int i = 0; i < 4; ++i)
 		g->lq_f[i] = (float)fq[i];
 	g->lq_g = (float)(fq[0] + r * (1.0 + fq[1]));
+	g->lq_gi = (float)(1.0 / (fq[0] + r * (1.0 + fq[1])));
 	g->lc_f[0] = (float)fc[0];
 	g->lc_f[1] = (float)fc[1];
 	g->lc_g = (float)(fc[0] + r * (1.0 + fc[1]));
@@ -810,7 +818,7 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 				_s.i_h *= _k.h_dec;
 			i_ref += _s.i_h;
 		}
-		i_dem = _clampf(i_ref - jr * (g->lq_f[2] * (-_k.c2r * ex) + g->lq_f[3] * (wm - w_ref)) / g->lq_g, _k.i_max);
+		i_dem = _clampf(i_ref - jr * (g->lq_f[2] * (-_k.c2r * ex) + g->lq_f[3] * (wm - w_ref)) * g->lq_gi, _k.i_max);
 #if SMOL_CTL_PULSE
 		if (_k.pls)
 			i_dem = _pulse(i_dem, i_known, acc, w_ref, ex);
@@ -837,8 +845,7 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 		um = _k.ulim;
 		sat = true;
 	}
-	float s, c;
-	_sincos(_el_phase(_k.t_out, _k.theta0), &s, &c);
+	const float s = _s.fr_s, c = _s.fr_c;
 	smol_ctl_out_uv(out, ud * c - uq * s, ud * s + uq * c, we, um);
 
 	// J sensitivity: a_ref, or (j_exp) the expected acceleration, and 0 below the gate speed
@@ -1004,6 +1011,8 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	_k.h_tol = c->hold_tol;
 	_k.drag_b = m.b_i / _k.kt;
 	_k.drag_ws = CTL_TWO_PI * 0.05f;
+	_k.drag_wsi = 1.0f / _k.drag_ws;
+	_k.drag_cw = _k.drag_c / _k.drag_ws;
 	_k.det_on = (c->det_ff || c->rip_ff) && m.det_valid;
 	for (int h = 0; h < 2; ++h) {
 		_k.h_a[h] = c->rip_ff ? m.rip_a[h] : 0.0f;
@@ -1011,7 +1020,12 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 		_k.h_a[h + 2] = c->det_ff ? m.det_a[h] : 0.0f;
 		_k.h_b[h + 2] = c->det_ff ? m.det_b[h] : 0.0f;
 	}
-	_k.det_th0_rev = m.det_th0 / CTL_TWO_PI;
+	{
+		const double dph = (double)m.theta0 - (double)m.det_th0 / (2.0 * M_PI);
+		_k.det_dph = (float)(dph - floor(dph));
+		_k.det_cd = (float)cos(2.0 * M_PI * dph);
+		_k.det_sd = (float)sin(2.0 * M_PI * dph);
+	}
 	_k.det_h = (float)m.det_h;
 	_k.det_h4 = (m.det_h == 4u);
 	return 0;

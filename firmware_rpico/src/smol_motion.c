@@ -18,8 +18,12 @@
  * Motion queue. See smol_motion.h and notes/motion-control.md.
  *
  * Queue: a ring of SMOL_MOT_QUEUE_N segments. Core 0 writes a slot, then increments _wr. Core 1 reads slot _rd, then increments _rd when the segment ends.
- * Core 1 segment form: the position polynomial in Q16 counts (int64) on the normalized time u in Q30, from the motion origin.
- *   The fixed point Horner sum has no float rounding: a float sum of the large terms of a long segment would have errors of several counts.
+ * Core 1 segment form: the start position in Q16 counts (int64, from the motion origin) plus the displacement polynomial in Q8 counts (int32, 24.8)
+ *   on the centered time x = 2 u - 1 in Q31 (u: the normalized time 0..1).
+ *   Fixed point, not float: in the monomial basis on u the terms of a segment cancel (rest to rest: 35, -84, 70, -20 x the displacement), and a float sum
+ *   of these large terms has errors of several counts. On x in [-1, 1] the terms are much smaller (rest to rest: sum 3.5 x the displacement), thus 32 bits are
+ *   sufficient: each Horner step is one 32 x 32 -> 64 multiplication (SMULL, the high word). The core 0 push limits the sum of |d_k| (push error "range").
+ *   Horner rounding: at most 1 LSB (1/256 count) per step. Test (random segments, all loops): error at most 0.03 counts, rms 0.004 counts, against the double polynomial.
  *   Velocity (counts per loop) and acceleration (counts per loop^2): float polynomials, for the feedforward and the LQR.
  * Core 1 time: the low 32 bits of the bus time (ns). A segment is at most 1 s long, and an explicit start is at most 1 s ahead, thus the int32 differences are valid.
  * Core 1 rules: RAM only, float only, no int64 multiplication (__aeabi_lmul is in flash): the 64 x 32 bit product uses 32 x 32 -> 64 multiplications.
@@ -30,8 +34,14 @@
 // Q16 counts per nrev
 #define MOT_Q16_PER_NREV (MOT_CPT * 65536.0 / SMOL_MOT_NREV_PER_REV)
 #define MOT_COUNTS_PER_NREV (MOT_CPT / SMOL_MOT_NREV_PER_REV)
-// the limit of the sum of |q_k|: the Horner partial sums stay below it
+// Q8 counts per nrev
+#define MOT_Q8_PER_NREV (MOT_CPT * 256.0 / SMOL_MOT_NREV_PER_REV)
+// the limit of |position| (Q16): int64 with a margin
 #define MOT_Q_SUM_MAX (1152921504606846976.0)
+// the limit of the sum of |d_k| (Q8, 2^30 = 256 rev): the Horner partial sums stay below it, a margin of 2 to int32
+#define MOT_D_SUM_MAX (1073741824.0)
+// the largest float below 1: x = 2 u - 1 then fits in Q31
+#define MOT_U_MAX (0x1.fffffep-1f)
 #define MOT_PEAK_SAMPLES (64u)
 #define MOT_ENTER_TIMEOUT_NS (200000000)
 
@@ -40,8 +50,9 @@ typedef struct {
 	uint32_t dur;    // ns
 	float inv_dur;   // 1 / ns
 	uint32_t rest;   // the segment ends at rest
-	int64_t q[8];    // position, Q16 counts from the origin, on u in Q30
-	int64_t q_end;   // position at u = 1 (sum of q)
+	int64_t q0;      // start position, Q16 counts from the origin (the end of the segment before it)
+	int64_t q_end;   // end position, Q16 counts from the origin
+	int32_t d[8];    // displacement from q0, Q8 counts, on x = 2 u - 1 in Q31
 	float vc[7];     // velocity, counts per loop
 	float ac[6];     // acceleration, counts per loop^2
 	float v_end;
@@ -104,32 +115,31 @@ static const char* const _err_names[] = {"ok", "state", "queue full", "duration"
  * Core 1
  */
 
-// a * u / 2^30 for 0 <= u <= 2^30. Two 32 x 32 -> 64 multiplications (SMULL, UMULL), no library call.
-static inline int64_t __not_in_flash_func(_mul_q30)(int64_t a, uint32_t u) {
-	const int32_t hi = (int32_t)(a >> 32);
-	const uint32_t lo = (uint32_t)a;
-	const int64_t ph = (int64_t)hi * (int64_t)(int32_t)u;
-	const uint64_t pl = (uint64_t)lo * (uint64_t)u;
-	return (int64_t)((uint64_t)ph << 2) + (int64_t)(pl >> 30);
+// p * x for x = xq / 2^31 in [-1, 1): the high word of the 32 x 32 -> 64 product (SMULL) is p * x / 2. |p * x| <= |p|, no overflow.
+static inline int32_t __not_in_flash_func(_mul_q31)(int32_t p, int32_t xq) {
+	return 2 * (int32_t)(((int64_t)p * (int64_t)xq) >> 32);
 }
 
 static inline void __not_in_flash_func(_eval)(const _seg_t* s, int32_t e) {
 	float u = (float)e * s->inv_dur;
 	if (u < 0.0f)
 		u = 0.0f;
-	else if (u > 1.0f)
-		u = 1.0f;
-	const uint32_t uq = (uint32_t)(u * 1073741824.0f);
-	int64_t p = s->q[7];
+	else if (u > MOT_U_MAX)
+		u = MOT_U_MAX;
+	const int32_t xq = (int32_t)((2.0f * u - 1.0f) * 2147483648.0f);
+	int32_t p = s->d[7];
+#pragma GCC unroll 7
 	for (int k = 6; k >= 0; --k)
-		p = _mul_q30(p, uq) + s->q[k];
+		p = s->d[k] + _mul_q31(p, xq);
 	float v = s->vc[6];
+#pragma GCC unroll 6
 	for (int k = 5; k >= 0; --k)
 		v = v * u + s->vc[k];
 	float a = s->ac[5];
+#pragma GCC unroll 5
 	for (int k = 4; k >= 0; --k)
 		a = a * u + s->ac[k];
-	_pos = p;
+	_pos = s->q0 + (int64_t)p * 256;
 	_v = v;
 	_a = a;
 }
@@ -400,22 +410,43 @@ smol_mot_err_t smol_motion_push(int64_t start_ns, uint32_t dur_ns, const smol_mo
 		return SMOL_MOT_ERR_LIMIT;
 
 	_seg_t* s = &_q[wr % SMOL_MOT_QUEUE_N];
-	// position: the start is the exact end of the segment before it, the end is the rounded end position, the rounding difference goes to q7
-	double qsum = 0.0;
-	int64_t sum = 0;
-	for (int k = 0; k < 8; ++k) {
-		const double qk = c[k] * MOT_Q16_PER_NREV;
-		qsum += fabs(qk);
-		if (!(qsum < MOT_Q_SUM_MAX))
-			return SMOL_MOT_ERR_RANGE;
-		s->q[k] = (k == 0) ? _tail_q : (int64_t)llround(qk);
-		sum += s->q[k];
-	}
+	// position: the start is the exact end of the segment before it (Q16), the end is the rounded end position
 	const double q_end_d = (double)end->p * MOT_Q16_PER_NREV;
 	if (!(fabs(q_end_d) < MOT_Q_SUM_MAX))
 		return SMOL_MOT_ERR_RANGE;
 	const int64_t q_end = (int64_t)llround(q_end_d);
-	s->q[7] += q_end - sum;
+	// displacement on x = 2 u - 1: u^k = (x + 1)^k / 2^k, thus d_m = sum over k >= max(m, 1) of c_k C(k, m) / 2^k (nrev)
+	double dd[8] = {0.0};
+	for (int k = 1; k < 8; ++k) {
+		const double ck = c[k] / (double)(1u << k);
+		double bin = 1.0;  // C(k, m)
+		for (int m = 0; m <= k; ++m) {
+			dd[m] += ck * bin;
+			bin = bin * (double)(k - m) / (double)(m + 1);
+		}
+	}
+	double dsum = 0.0;
+	int32_t d[8];
+	for (int m = 0; m < 8; ++m) {
+		const double dq = dd[m] * MOT_Q8_PER_NREV;
+		dsum += fabs(dq);
+		if (!(dsum < MOT_D_SUM_MAX))
+			return SMOL_MOT_ERR_RANGE;
+		d[m] = (int32_t)llround(dq);
+	}
+	// the ends after the rounding: p(-1) = 0 exactly (d0). p(1) = the end displacement (Q8) within 1 LSB: d1 + delta and d0 + delta change p(1) by 2 delta, p(-1) not.
+	const int64_t dq16 = q_end - _tail_q;
+	const int64_t disp8 = (dq16 >= 0) ? ((dq16 + 128) / 256) : -((-dq16 + 128) / 256);
+	const int64_t odd = (int64_t)d[1] + d[3] + d[5] + d[7];
+	const int64_t even = (int64_t)d[2] + d[4] + d[6];
+	const int64_t delta = (disp8 - 2 * odd) / 2;
+	d[1] = (int32_t)(d[1] + delta);
+	d[0] = (int32_t)(odd + delta - even);
+	// each core 1 Horner step (2 x the high word of p x) is 0..2 LSB too low: + 1 in d_0..d_6 centers the error (-1..+1 LSB per step)
+	for (int m = 0; m < 7; ++m)
+		d[m] += 1;
+	memcpy(s->d, d, sizeof(d));
+	s->q0 = _tail_q;
 	s->q_end = q_end;
 	const double kv = MOT_COUNTS_PER_NREV / (t * MOT_FLOOP);
 	const double ka = kv / (t * MOT_FLOOP);

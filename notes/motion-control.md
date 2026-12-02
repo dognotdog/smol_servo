@@ -21,8 +21,11 @@ Code: `firmware_rpico/src/smol_motion.c`, `smol_motion.h` (queue, core 0 and cor
 ## 3. Core 1
 
 - Queue: ring of 32 segments. Core 0 writes a slot, then increments the write index. Core 1 increments the read index when a segment ends.
-- Position: Q16 counts (int64) on u in Q30, Horner sum in fixed point. The float sum of the large terms of a long segment has errors of several counts. The fixed point sum has none.
-- The 64 × 32 bit product uses 2 UMULL instructions. There is no call to `__aeabi_lmul` (flash). `tools/check_core1_ram.py`: no flash references.
+- Position (since 2026-12-01): the segment start in Q16 counts (int64, from the motion origin) plus the displacement polynomial in Q8 counts (int32, 24.8) on the centered time x = 2u − 1 in Q31. Core 0 converts the coefficients (u^k = (x + 1)^k / 2^k) and rounds them. Then p(−1) = 0 exactly and p(1) = the end displacement within 1 LSB.
+- Why fixed point: in the monomial basis on u, the terms of a segment cancel (rest to rest: 35, −84, 70, −20 × the displacement). A float sum of these terms has errors of several counts. On x ∈ [−1, 1], the terms are much smaller (rest to rest: sum 3.5 × the displacement), thus 32 bits are sufficient.
+- One Horner step: `SMULL` (high word = p·x/2), then `ADD` with `LSL #1`: 3 instructions with the coefficient load (unrolled). Before: 64-bit Q16 on u in Q30, 19 instructions per step. No call to `__aeabi_lmul` (flash).
+- Accuracy (test, random segments, all loops): error at most 0.026 counts, rms 0.004 counts, against the double polynomial. The float time u (24-bit) gives errors of the same size (up to 0.05 counts, more for long and fast segments).
+- Range: the sum of |d_k| must be below 2^30 Q8 (256 rev). Rest to rest, this is approx. 73 rev per segment. A larger segment gives the push error "range".
 - Velocity (counts per loop) and acceleration (counts per loop²): float polynomials. They go to the LQR and to the acceleration feedforward, the same as in the position mode.
 - Log: one sample each `log_dec` loops (default 40 in the firmware, the app sets 20): bus time, reference, following error, i_q demand. Ring of 512 samples.
 
@@ -62,7 +65,7 @@ Build: `firmware_rpico/motion_app/build_app.sh [--open]` (also builds the simula
 
 - Profiles for 1 or 2 axes:
   - Moves: rest-to-rest moves. The axes start and stop together. Each move gets the shortest time within the v, a and j limits.
-  - Timed waypoints: through each waypoint at its time. Velocity and acceleration at a waypoint from the waypoints next to it (central differences). Rest at the start and the end.
+  - Timed waypoints: through each waypoint at its time. Velocity, acceleration and jerk at a waypoint from the waypoints next to it (central differences of the positions, then of the velocities, then of the accelerations). Before 2026-12-01 the jerk was 0. Rest at the start and the end. All axes have the same knot times.
   - Lissajous: x = ax (sin(nx φ + px) − sin px), φ from 0 to 2π × cycles with a rest-to-rest polynomial. The knots (default each 10 ms) have the exact derivatives up to jerk.
 - The planner splits intervals longer than 0.5 s. The preview uses the C segment code of the firmware (the same source file).
 - Simulation: one copy of `libsmol_sim_api.dylib` per axis. The app steps the simulators together (20 ms steps), pushes the segments and reads `mot_status` and `mot_log`.
@@ -83,6 +86,8 @@ Setup: `dyn_set theta0_deg 0`, `dyn_set j_gcm2 54`, `dyn_set psi_mwb 4.5`, `foc_
 | Limit (2.0 s circle, 3.44 rev/s > 3) | 200 | – | Push error "limit", abort, brake on both axes |
 
 "Reference − plan" compares the firmware reference with the linear interpolation of the app preview. It includes the interpolation error.
+
+Rerun 2026-12-01 (24.8 position on the centered basis, waypoint jerk from central differences): all tests ok. Reference − plan max 0.013–0.022 counts. Following error rms / max: moves 1.6–2.1 / 6.7, timed waypoints 2.3–2.5 / 6.8, Lissajous 2.0–2.5 / 6.8 counts. Timed waypoints before the jerk change (same build otherwise): peaks v 1.66 rev/s, a 10.0 rev/s², j 106 rev/s³, following error rms 2.26–2.50 counts. After: a 10.1 rev/s², j 107 rev/s³, rms 2.25–2.49 counts. The default waypoints are 0.5 s apart, thus the knot jerk is small and the change has almost no effect there.
 
 - Without `dyn_set psi_mwb 4.5`, the FOC uses 3.5 mWb (the sim motor has 4.5 mWb). The following error then has a part proportional to the acceleration: 12 counts at 21 rev/s². The position mode has the same error. Thus it is a k_t error of the setup, not of the motion queue.
 
