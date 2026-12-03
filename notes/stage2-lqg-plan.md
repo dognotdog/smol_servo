@@ -908,3 +908,125 @@ Open:
 - An ear comparison on the image of 2026-12-01 against the new image with the same commands, to check if the sound comes from the firmware or from the larger accelerations.
 - A jerk limit for the position mode (`foc_move`, `_traj_step`): it also has no jerk limit.
 - The PD restart: not analysed.
+
+## 1.26 Tracking error in fast moves: J estimate and detent feedforward (2026-12-02)
+
+Request (user, 2026-12-02): "why is the tracking bad during acceleration?", then "run it" (board test with J fixed and with the detent feedforward off).
+
+**First analysis** (0.1 ms traces of the fast moves of section 1.24, image B):
+- Hold: e_x rms 0.6–1.1 counts, max 2–4 counts (1 count = 0.022°).
+- Fast moves (0.03–0.1 rev in 12–45 ms, peak 4.8–6.4 rev/s, 370–1540 rev/s²): error rms during the move 3.4–9.7 counts, max 8–23 counts, settle to |e| < 3 counts in 8–45 ms.
+- i_q follows i_q_ref closely: the error is not from the current control.
+- J/J0 changes by 10–20 % within each move.
+- The rest of i_q_ref (i_q_ref minus the acceleration feedforward J0 (1 + δ) a_ref / k_t, `smol_ctl.c:1004`) has no consistent relation to the feedforward: least-squares factor −0.21 to +0.14. The rest also contains the detent feedforward, which the trace does not record.
+
+**Board 2 test** (firmware 28b28fe, board 1 off, log `board2-track-2026-12-02.log`). Four FOC starts, each with the five fast moves of section 1.19 phase B (`mot_set v_max 6.5`, `a_max 1600`), trace 3 loops per sample (0.15 ms) from just before each move:
+- N1, N2: the defaults (`j_adapt 1`, `det_ff 1`).
+- J: `j_adapt 0` (J fixed at J_0 41.2 g·cm²).
+- D: `det_ff 0` (no detent feedforward).
+
+| Setting | e rms during the move (counts) | e max, mean of 5 (max) | Speed error max (rev/s) | Settle (ms) | J/J0 in the moves |
+|---|---|---|---|---|---|
+| N1 | 6.55 | 13.6 (15.5) | 0.34 | 14.1 | 1.00–1.16 |
+| J (J fixed) | 8.56 | 17.8 (24.2) | 0.40 | 14.3 | 1.00 |
+| D (no detent feedforward) | 20.18 | 46.5 (62.0) | 0.80 | 20.2 | 0.72–1.22 |
+| N2 | 7.16 | 14.7 (17.3) | 0.38 | 11.7 | 0.96–1.11 |
+
+Hold e_x rms before the moves: 0.79–0.88 counts in all settings. No fault, no overrun, no lost trace lines.
+
+Results:
+- **The detent torque is the largest disturbance in fast moves.** Without the detent feedforward, the error is 3 times larger (e max 46.5 against 13.6–14.7 counts). The feedforward removes approx. 70 % of it.
+- **The J estimate does not cause the error. It makes the error smaller.** With J fixed, e max is 17.8 counts against 13.6–14.7 (+20…30 %). The changes of J/J0 during the moves (section 1.24) are thus not the cause.
+- **The remaining error is deterministic.** The error shapes of N1 and N2 (aligned at the move start) have correlations 0.77–0.94 and factors 0.64–0.96. Against D the correlations are only 0.05–0.68: the remaining error does not have the shape of the detent error. The position paths of N and D differ by up to 52 counts (D tracks worse), thus this comparison is not exact.
+- Fits of the error against speed, acceleration and jerk: R² 0.25–0.93, coefficients with different signs in different moves. No single term (k_t or J scale, delay) explains the error. The estimated speed `w` comes from the filter (it contains the model), thus the acceleration from `w` is not an independent measurement. The trace has no raw encoder value.
+
+Open:
+- The cause of the remaining 12–17 counts (max) in fast moves. Candidates: the detent feedforward at speed (amplitude or phase of the harmonics at the output time), a delay of the torque behind the acceleration feedforward (output time, current control), the feedback stiffness of the LQR weights (`lqr_x` 30 counts for `lqr_i` 0.5 A).
+- For this: a trace with the raw encoder position and the feedforward parts (detent, friction, load estimate) in place of the estimate. This needs a change of the trace on core 1 (constant work, loop time to check).
+
+## 1.27 Trace with the encoder position and the feedforward parts, shared memory of the calibration stages (2026-12-02)
+
+Request (user, 2026-12-02): "add it. also use this opportunity to reclaim some RAM from the calibration stages by putting them into a common buffer union as long as they are only used in different stages". "It" is the trace change of section 1.26 (open points).
+
+**Trace** (`smol_foc.c`, `_trace_add`): each sample now has 11 columns. The first 6 columns do not change.
+
+| Column | Value |
+|---|---|
+| 7 `enc` | Encoder position minus INL, in counts from the trace start (the same origin as x). It is the measurement of the encoder sample time, t_enc (approx. 204 µs) before x. The filter does not change it. |
+| 8 `i_acc` | Acceleration feedforward J_0 (1 + δ) a_ref / k_t (A) |
+| 9 `i_det` | Detent and ripple feedforward (A) |
+| 10 `i_fric` | Friction feedforward on the reference speed (A, 0 if `drag` is off) |
+| 11 `i_load` | Load estimate of the filter `kl` (A) |
+
+- i_q_ref minus the sum of columns 8–11 is the feedback part (LQR and hold integrator).
+- `smol_ctl_res_t` has the new fields `i_a` and `i_fr`. The state has `inl_m` (the INL value of the last encoder sample). `smol_ctl_control` writes them in each loop.
+- The trace RAM is 1537 × 11 × 4 bytes = 67.6 KB (before 43.0 KB).
+- Sim check: at 12.6 rad/s the `enc` column is 7.4 counts behind x. The encoder delay gives 6.7 counts.
+
+**Shared memory of the calibration stages** (`smol_cal_mem.c`, `smol_cal_mem.h`):
+- One block of 158240 bytes (the size of the largest user, `dyn_mem_t` in `smol_motor_dyn.c`). Each user has its own layout with `_Static_assert` on the size.
+- Owners:
+  - `ID_CAL`: the sums of `id_cal` and of the terminal sweep.
+  - `ID_SQ`: the segment sums of `id_sq`.
+  - `DYN`: all buffers of the dyn stages (spin test, speed levels, J pulses, ramps, coasts, torque map, L_q ramps).
+- A stage claims the block on core 0 in its prepare. The claim fails, with a warning, in loop state `MOTOR_ID` or `MOTOR_ID_DONE`, or while the result of the calibration sweep prints. The claim sets the block to zero when the owner changes.
+- The dumps check the owner. After a stage of another owner, `dyn_dump`, `dyn_speed_dump`, `dyn_tmap_dump` and `dyn_spin_dump` print "no data (the calibration memory holds the data of another test)". The id_sq dump does the same. **Thus: dump the data of a stage before a stage of another owner starts.**
+- Not in the block: the results (the current sense table, the motor parameters, the stored model). Also not: the state of core 1 that all stages use, the FOC trace and the motion log.
+- `.bss` 481024 → 353228 bytes, with the wider trace. The free RAM after `.bss` (heap included) is approx. 129 KB.
+
+**Sim regression** (the HEAD sim f98b2df against the new sim, the same seed). Scenario: id_cal, id_spin 1000, id_dyn, dyn_spin_dump, dyn_dump, FOC at 2 rev/s with a trace, id_cal, dyn_dump and dyn_spin_dump again:
+- First result: the same output up to 1.6 s of the FOC run. Then i_q differed by 1.5 mA, and the two runs diverged by a small amount. x differed by up to 0.15 counts. The second id_cal differed by up to 0.1 mA in 72 of 1200 lines.
+- Cause: the new code calculated i_acc in one statement and i_ref = i_acc + i_known + kl in a second statement. The compiler then did not use a multiply-add for i_ref. The result changed by 1 ulp, and the closed loop made this difference larger.
+- Fix: i_ref is again one expression. The compiler calculates i_acc a second time (one more multiply).
+- Result after the fix: all output is the same bit for bit. This includes the trace columns 1–6 over the full 3 s, both id_cal runs and all dumps. The differences are only the new trace columns and the two dumps after the second id_cal, which now print "no data".
+- Each build gives the same output in two runs.
+
+**Code size on core 1** (Os, static count): `smol_foc_step` 803 → 817 instructions, `smol_ctl_control` 508 → 513 instructions (19 more floating point instructions in total). `check_core1_ram.py`: no flash references.
+
+**Board 2 test** (board 1 off, log `board2-trace11b-2026-12-02.log`). The old firmware (28b28fe) and the new firmware with the same sequence:
+- `foc_start`, motion mode, the five fast moves of section 1.26 (trace 3 loops per sample), then 1 rev in 450 ms (trace 7 loops per sample).
+- `loop_end_delay 0` after `mot_enable` resets the loop end statistics. `loop_end_delay` after the last dump prints them.
+- The first run (`board2-trace11-2026-12-02.log`) is not valid. The new dump of 1536 lines needs approx. 15 s (before less than 11 s). The fixed wait of 11 s was too short, thus the next `foc_trace` started during the dump and lines were lost. The last `loop_end_delay` did not run. Also the motion module refused 1 rev in 300 ms (`mot: push error 5 (limit)`). The second run waits for the trace line 1535.
+
+| Firmware | Loop end min / mean / max (µs) | e rms (counts) | e max, mean of 5 (max) | Lost trace lines |
+|---|---|---|---|---|
+| Old (28b28fe) | 41.180 / 41.383 / 41.867 | 7.26 | 15.1 (17.3) | 0 |
+| New | 41.413 / 41.630 / 42.107 | 6.97 | 14.3 (17.2) | 0 |
+
+- The new trace adds 0.24 µs to the loop end. No overrun, no fault. This test does not use the binary queue and log of the motion app, thus its loop end is lower than the 49.00 µs of section 1.26. That value plus 0.24 µs is less than 50 µs, but this is not measured.
+- The tracking is the same in the two firmwares, within the variation from move to move.
+
+**New columns in the fast moves** (new firmware, max |value| in each move):
+- i_acc 0.25–1.04 A, i_det 0.20–0.21 A, i_fric 0.096–0.098 A, i_load 0.07–0.11 A.
+- Feedback part: rms 0.05–0.07 A, max 0.14–0.20 A. Thus the feedforward gives most of i_q_ref.
+- `enc` against x: x − enc = v · t_eff with t_eff = 258 µs (252.8–273.0 µs in the six moves), offset 0.00 counts, residual rms 1.2–1.6 counts.
+
+**Finding: the trace column x is one loop ahead of x_ref.** `_trace_add` (`smol_foc.c:594`) runs after `smol_ctl_control`, and `smol_ctl_control` ends with `_kf_predict` (`smol_ctl.c:1067`). Thus x is the prediction for the next loop. x_ref and the control error `ex` are for this loop. Thus t_eff = t_enc (204.2 µs) + 1 loop (50 µs) + 4 µs.
+- The error x_ref − x of the trace thus differs from the control error by approx. v · 50 µs (5.2 counts at 6.4 rev/s).
+- With x moved back by one loop (x − w · 50 µs), the e rms values of section 1.26 change:
+  - N1 6.55 → 7.96 counts, N2 7.16 → 8.60 counts.
+  - J 8.56 → 9.97 counts, D 20.18 → 20.25 counts.
+- e max changes by less than 1 count. The ratios between the settings of section 1.26 do not change.
+
+**Fix: the trace x is now the estimate before the prediction** (request of the user, 2026-12-03, "Yes, fix it"):
+- `_trace_add` gets `ex` and writes x = x_ref − ex. Thus x is the estimate of this loop, at the same time as x_ref and `ex`. Thus the trace column x_ref − x is the control error.
+- In the speed mode and the torque mode, `ex` is 0 and x_ref is the estimate of this loop. Thus x is correct in all modes.
+- No new column. The loads of `est_i` and `est_f` after the prediction are not necessary: `smol_foc_step` 804 → 799 instructions (count without the literal words, the same `-Os` build before and after). `smol_ctl_control` does not change (503). `check_core1_ram.py`: 52 functions, no flash references.
+- Sim regression (the HEAD sim f98b2df against the new sim, the scenarios of this section and of section 1.26): all output is the same as HEAD, but for the new columns, the dumps that print "no data" and the column x.
+- Column x in the sim: the old x minus the new x is v · 50.0 µs (median over the samples above 3000 counts/s, 1.7–13 rad/s). This is one loop, as expected. In the speed mode of the sim, x_ref − x is now 0.
+- Column `enc` in the sim at 12.6 rad/s: x − enc is now 6.84 counts (before 7.4 counts). The encoder delay t_enc gives 6.70 counts. The fit gives t_eff = 216 µs (median, the sim has the magnet noise of 1.5 counts).
+- Board 2 test (2026-12-03, board 1 off, log `board2-tracex-2026-12-03.log`): the sequence of the board 2 test above, first with the firmware before the fix, then with the fixed firmware.
+
+| Firmware | Loop end min / mean / max (µs) | t_eff of x − enc, median (range) | x − enc − w t_enc in the moves, rms | e rms, mean of 5 | e max, mean of 5 (max) |
+|---|---|---|---|---|---|
+| Before the fix | 41.393 / 41.640 / 42.060 | 261.1 µs (253.1–274.3) | 2.62–3.05 counts | 6.66 (8.02 with x moved back by one loop) | 14.3 (15.4) |
+| Fixed | 41.353 / 41.565 / 42.027 | 209.3 µs (203.6–223.4) | 1.56–1.77 counts | 8.60 | 15.1 (20.6) |
+
+- t_eff is now t_enc (204.2 µs) + 5 µs. The difference between the two firmwares is 51.8 µs, approx. one loop. Thus the trace x is now at the time of x_ref.
+- x − enc − w t_enc has a mean of −0.23 to +0.43 counts in the moves (before: ±0.9 to ±2.0 counts). The rms is 1.56–1.77 counts in the moves and 1.02–1.16 counts at hold.
+- No overrun, no fault, no lost trace lines. The loop end of the fixed firmware is 0.03 µs lower (max) and 0.08 µs lower (mean).
+- The e rms of the fixed firmware (8.60) is near the corrected value of the firmware before the fix (8.02). The moves B 1 to B 4 agree within 0.6 counts. Move B 5 (0.03 rev in 12 ms) has 11.13 counts against 8.97 counts. J/J_0 in B 5 is 0.95–1.15 against 1.01–1.14. This is one move in each run. The cause of the difference is not known.
+- Analysis scripts that move x back by one loop must not do this with traces of this firmware.
+
+Open:
+- The analysis of the remaining tracking error of section 1.26 with the new columns. Not done.

@@ -14,7 +14,7 @@ Code: `firmware_rpico/src/smol_foc.c`, `smol_foc.h`, `smol_motor_param.h`. The s
 | `stop` | Loop state OFF (the servo stops) |
 | `foc_status` | The last status window |
 | `foc_log [ms]` | Prints each status window (0: off) |
-| `foc_trace [loops] [now]` | Records 1536 samples (x_ref, x, w, i_q ref, i_q, J / J_0) from the next setpoint, or at once |
+| `foc_trace [loops] [now]` | Records 1536 samples (x_ref, x (the estimate of this loop, before the prediction), w, i_q ref, i_q, J / J_0, encoder position, i_acc, i_det, i_fric, i_load) from the next setpoint, or at once |
 | `foc_dump [step]` | Prints the trace |
 | `foc_param`, `foc_set <name> <value>` | Configuration (only while the servo does not run) |
 

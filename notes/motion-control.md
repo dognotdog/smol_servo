@@ -199,7 +199,7 @@ Binary mode (`bl_push_batch`):
 - **2-board run with the app:** not done.
 - **App board runner:** it pushes one request at a time (`bl_req`). It does not use `bl_push_batch` yet. This is sufficient for segments of 2 ms or more (section 8.1).
 - **Underrun with 1 ms segments, batch 8:** one of 3 runs, cause not known (section 8.1).
-- **RAM:** the queue (32 × 152 bytes) and the log (512 × 16 bytes) use approx. 13 KB. The free RAM after `.bss` (heap) is now 6.6 KB, before approx. 19.7 KB. A queue of 64 and a log of 2048 do not fit.
+- **RAM:** the queue (32 × 152 bytes) and the log (512 × 16 bytes) use approx. 13 KB. Since 2026-12-02 the calibration stages share one memory block (`stage2-lqg-plan.md` section 1.27). The free RAM after `.bss` (heap included) is now approx. 129 KB, before 6.6 KB. A queue of 64 and a log of 2048 now fit, but they are not changed.
 - **FOC servo phases:** since 2026-11-30 the FOC servo also supports 3-phase motors (`foc-servo.md` section 8). Board 2 test: section 8.2.
 - **Loop end on board 2:** max 49.00 µs in motion mode (3-phase), against the limit of 50 µs.
 - **Log rate on boards:** `MOT_LOG_GET` gives 2 samples per round trip. At 1 kHz (log_dec 20) the app must make 500 round trips per second for each board. If the ring of 512 samples overflows, the app skips the lost samples. Use log_dec 40 or more if this occurs.
