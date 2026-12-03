@@ -4,6 +4,7 @@
 #include "smol_motor_id.h"
 #include "smol_motor_jstore.h"
 #include "smol_motor_pstore.h"
+#include "smol_cal_mem.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_servo_loop.h"
@@ -379,15 +380,10 @@ static struct {
 	uint8_t jw_pa[DYN_JW_NH], jw_pb[DYN_JW_NH];
 } _c;
 
-static dyn_seg_t _seg[DYN_SEG_MAX];
-static dyn_seg_acc_t _acc[DYN_SEG_MAX];
+// The buffers of the stages (dyn_mem_t) are in the shared calibration memory (smol_cal_mem.h, owner SMOL_CAL_MEM_DYN, claimed in _prepare_common).
+// One layout for all dyn stages: the dumps of each stage stay valid after a dyn sequence, until id_cal, id_xt or id_sq claims the memory.
 
 // spin bins: count, sum of q1 = i_q and q2 = i_d in the encoder frame (theta0 = 0), for each direction
-static uint16_t _bin_n[2][DYN_BINS];
-static float _bin_q1[2][DYN_BINS];
-static float _bin_q2[2][DYN_BINS];
-
-static float _coast[DYN_COAST_N];
 
 // speed level trace (speed levels and torque map with id_trace 1, dyn_speed_dump): per constant-speed segment, DYN_TR_N box means over _tr_dec[s] loops from _tr_k0[s] (1 mech. rev)
 // channels (int16): phase currents sample 0 and 1 after the baseline A0 A1 B0 B1 C0 C1 (0.1 mA), duties A B C (cc x10, the output of the loop),
@@ -396,10 +392,10 @@ static float _coast[DYN_COAST_N];
 #define DYN_TR_N (256u)
 #define DYN_TR_CH (15u)
 // the J pulse fit windows use the memory of the trace: a J pulse run clears the trace
-static union {
+typedef union {
 	int16_t trc[DYN_TR_SEG][DYN_TR_N][DYN_TR_CH];
 	dyn_jw_t jw[(DYN_TR_SEG * DYN_TR_N * DYN_TR_CH * sizeof(int16_t)) / sizeof(dyn_jw_t)];
-} _tj;
+} dyn_tj_t;
 #define _trc (_tj.trc)
 #define _jw (_tj.jw)
 #define DYN_JW_N (sizeof(_tj.jw) / sizeof(_tj.jw[0]))
@@ -414,12 +410,39 @@ static uint32_t _tr_m;
 #define DYN_TQ_SHIFT (7u)
 #define DYN_TQ_N (DYN_CPT >> DYN_TQ_SHIFT)
 #define DYN_TQ_TURNS (20u)
-static uint32_t _tq_n[DYN_TR_SEG][DYN_TQ_N];
-static float _tq_iq[DYN_TR_SEG][DYN_TQ_N];
-static float _tq_iqn[DYN_TR_SEG][DYN_TQ_N];
-static float _tq_w[DYN_TR_SEG][DYN_TQ_N];
-static uint32_t _tq_nr[DYN_TR_SEG][DYN_TQ_N];
-static float _tq_dr[DYN_TR_SEG][DYN_TQ_N];
+
+// the buffers of the stages, in the shared calibration memory
+typedef struct {
+	dyn_seg_t seg[DYN_SEG_MAX];
+	dyn_seg_acc_t acc[DYN_SEG_MAX];
+	uint16_t bin_n[2][DYN_BINS];
+	float bin_q1[2][DYN_BINS];
+	float bin_q2[2][DYN_BINS];
+	float coast[DYN_COAST_N];
+	dyn_tj_t tj;
+	uint32_t tq_n[DYN_TR_SEG][DYN_TQ_N];
+	float tq_iq[DYN_TR_SEG][DYN_TQ_N];
+	float tq_iqn[DYN_TR_SEG][DYN_TQ_N];
+	float tq_w[DYN_TR_SEG][DYN_TQ_N];
+	uint32_t tq_nr[DYN_TR_SEG][DYN_TQ_N];
+	float tq_dr[DYN_TR_SEG][DYN_TQ_N];
+} dyn_mem_t;
+_Static_assert(sizeof(dyn_mem_t) <= SMOL_CAL_MEM_BYTES, "the dyn buffers fit in the shared calibration memory");
+_Static_assert(SMOL_CAL_MEM_BYTES - sizeof(dyn_mem_t) < 8u, "SMOL_CAL_MEM_BYTES is the size of dyn_mem_t (the largest user), rounded up to 8");
+#define _dm (*(dyn_mem_t*)smol_cal_mem)
+#define _seg (_dm.seg)
+#define _acc (_dm.acc)
+#define _bin_n (_dm.bin_n)
+#define _bin_q1 (_dm.bin_q1)
+#define _bin_q2 (_dm.bin_q2)
+#define _coast (_dm.coast)
+#define _tj (_dm.tj)
+#define _tq_n (_dm.tq_n)
+#define _tq_iq (_dm.tq_iq)
+#define _tq_iqn (_dm.tq_iqn)
+#define _tq_w (_dm.tq_w)
+#define _tq_nr (_dm.tq_nr)
+#define _tq_dr (_dm.tq_dr)
 static float _tr_ph0;
 static float _tr_amps[SMOL_SERVO_PHASES][2];
 
@@ -1848,6 +1871,9 @@ static int _prepare_common(dyn_mode_t mode) {
 		_k.det_b[h] = _res.det_b[h];
 	}
 	_k.det_th0_rev = _res.det_th0 / DYN_TWO_PI;
+	// the stage buffers: the shared calibration memory (zero after a change of the owner, the buffers of the earlier dyn stages stay)
+	if (!smol_cal_mem_claim(SMOL_CAL_MEM_DYN))
+		return -1;
 	memset(&_d, 0, sizeof(_d));
 	memset(&_c, 0, sizeof(_c));
 	_c.mode = mode;
@@ -4399,6 +4425,10 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		info_println("motor dyn: trace of the speed levels and the torque map %s", _seq.trace ? "on" : "off");
 	}
 	else if (!strcmp(cmd, "dyn_tmap_dump")) {
+		if (!smol_cal_mem_is(SMOL_CAL_MEM_DYN)) {
+			warn_println("motor dyn: no data (the calibration memory holds the data of another test)");
+			return true;
+		}
 		// dyn_tmap_dump: the angle bins of the last torque map. Per speed and bin: loops, mean i_q, mean i_q without the detent feedforward (0.01 mA), mean w of the filter,
 		// mean w from the angle change per loop (rad/s x 1000)
 		info_println("motor dyn: tmap dump: %" PRIu32 " speeds, %u bins of %u counts, np %u, theta0 %.5f rev, k_t %.5f N m/A, J %.4g kg m^2, det_h %u, advance %.1f us, loop %.0f Hz",
@@ -4517,6 +4547,10 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 			warn_println("usage: dyn_pstore [load|clear]");
 	}
 	else if (!strcmp(cmd, "dyn_dump")) {
+		if (!smol_cal_mem_is(SMOL_CAL_MEM_DYN)) {
+			warn_println("motor dyn: no data (the calibration memory holds the data of another test)");
+			return true;
+		}
 		// dyn_dump [step] [count]: the angle samples of the last coast (counts, INL removed), each step-th sample, the first count samples (default all)
 		double v[2] = {10, 0};
 		_args_f(args, v, 2);
@@ -4527,6 +4561,10 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 			info_println("motor dyn: coast %4" PRIu32 " %.2f", i, _coast[i]);
 	}
 	else if (!strcmp(cmd, "dyn_speed_dump")) {
+		if (!smol_cal_mem_is(SMOL_CAL_MEM_DYN)) {
+			warn_println("motor dyn: no data (the calibration memory holds the data of another test)");
+			return true;
+		}
 		// dyn_speed_dump: the trace of the last speed levels or torque map (id_trace 1). Channels: see _trc.
 		uint32_t n_tr = 0u;
 		for (uint32_t s = 0; s < DYN_TR_SEG; ++s)
@@ -4546,6 +4584,10 @@ bool smol_motor_dyn_command(const char* cmd, const char* args) {
 		}
 	}
 	else if (!strcmp(cmd, "dyn_spin_dump")) {
+		if (!smol_cal_mem_is(SMOL_CAL_MEM_DYN)) {
+			warn_println("motor dyn: no data (the calibration memory holds the data of another test)");
+			return true;
+		}
 		// dyn_spin_dump: the bins of the last spin test, at constant speed only. Per bin: the bin number, then for forward and back: samples, mean q1, mean q2 (A).
 		// q1 (q part) and q2 (d part) are in the frame of the raw electrical angle np raw14: no theta0, no INL correction.
 		info_println("motor dyn: spin dump: %u bins of %u counts, np %u", DYN_BINS, 1u << DYN_BIN_SHIFT, (unsigned)_p.np);

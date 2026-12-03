@@ -291,6 +291,8 @@ typedef struct {
 	uint32_t last;
 	uint32_t raw14;
 	int32_t ang;
+	// INL of the last valid reading (counts): the measured angle is ang - inl_m (at the encoder time, t_enc before the state time)
+	float inl_m;
 	uint32_t bad_run;
 	uint32_t w_bad;
 	// Kalman estimate at the state time t_s: angle est_i + est_f (counts), i_q (A, from the current filter), speed w (rad/s), load i_l (A), delta = J / J_0 - 1, i_d (A), voltage errors ve, ved (V, q and d). Voltages of the last loop p_q, p_d (V: the applied, limited voltage without the decoupling and EMF terms).
@@ -341,11 +343,14 @@ typedef struct {
 	float iq, id;
 } smol_ctl_meas_t;
 
-// result of smol_ctl_control(): the current demand (A), the voltage amplitude (V), true if |u| was at the limit
+// result of smol_ctl_control(): the current demand (A), the voltage amplitude (V), true if |u| was at the limit.
+// Parts of the motion law (A, 0 in the current law): the acceleration feedforward J_0 (1 + delta) a_ref / k_t, the friction on the reference speed (drag_ff)
 typedef struct {
 	float i_dem;
 	float um;
 	bool sat;
+	float i_a;
+	float i_fr;
 } smol_ctl_res_t;
 
 /**

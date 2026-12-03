@@ -79,5 +79,7 @@ int smol_motor_id_xt_start(uint32_t xt, uint32_t lo_cc, uint32_t hi_cc, uint32_t
 void smol_motor_id_auto_cancel(void);
 // true while the automatic sequence or the recovery sweep runs (also between 2 runs, when the loop is OFF)
 bool smol_motor_id_sequence_active(void);
+// true while core 0 prints the result of the calibration sweep or the terminal sweep (it reads the sums in the shared calibration memory)
+bool smol_motor_id_cal_printing(void);
 // call it in the core 0 main loop
 void smol_motor_id_core0_run(void);

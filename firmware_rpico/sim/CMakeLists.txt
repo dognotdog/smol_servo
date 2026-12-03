@@ -33,6 +33,7 @@ set(SIM_SOURCES
     ${FW_SRC}/smol_mag_period.c
     ${FW_SRC}/smol_servo_pwm.c
     ${FW_SRC}/smol_motor_id.c
+    ${FW_SRC}/smol_cal_mem.c
     ${FW_SRC}/smol_motor_id_math.c
     ${FW_SRC}/smol_motor_id_kf.c
     ${FW_SRC}/smol_motor_dyn.c

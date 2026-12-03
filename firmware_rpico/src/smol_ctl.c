@@ -262,7 +262,9 @@ static void __not_in_flash_func(_kf_update)(void) {
 		return;
 	const float te = _g.t_enc;
 	float* const P = _s.P;
-	float y = _k.c2r * ((float)(_s.ang - _s.est_i) - _inl(_s.raw14) - _s.est_f) + te * _s.w;
+	const float inl = _inl(_s.raw14);
+	_s.inl_m = inl;
+	float y = _k.c2r * ((float)(_s.ang - _s.est_i) - inl - _s.est_f) + te * _s.w;
 	// stick state: the rotor moves if the filtered innovation is large (an external torque). Then the slip state, with the start sd of w.
 	if (_s.stk) {
 		// filter gain 0.05 (approx. 1 ms): the encoder noise (approx. 3 counts sd, each sample in approx. 2 loops) gives approx. 0.7 counts sd of stk_y
@@ -987,8 +989,11 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	const float wm = _s.w;
 	// known load current: the detent and ripple feedforward, and the friction on the reference speed (not in the current law)
 	float i_known = i_det;
-	if (!cur_only && _k.drag_on)
-		i_known += _drag(w_ref);
+	float i_fr = 0.0f, i_a = 0.0f;
+	if (!cur_only && _k.drag_on) {
+		i_fr = _drag(w_ref);
+		i_known += i_fr;
+	}
 	// the known load of the mechanical filter: the same. Stick state: _kf_predict adds the friction (sign form) or holds the rotor
 	const float i_model = _k.stick ? i_det : i_known;
 	// LQR: q axis on the current demand i_dem (limit i_max), d axis to zero current
@@ -1001,6 +1006,8 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	else {
 		// the motion part in A for J_0, times J / J_0 = 1 + delta: the same closed loop motion for each J
 		const float jr = 1.0f + _s.dj;
+		// i_ref in one expression (as before the trace column i_a): the compiler can then use one multiply-add, and the result stays the same
+		i_a = g->j_kt * jr * acc * _k.k_w * CTL_FLOOP;
 		float i_ref = g->j_kt * jr * acc * _k.k_w * CTL_FLOOP + i_known + _s.kl;
 		// hold integrator: in the stick state it increases the current until the rotor breaks away (no dead band of the static friction), in the slip state it decays
 		if (_k.h_ki > 0.0f) {
@@ -1072,6 +1079,8 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	r->i_dem = i_dem;
 	r->um = um;
 	r->sat = sat;
+	r->i_a = i_a;
+	r->i_fr = i_fr;
 }
 
 /**

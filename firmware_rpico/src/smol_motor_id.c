@@ -10,6 +10,7 @@
 #include "smol_motor_dyn.h"
 #include "smol_isense_cal.h"
 #include "smol_config.h"
+#include "smol_cal_mem.h"
 
 #include "hardware/sync.h"
 #if defined(DEBUG_PWMA_COPY_GPIO) && defined(DEBUG_LOOP_IRQ_WITH_GPIO)
@@ -173,15 +174,21 @@ static struct {
 	// terminal sweep: 0..2 the terminal X that sweeps (sums by the cc of X), else SMOL_SERVO_PHASES. base: the cc of the other terminals.
 	uint32_t xt;
 	uint32_t base;
-	// [0] up, [1] down: sum and sum of squares of the samples. Terminal sweep (no RAM for more): index the cc of X, up and down together in [0], sum[1][cc][p][0] the sample count.
-	float sum[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
-	float sum_sq[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
-	// [0] start, [1] end
-	float base_sum[2][SMOL_SERVO_PHASES][2];
 	// core 0: result output
 	bool printing;
 	uint32_t print_i;
 } _cal;
+
+// the sums of the sweep, in the shared calibration memory (smol_cal_mem.h, owner SMOL_CAL_MEM_ID_CAL until the result output ends)
+typedef struct {
+	// [0] up, [1] down: sum and sum of squares of the samples. Terminal sweep: index the cc of X, up and down together in [0], sum[1][cc][p][0] the sample count.
+	float sum[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
+	float sum_sq[2][MOTOR_ID_CAL_N_MAX][SMOL_SERVO_PHASES][2];
+	// [0] start, [1] end
+	float base_sum[2][SMOL_SERVO_PHASES][2];
+} id_cal_mem_t;
+_Static_assert(sizeof(id_cal_mem_t) <= SMOL_CAL_MEM_BYTES, "the sweep sums fit in the shared calibration memory");
+#define _calm (*(id_cal_mem_t*)smol_cal_mem)
 
 // terminal pairs X->Y, Z is the third terminal. In RAM: core 1 has no flash access.
 static const uint8_t __not_in_flash("loop") _pair_x[3] = {0, 1, 2};
@@ -206,8 +213,12 @@ static float _duty_rec = 0.0f;
 // square-wave test: n1, n2 in compare counts, H loops per half
 static uint32_t _sq_n[2] = {0, 0};
 static uint32_t _sq_half = 0;
-// core 0 clears it, core 1 adds the samples minus the baseline, for each loop of the cycle
-static float _sq_sum[MOTOR_ID_SQ_SEGMENTS_MAX][SMOL_SERVO_PHASES][2];
+// core 0 clears it, core 1 adds the samples minus the baseline, for each loop of the cycle. In the shared calibration memory (smol_cal_mem.h, owner SMOL_CAL_MEM_ID_SQ).
+typedef struct {
+	float sum[MOTOR_ID_SQ_SEGMENTS_MAX][SMOL_SERVO_PHASES][2];
+} id_sq_mem_t;
+_Static_assert(sizeof(id_sq_mem_t) <= SMOL_CAL_MEM_BYTES, "the square-wave sums fit in the shared calibration memory");
+#define _sq_sum (((id_sq_mem_t*)smol_cal_mem)->sum)
 /**
  * Square-wave test, encoder (AS5047D, 14 bits per turn): core 1 gives the newest raw reading before each step (smol_motor_id_set_mag).
  * The angle is unwrapped and relative to the first valid reading of the test (counts). Core 0 clears it, core 1 writes it, core 0 reads it after MOTOR_ID_DONE.
@@ -398,6 +409,8 @@ int smol_motor_id_prepare_sq(uint32_t pair, uint32_t n1, uint32_t n2, uint32_t h
 		err_println("motor id: square wave stop limit %.4f not possible (0..1)", stop_rel_sd);
 		return -1;
 	}
+	if (!smol_cal_mem_claim(SMOL_CAL_MEM_ID_SQ))
+		return -1;
 	_mode = MOTOR_ID_MODE_SQ;
 	_pair = pair;
 	_count = cycles;
@@ -480,7 +493,7 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 
 	// the samples of this loop
 	if ((n >= t_base0 + MOTOR_ID_SETTLE_LOOPS / 2) && (n < t_up)) {
-		_cal_add(_cal.base_sum[0], amps);
+		_cal_add(_calm.base_sum[0], amps);
 	}
 	else if ((n >= t_up) && (n < t_base1)) {
 		uint32_t dir = 0;
@@ -493,23 +506,23 @@ static smol_motor_id_step_t __not_in_flash_func(_cal_step)(const float amps[SMOL
 				if (c >= MOTOR_ID_CAL_N_MAX)
 					continue;
 				for (size_t j = 0; j < 2; ++j) {
-					_cal.sum[0][c][p][j] += amps[p][j];
-					_cal.sum_sq[0][c][p][j] += amps[p][j] * amps[p][j];
+					_calm.sum[0][c][p][j] += amps[p][j];
+					_calm.sum_sq[0][c][p][j] += amps[p][j] * amps[p][j];
 				}
-				_cal.sum[1][c][p][0] += 1.0f;
+				_calm.sum[1][c][p][0] += 1.0f;
 			}
 			_added += 1;
 		}
 		else if (phase >= MOTOR_ID_CAL_SKIP_LOOPS) {
-			_cal_add(_cal.sum[dir][i], amps);
+			_cal_add(_calm.sum[dir][i], amps);
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 				for (size_t j = 0; j < 2; ++j)
-					_cal.sum_sq[dir][i][p][j] += amps[p][j] * amps[p][j];
+					_calm.sum_sq[dir][i][p][j] += amps[p][j] * amps[p][j];
 			_added += 1;
 		}
 	}
 	else if (n >= t_base1 + MOTOR_ID_SETTLE_LOOPS / 2) {
-		_cal_add(_cal.base_sum[1], amps);
+		_cal_add(_calm.base_sum[1], amps);
 	}
 	if (n + 1u >= t_end) {
 		smol_bridge_out_off(out);
@@ -916,6 +929,10 @@ static struct {
 	uint32_t loops;
 } _rec;
 
+bool smol_motor_id_cal_printing(void) {
+	return _cal.printing;
+}
+
 bool smol_motor_id_sequence_active(void) {
 	return _auto.active || _rec.active || smol_motor_dyn_sequence_active();
 }
@@ -1017,6 +1034,8 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 			loops, MOTOR_ID_CAL_LOOPS_MIN, MOTOR_ID_CAL_LOOPS_MAX, warm_s, MOTOR_ID_CAL_WARM_S_MAX);
 		return -1;
 	}
+	if (!smol_cal_mem_claim(SMOL_CAL_MEM_ID_CAL))
+		return -1;
 	_mode = MOTOR_ID_MODE_CAL;
 	_pair = 0;
 	_cal.lo = lo_cc;
@@ -1031,14 +1050,14 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 		for (size_t i = 0; i < _cal.n; ++i) {
 			for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 				for (size_t j = 0; j < 2; ++j) {
-					_cal.sum[dir][i][p][j] = 0.0f;
-					_cal.sum_sq[dir][i][p][j] = 0.0f;
+					_calm.sum[dir][i][p][j] = 0.0f;
+					_calm.sum_sq[dir][i][p][j] = 0.0f;
 				}
 			}
 		}
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 			for (size_t j = 0; j < 2; ++j)
-				_cal.base_sum[dir][p][j] = 0.0f;
+				_calm.base_sum[dir][p][j] = 0.0f;
 	}
 	_clear();
 	float secs = ((float)_cal.warm_loops + 2.0f * (float)MOTOR_ID_SETTLE_LOOPS + 2.0f * (float)_cal.n * (float)loops) / (float)SMOL_SERVO_LOOP_FREQ_HZ;
@@ -1069,6 +1088,8 @@ int smol_motor_id_xt_start(uint32_t xt, uint32_t lo_cc, uint32_t hi_cc, uint32_t
 		err_println("motor id: terminal sweep %" PRIu32 " loops per cc (2..%u), warmup %" PRIu32 " s (0..%u) not possible", loops, MOTOR_ID_CAL_LOOPS_MAX, warm_s, MOTOR_ID_CAL_WARM_S_MAX);
 		return -1;
 	}
+	if (!smol_cal_mem_claim(SMOL_CAL_MEM_ID_CAL))
+		return -1;
 	_mode = MOTOR_ID_MODE_CAL;
 	_pair = 0;
 	_cal.lo = lo_cc;
@@ -1079,9 +1100,9 @@ int smol_motor_id_xt_start(uint32_t xt, uint32_t lo_cc, uint32_t hi_cc, uint32_t
 	_cal.off = SMOL_SERVO_PHASES;
 	_cal.xt = xt;
 	_cal.base = base_cc;
-	memset(_cal.sum, 0, sizeof(_cal.sum));
-	memset(_cal.sum_sq, 0, sizeof(_cal.sum_sq));
-	memset(_cal.base_sum, 0, sizeof(_cal.base_sum));
+	memset(_calm.sum, 0, sizeof(_calm.sum));
+	memset(_calm.sum_sq, 0, sizeof(_calm.sum_sq));
+	memset(_calm.base_sum, 0, sizeof(_calm.base_sum));
 	_clear();
 	float secs = ((float)_cal.warm_loops + 2.0f * (float)MOTOR_ID_SETTLE_LOOPS + 2.0f * (float)_cal.n * (float)loops) / (float)SMOL_SERVO_LOOP_FREQ_HZ;
 	info_println("motor id: terminal sweep, terminal %c at cc %" PRIu32 "..%" PRIu32 " (even loops) and %" PRIu32 "..%" PRIu32 " (odd loops), the other 2 at cc %" PRIu32 ", up and down, %" PRIu32 " loops per cc, warmup %" PRIu32 " s (approx. %.1f s)",
@@ -1098,10 +1119,10 @@ static void _cal_point(uint32_t i, float mean_a[SMOL_SERVO_PHASES][2], float sd_
 	const float kb = 0.5f / (float)(MOTOR_ID_SETTLE_LOOPS - MOTOR_ID_SETTLE_LOOPS / 2);
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 		for (size_t j = 0; j < 2; ++j) {
-			float mu = _cal.sum[0][i][p][j] / n;
-			float md = _cal.sum[1][i][p][j] / n;
-			float var = 0.5f * (_cal.sum_sq[0][i][p][j] / n - mu * mu + _cal.sum_sq[1][i][p][j] / n - md * md);
-			float ref = (j == 1) ? kb * (_cal.base_sum[0][p][j] + _cal.base_sum[1][p][j]) : 0.0f;
+			float mu = _calm.sum[0][i][p][j] / n;
+			float md = _calm.sum[1][i][p][j] / n;
+			float var = 0.5f * (_calm.sum_sq[0][i][p][j] / n - mu * mu + _calm.sum_sq[1][i][p][j] / n - md * md);
+			float ref = (j == 1) ? kb * (_calm.base_sum[0][p][j] + _calm.base_sum[1][p][j]) : 0.0f;
 			mean_a[p][j] = 0.5f * (mu + md) - ref;
 			sd_a[p][j] = sqrtf(fmaxf(var, 0.0f));
 		}
@@ -1112,7 +1133,7 @@ static void _evaluate_cal(void) {
 	const float kb = 1e3f / (float)(MOTOR_ID_SETTLE_LOOPS - MOTOR_ID_SETTLE_LOOPS / 2);
 	smol_isense_cal_header_t h = {0};
 	for (size_t b = 0; b < 2; ++b) {
-		float (*s)[2] = _cal.base_sum[b];
+		float (*s)[2] = _calm.base_sum[b];
 		info_println("motor id: cal base %s %.1f %.1f %.1f %.1f %.1f %.1f mA", b ? "end" : "start",
 			kb * s[0][0], kb * s[0][1], kb * s[1][0], kb * s[1][1], kb * s[2][0], kb * s[2][1]);
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
@@ -1159,13 +1180,13 @@ static void _xt_print_lines(void) {
 		float m[SMOL_SERVO_PHASES][2];
 		float sd[SMOL_SERVO_PHASES][2];
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
-			nn[p] = (uint32_t)_cal.sum[1][c][p][0];
+			nn[p] = (uint32_t)_calm.sum[1][c][p][0];
 			any += nn[p];
 			for (size_t j = 0; j < 2; ++j) {
 				const float n = (nn[p] > 0u) ? (float)nn[p] : 1.0f;
-				const float mu = _cal.sum[0][c][p][j] / n;
-				const float var = _cal.sum_sq[0][c][p][j] / n - mu * mu;
-				m[p][j] = 1e3f * (mu - kb * (_cal.base_sum[0][p][j] + _cal.base_sum[1][p][j]));
+				const float mu = _calm.sum[0][c][p][j] / n;
+				const float var = _calm.sum_sq[0][c][p][j] / n - mu * mu;
+				m[p][j] = 1e3f * (mu - kb * (_calm.base_sum[0][p][j] + _calm.base_sum[1][p][j]));
 				sd[p][j] = 1e3f * sqrtf(fmaxf(var, 0.0f));
 			}
 		}
@@ -1190,15 +1211,15 @@ static void _cal_print_lines(void) {
 	const float k = 1e3f / n;
 	for (uint32_t l = 0; (l < MOTOR_ID_CAL_PRINT_LINES) && (_cal.print_i < _cal.n); ++l) {
 		uint32_t i = _cal.print_i;
-		float (*u)[2] = _cal.sum[0][i];
-		float (*d)[2] = _cal.sum[1][i];
+		float (*u)[2] = _calm.sum[0][i];
+		float (*d)[2] = _calm.sum[1][i];
 		// standard deviation of one loop: the variance of up and of down, each about its own mean, pooled
 		float sd[SMOL_SERVO_PHASES][2];
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			for (size_t j = 0; j < 2; ++j) {
 				float mu = u[p][j] / n;
 				float md = d[p][j] / n;
-				float var = 0.5f * (_cal.sum_sq[0][i][p][j] / n - mu * mu + _cal.sum_sq[1][i][p][j] / n - md * md);
+				float var = 0.5f * (_calm.sum_sq[0][i][p][j] / n - mu * mu + _calm.sum_sq[1][i][p][j] / n - md * md);
 				sd[p][j] = 1e3f * sqrtf(fmaxf(var, 0.0f));
 			}
 		}
@@ -1357,7 +1378,7 @@ static struct {
 } _sq_dump;
 
 int smol_motor_id_sq_dump(void) {
-	if ((_mode != MOTOR_ID_MODE_SQ) || (_added == 0)) {
+	if ((_mode != MOTOR_ID_MODE_SQ) || (_added == 0) || !smol_cal_mem_is(SMOL_CAL_MEM_ID_SQ)) {
 		warn_println("motor id: no square wave data");
 		return -1;
 	}

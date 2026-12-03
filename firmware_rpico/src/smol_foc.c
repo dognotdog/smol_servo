@@ -48,7 +48,7 @@
 // status windows (core 1 writes a slot, then increments _win_count)
 #define FOC_WIN_RING (8u)
 #define FOC_WIN_F (17u)
-// trace: samples of 6 values (1536: the RAM limit)
+// trace: samples of FOC_TRACE_COLS values (1536 samples)
 #define FOC_TRACE_N (1536u)
 
 typedef enum {
@@ -172,9 +172,12 @@ static volatile uint32_t _win_n[FOC_WIN_RING];
 static volatile uint32_t _win_count;
 static volatile uint32_t _win_loops;
 
-// trace: x_ref, x (counts from the trace start), w (rad/s), i_q ref, i_q (A), J / J_0 (1 + delta, negative in the stick state of the filter). Core 0 arms it, core 1 starts at the next setpoint (or at once) and records each _tr_dec-th loop.
+// trace: x_ref, x (counts from the trace start, the estimate of this loop before the prediction: x = x_ref - ex), w (rad/s), i_q ref, i_q (A), J / J_0 (1 + delta, negative in the stick state of the filter),
+// the encoder angle (counts from the trace start, INL removed, at the encoder time: t_enc before x), the parts of i_q ref (A): acceleration feedforward, detent and ripple feedforward, friction feedforward, load estimate i_l.
+// i_q ref minus these parts is the LQR feedback (plus the hold integrator, if hold_ki > 0). Core 0 arms it, core 1 starts at the next setpoint (or at once) and records each _tr_dec-th loop.
 // Core 1 writes the sample of each loop (constant work, _trace_add): to slot _tr_n while the trace runs, else to the spare slot FOC_TRACE_N. Core 1 owns _tr_n (it sets 0 at the start).
-static float _tr[FOC_TRACE_N + 1][6];
+#define FOC_TRACE_COLS (11u)
+static float _tr[FOC_TRACE_N + 1][FOC_TRACE_COLS];
 static volatile bool _tr_arm;
 static volatile bool _tr_now;
 static volatile uint32_t _tr_dec;
@@ -446,17 +449,25 @@ static void __not_in_flash_func(_win_add)(float ex, float wm, float iq_ref, floa
 }
 
 // trace: the same work in each loop (see _tr). Slot n keeps the sample of the loop with tr_k == 0, then n advances.
-static void __not_in_flash_func(_trace_add)(float wm, float iq_ref, float iq) {
+static void __not_in_flash_func(_trace_add)(float ex, float wm, float iq_ref, float iq, float i_a, float i_det, float i_fr) {
 	const uint32_t n = _tr_n;
 	const bool on = _s.tr_on;
 	float* const t = _tr[on ? n : FOC_TRACE_N];
-	t[0] = (float)(_s.xr_i - _s.tr_x0) + _s.xr_f;
-	t[1] = (float)(_cs.est_i - _s.tr_x0) + _cs.est_f;
+	// x of this loop (the same time as x_ref and ex): smol_ctl_control() ends with the prediction, so _cs.est_* is then the estimate of the next loop.
+	// In the speed and torque modes ex is 0 and x_ref is the estimate.
+	const float xr = (float)(_s.xr_i - _s.tr_x0) + _s.xr_f;
+	t[0] = xr;
+	t[1] = xr - ex;
 	t[2] = wm;
 	t[3] = iq_ref;
 	t[4] = iq;
 	const float jj = 1.0f + _cs.dj;
 	t[5] = _cs.stk ? -jj : jj;
+	t[6] = (float)(_cs.ang - _s.tr_x0) - _cs.inl_m;
+	t[7] = i_a;
+	t[8] = i_det;
+	t[9] = i_fr;
+	t[10] = _cs.kl;
 	const uint32_t k = _s.tr_k;
 	const uint32_t adv = (on && (k == 0u)) ? 1u : 0u;
 	_s.tr_k = (on && (k + 1u < _tr_dec)) ? (k + 1u) : 0u;
@@ -583,7 +594,7 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	_s.w_sat += r.sat ? 1u : 0u;
 
 	_win_add(ex, wm, i_dem, mi.iq, mi.id, r.um, mi.i1, mi.i2);
-	_trace_add(wm, i_dem, mi.iq);
+	_trace_add(ex, wm, i_dem, mi.iq, r.i_a, y_det, r.i_fr);
 	if (_s.mode == FOC_MOTION)
 		smol_motion_core1_log(t_mot, p_mot, ex, i_dem);
 	SMOL_LOOP_GPIO_MARK();
@@ -764,7 +775,8 @@ static void _core0_run(void) {
 	if (_dumping) {
 		const uint32_t nt = _tr_n;
 		for (uint32_t k = 0; (k < 32u) && (_dump_i < nt); ++k, _dump_i += _dump_step) {
-			info_println("foc: trace %4" PRIu32 " %.2f %.2f %.3f %.4f %.4f %.4f", _dump_i, _tr[_dump_i][0], _tr[_dump_i][1], _tr[_dump_i][2], _tr[_dump_i][3], _tr[_dump_i][4], _tr[_dump_i][5]);
+			const float* const tp = _tr[_dump_i];
+			info_println("foc: trace %4" PRIu32 " %.2f %.2f %.3f %.4f %.4f %.4f %.2f %.4f %.4f %.4f %.4f", _dump_i, tp[0], tp[1], tp[2], tp[3], tp[4], tp[5], tp[6], tp[7], tp[8], tp[9], tp[10]);
 		}
 		if (_dump_i >= nt) {
 			_dumping = false;
@@ -1019,13 +1031,13 @@ bool smol_foc_command(const char* cmd, const char* args) {
 		info_println("foc: trace: %u samples, each %.2f ms, start %s", (unsigned)FOC_TRACE_N, 1e3 * v[0] / (double)FOC_FLOOP, now ? "now" : "at the next setpoint");
 	}
 	else if (!strcmp(cmd, "foc_dump")) {
-		// foc_dump [step]: the trace (x_ref, x counts from the trace start, w rad/s, i_q ref and i_q A)
+		// foc_dump [step]: the trace (see _tr)
 		double v[1] = {1};
 		_args_f(args, v, 1);
 		_dump_step = (v[0] >= 1.0) ? (uint32_t)v[0] : 1u;
 		_dump_i = 0;
 		_dumping = true;
-		info_println("foc: trace: %" PRIu32 " samples, each %.2f ms: index x_ref x (counts) w (rad/s) i_q_ref i_q (A) J/J_0", (uint32_t)_tr_n, 1e3 * (double)_tr_dec / (double)FOC_FLOOP);
+		info_println("foc: trace: %" PRIu32 " samples, each %.2f ms: index x_ref x (counts) w (rad/s) i_q_ref i_q (A) J/J_0 enc (counts, t_enc before x) i_acc i_det i_fric i_load (A)", (uint32_t)_tr_n, 1e3 * (double)_tr_dec / (double)FOC_FLOOP);
 	}
 	else if (!strcmp(cmd, "foc_param")) {
 		_print_cfg();

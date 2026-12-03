@@ -93,6 +93,7 @@ if (TARGET tinyusb_device)
         src/smol_servo_loop.c
         src/smol_mag_period.c
         src/smol_motor_id.c
+        src/smol_cal_mem.c
         src/smol_motor_id_math.c
         src/smol_motor_id_kf.c
         src/smol_motor_dyn.c
