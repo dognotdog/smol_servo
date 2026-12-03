@@ -31,7 +31,8 @@
  * - Mechanical Kalman filter, state [theta (rad), w (rad/s), i_l (A), delta = J / J_0 - 1] (notes/foc-servo.md 7):
  *   J dw/dt = k_t (i_q - i_known - i_l). The model uses the estimate J^ = J_0 (1 + delta^): dw/dt = (k_t / J^) (i_q - i_known - i_l) - ((J - J^) / J^) a_ref.
  *   The J error acts as the torque -(J - J^) alpha, and alpha is approx. the reference acceleration a_ref (no sensor noise). Thus the J sensitivity is d(dw/dt)/d(delta) = -a_ref / (1 + delta^):
- *   no product with a noisy estimate (the EKF form with (i_q - i_l) in the sensitivity has a bias from the feedback on the encoder noise).
+ *   no product with a noisy estimate (the EKF form with (i_q - i_l) in the sensitivity gave J 2-3 times too high in the sim, stage2-lqg-plan.md 1.4).
+ *   Gate j_gate: the sensitivity has the factor clamp(|w_ref| / j_gate - 1, 0, 1) (no J information at the start from rest and the stop, stage2-lqg-plan.md 1.18, 1.21).
  *   i_q: the mean of the current filter estimates at the start and at the end of the loop. i_known: the detent, ripple and friction feedforward (A). i_l: the unknown load as a current (random walk), it gives the integral action.
  *   The covariance P (4 x 4) is calculated in each loop (F P F^T + Q, then one scalar update). The J information comes from the encoder innovations with their variance H P H^T + R.
  *   delta: random walk, limits -0.75..3. Measurement: the encoder angle theta - t_enc w.
@@ -240,8 +241,6 @@ void __not_in_flash_func(smol_ctl_kf_init)(void) {
 	_s.stk_n = 0u;
 	_s.stk_l = 0u;
 	_s.i_h = 0.0f;
-	_s.jx_i = 0.0f;
-	_s.jx_v = 0.0f;
 	_s.p_ph = 0u;
 	_s.p_meas = false;
 	_s.p_k = 0u;
@@ -311,12 +310,11 @@ static void __not_in_flash_func(_kf_update)(void) {
  * Mechanics: alpha = (k_t / J^) (i_mean - i_known - i_l), J^ = J_0 (1 + delta^), i_mean = the mean of the current filter estimates at the start and the end of the loop.
  *   theta+ = theta + T w + T^2 / 2 alpha, w+ = w + T alpha, i_l and delta random walks. a_ref: the reference acceleration of this loop (rad/s^2).
  *   F: d(w+)/d(i_l) = -T k_t / J^, d(w+)/d(delta) = -T a_ref / (1 + delta^), theta row with T / 2 times these. P+ = F P F^T + Q.
- *   j_ekf: d(w+)/d(delta) = -T alpha / (1 + delta^) with the model acceleration alpha = (k_t / J^) (i_mean - i_known - i_l) (the EKF form: the derivative of the model).
  *   Q: the torque noise terms (theta, w) are designed at J_0 and multiplied by (J_0 / J^)^2. i_l and delta: random walks. q_j: the delta random walk of this loop (q_r, or shaped by a_ref and w_ref).
  *   q_a: extra acceleration noise of this loop ((rad/s^2)^2, j_lo), 0: none.
- *   i_known can depend on the estimated speed (fric_w: the friction at w^). sw: d(i_known)/d(w) (A per rad/s), then d(w+)/d(w) = 1 - T (k_t / J^) sw, theta row 1 + T / 2 times that term.
+ *   Stick state option, slip state: the friction drag_c sign(w) + drag_b w. sw = drag_b: d(w+)/d(w) = 1 - T (k_t / J^) sw, theta row 1 + T / 2 times that term.
  */
-static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float sw, float q_j, float q_a) {
+static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float q_j, float q_a) {
 	const float t = CTL_DT;
 	const float i0 = _s.kq;
 	_s.kq = _g.ke_a * _s.kq + _g.ke_b * (_s.p_q + _s.ve);
@@ -324,6 +322,7 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float s
 	float m = 0.5f * (i0 + _s.kq) - i_known - _s.kl;
 	const float rho = 1.0f / (1.0f + _s.dj);
 	const float c = _g.c0 * rho;
+	float sw = 0.0f;
 	// stick state (i_known without friction): hold = the rotor sticks in this loop
 	bool hold = false;
 	if (_k.stick) {
@@ -364,7 +363,7 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float s
 		_s.w += t * acc;
 	}
 	// F rows: theta [1, tw, ea, eb], w [0, gw, fa, fb], i_l and delta: unit rows. Without a speed term (sw 0): tw = T, gw = 1. Stick state: theta [1, 0, 0, 0], w [0, 0, 0, 0].
-	float fa = -t * c, fb = -t * (_k.j_ekf ? acc : a_ref) * rho;
+	float fa = -t * c, fb = -t * a_ref * rho;
 	const float fw = fa * sw;
 	float gw = 1.0f + fw, tw = t + 0.5f * t * fw;
 	if (hold) {
@@ -402,9 +401,8 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float s
 	}
 	P[5] = v12;
 	P[6] = v13;
-	// i_l: the load random walk, larger near zero speed (kf_lz)
-	const float x2 = _s.w * _s.w * _g.lz_k;
-	P[7] = p22 + (_g.q_l + _g.q_lz / (1.0f + x2 * x2));
+	// i_l: the load random walk
+	P[7] = p22 + _g.q_l;
 	// P33 + q_r as a compensated (Kahan) sum: q_r (approx. 2e-8) is near the float step of P33 (1.5e-8 at 0.125..0.25, 6e-8 at 0.5..1).
 	// A plain sum rounds each addition by a large fraction of q_r (rate errors -25 %..+49 %, no growth at P33 >= 0.5).
 	{
@@ -426,17 +424,9 @@ static void __not_in_flash_func(_kf_predict)(float i_known, float a_ref, float s
 	_s.p33_c = over ? 0.0f : _s.p33_c;
 }
 
-// friction as a current (A) at the speed w (rad/s): Coulomb part drag_c, linear in w below drag_ws, and the viscous part drag_b. sw: its derivative (A per rad/s).
-static inline float __not_in_flash_func(_drag)(float w, float* sw) {
-	float sg = w * _k.drag_wsi;
-	float d = _k.drag_b;
-	if (sg > 1.0f)
-		sg = 1.0f;
-	else if (sg < -1.0f)
-		sg = -1.0f;
-	else
-		d += _k.drag_cw;
-	*sw = d;
+// friction as a current (A) at the speed w (rad/s): Coulomb part drag_c, linear in w below drag_ws, and the viscous part drag_b
+static inline float __not_in_flash_func(_drag)(float w) {
+	const float sg = __builtin_fminf(__builtin_fmaxf(w * _k.drag_wsi, -1.0f), 1.0f);
 	return _k.drag_c * sg + _k.drag_b * w;
 }
 
@@ -654,11 +644,6 @@ static int _design(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, smol_ct
 	g->q_xw = (float)(qw * t * 0.5);
 	g->q_xx = (float)(qw * t * t / 3.0);
 	g->q_l = (float)(sl * t);
-	g->q_lz = (float)((double)c->kf_lz * (double)c->kf_lz * t);
-	{
-		const double wz = 2.0 * M_PI * (double)c->lz_w;
-		g->lz_k = (wz > 0.0) ? (float)(1.0 / (wz * wz)) : 0.0f;
-	}
 	const double rx = (double)c->kf_x * c2r;
 	g->r_x = (float)(rx * rx);
 	const double ts = 1e-6 * (double)c->kf_xs;
@@ -1001,20 +986,11 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	const smol_ctl_gain_t* const g = &_g;
 	const float wm = _s.w;
 	// known load current: the detent and ripple feedforward, and the friction on the reference speed (not in the current law)
-	float sw = 0.0f;
 	float i_known = i_det;
 	if (!cur_only && _k.drag_on)
-		i_known += _drag(w_ref, &sw);
-	// the known load of the mechanical filter: the same, or (fric_w) the friction on the estimated speed, in all laws
-	float i_model = i_known;
-	sw = 0.0f;
-	if (_k.fric_w && _k.drag_on)
-		i_model = i_det + _drag(wm, &sw);
-	// stick state: _kf_predict adds the friction (sign form) or holds the rotor
-	if (_k.stick) {
-		i_model = i_det;
-		sw = 0.0f;
-	}
+		i_known += _drag(w_ref);
+	// the known load of the mechanical filter: the same. Stick state: _kf_predict adds the friction (sign form) or holds the rotor
+	const float i_model = _k.stick ? i_det : i_known;
 	// LQR: q axis on the current demand i_dem (limit i_max), d axis to zero current
 	float i_dem;
 	float vq;
@@ -1064,19 +1040,8 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	const float s = _s.fr_s, c = _s.fr_c;
 	smol_ctl_out_uv(out, ud * c - uq * s, ud * s + uq * c, we, um);
 
-	// J sensitivity: a_ref, or (j_exp) the expected acceleration, and 0 below the gate speed
-	float a_j = acc * _k.c2r * CTL_FLOOP * CTL_FLOOP;
-	if (_k.j_exp) {
-		// the feedforward a_ref through the model of the current loop (the motion law and the current filter prediction, no noise, no v_e), unit gain at DC.
-		// The feedforward current is (J^ / k_t) a_ref, thus the model acceleration of it is a_ref at each J^. Mean over the loop, as in _kf_predict.
-		const float v = g->lq_g * a_j - g->lq_f[0] * _s.jx_i - g->lq_f[1] * _s.jx_v;
-		const float x1 = g->ke_a * _s.jx_i + g->ke_b * _s.jx_v;
-		a_j = 0.5f * (_s.jx_i + x1);
-		_s.jx_i = x1;
-		_s.jx_v = v;
-	}
-	if (_absf(w_ref) < _k.j_gw)
-		a_j = 0.0f;
+	// J sensitivity: a_ref with the gate factor: 0 below j_gate, linear to 1 at 2 j_gate
+	const float a_j = acc * _k.c2r * CTL_FLOOP * CTL_FLOOP * __builtin_fminf(__builtin_fmaxf((_absf(w_ref) - _k.j_gw) * _k.j_gbi, 0.0f), 1.0f);
 	// J noise from the motion: the delta random walk proportional to |a_ref| and (ReLU) above the threshold speed, the acceleration noise (inverse ReLU) below it
 	float q_j = g->q_r, q_a = 0.0f;
 	{
@@ -1092,7 +1057,7 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 		}
 	}
 	// Kalman prediction: the voltages of the last loop act in this loop. Then the applied (limited) voltages, without the decoupling, for the next loop.
-	_kf_predict(i_model, a_j, sw, q_j, q_a);
+	_kf_predict(i_model, a_j, q_j, q_a);
 	_s.p_d = ud + dec_d;
 	_s.p_q = uq - dec_q;
 	// voltage history of the current filter: p(k-1) .. p(k-4) at the next loop. No shift loop: GCC makes a memmove call of it (flash).
@@ -1437,16 +1402,14 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	}
 	_k.j0 = m.j;
 	_k.j_on = c->j_adapt;
-	_k.j_ekf = c->j_ekf;
-	_k.j_exp = c->j_exp;
 	_k.emf_a = c->emf_a;
-	_k.j_gw = CTL_TWO_PI * c->j_gate;
+	_k.j_gw = (c->j_gate > 0.0f) ? CTL_TWO_PI * c->j_gate : -1.0f;
+	_k.j_gbi = (c->j_gate > 0.0f) ? 1.0f / (CTL_TWO_PI * c->j_gate) : 1.0f;
 	_k.j_an2i = (c->j_an > 0.0f) ? 1.0f / ((CTL_TWO_PI * c->j_an) * (CTL_TWO_PI * c->j_an)) : 0.0f;
 	_k.j_wth = CTL_TWO_PI * c->j_wth;
 	_k.j_wwi = 1.0f / (CTL_TWO_PI * __builtin_fmaxf(c->j_ww, 1e-3f));
 	_k.j_wthi = (c->j_wth > 0.0f) ? 1.0f / (CTL_TWO_PI * c->j_wth) : 0.0f;
 	_k.j_lo2 = c->j_lo * c->j_lo;
-	_k.fric_w = c->fric_w;
 	if (_design(&m, c, &_g, true, tag) != 0)
 		return -1;
 	_k.drag_on = c->drag_ff;
@@ -1471,7 +1434,6 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	_k.drag_b = m.b_i / _k.kt;
 	_k.drag_ws = CTL_TWO_PI * 0.05f;
 	_k.drag_wsi = 1.0f / _k.drag_ws;
-	_k.drag_cw = _k.drag_c / _k.drag_ws;
 	_k.det_on = (c->det_ff || c->rip_ff) && m.det_valid;
 	for (int h = 0; h < 2; ++h) {
 		_k.h_a[h] = c->rip_ff ? m.rip_a[h] : 0.0f;

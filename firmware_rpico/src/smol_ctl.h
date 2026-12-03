@@ -37,9 +37,6 @@ typedef struct {
 	float kf_v;
 	float kf_t;
 	float kf_l;
-	// extra load random walk near zero speed (A per sqrt(s), 0: off): static friction, breakaway and stick. Weight 1 / (1 + (w / w_lz)^4), w_lz = lz_w (rev/s) (test, notes/stage2-lqg-plan.md 1.7)
-	float kf_lz;
-	float lz_w;
 	float kf_e;
 	float kf_i;
 	// random walk of the offset b common to all current samples (A per sqrt(s), notes/foc-servo.md 9)
@@ -52,12 +49,8 @@ typedef struct {
 	float j_sd;
 	// J estimate on (0: delta stays 0, thus J stays J_0 of the motor parameters)
 	bool j_adapt;
-	// J sensitivity of the mechanical filter: false: the reference acceleration a_ref, true: the model acceleration (k_t / J^) (i_q - i_known - i_l) (EKF form, test)
-	bool j_ekf;
-	// J sensitivity of the a_ref form (notes/stage2-lqg-plan.md 1.14): j_exp 1: the expected acceleration (a_ref through the model of the current loop at J^) in place of a_ref.
-	// j_gate (rev/s, 0: off): no J sensitivity if |w_ref| < j_gate (start from rest and stop: static friction, breakaway, stick).
-	// Default 0.5 rev/s with j_cal 1 (stage2-lqg-plan.md 1.18: the friction at the starts and reversals biased J up by +70 % in one round of motion moves).
-	bool j_exp;
+	// J sensitivity gate (rev/s, 0: off): the J sensitivity a_ref has the factor clamp(|w_ref| / j_gate - 1, 0, 1). Thus no J sensitivity below j_gate (start from rest and stop:
+	// static friction, breakaway, stick, stage2-lqg-plan.md 1.18), and a linear ramp to the full value at 2 j_gate (a step moved delta with the cogging, stage2-lqg-plan.md 1.20, 1.21).
 	float j_gate;
 	// EMF decoupling at the speed of the output time: w^ + a_ref t_out (notes/stage2-lqg-plan.md 1.16). 0: w^ (the state time, 1.5 loops before the output).
 	bool emf_a;
@@ -71,8 +64,6 @@ typedef struct {
 	float j_wth;
 	float j_ww;
 	float j_lo;
-	// friction in the mechanical filter on the estimated speed (all laws), not on the reference speed (test, notes/stage2-lqg-plan.md 1.5)
-	bool fric_w;
 	// stick state of the mechanical filter (test, notes/stage2-lqg-plan.md 1.11): in the slip state the filter friction is drag_c sign(w) + drag_b w (no linear zone).
 	// Stop: the friction would reverse w in this loop and |i_q - i_det - i_l| <= stick_k drag_c. In the stick state w = 0, theta does not change, i_l and delta do not correlate with theta.
 	// Slip again: |i_q - i_det - i_l| > stick_k drag_c, or the filtered encoder innovation (gain 0.05 per loop) > stick_y (counts): theta moves by that value. Needs drag_ff.
@@ -115,8 +106,6 @@ typedef struct {
 	.kf_v = 0.5f, \
 	.kf_t = 0.1f, \
 	.kf_l = 0.3f, \
-	.kf_lz = 0.0f, \
-	.lz_w = 0.25f, \
 	.kf_e = 0.1f, \
 	.kf_i = 0.0f, \
 	.kf_b = 0.1f, \
@@ -125,8 +114,6 @@ typedef struct {
 	.kf_j = 0.02f, \
 	.j_sd = 1.0f, \
 	.j_adapt = true, \
-	.j_ekf = false, \
-	.j_exp = false, \
 	.j_gate = 0.5f, \
 	.emf_a = false, \
 	.j_cal = true, \
@@ -134,7 +121,6 @@ typedef struct {
 	.j_wth = 0.0f, \
 	.j_ww = 0.5f, \
 	.j_lo = 0.0f, \
-	.fric_w = false, \
 	.stick = false, \
 	.stick_k = 1.0f, \
 	.stick_y = 4.0f, \
@@ -185,12 +171,9 @@ typedef struct {
 	// start J (kg m^2, stage 2), for the status. J filter on.
 	float j0;
 	bool j_on;
-	// J sensitivity on the model acceleration (smol_ctl_cfg_t j_ekf), friction of the filter on the estimated speed (fric_w)
-	bool j_ekf;
-	bool fric_w;
-	// expected acceleration for the J sensitivity (smol_ctl_cfg_t j_exp), gate speed (rad/s, 0: off)
-	bool j_exp;
+	// J sensitivity gate (smol_ctl_cfg_t j_gate): factor clamp((|w_ref| - j_gw) j_gbi, 0, 1). j_gw gate speed (rad/s), j_gbi = 1 / j_gw (s/rad). Gate off: j_gw -1, j_gbi 1 (factor 1).
 	float j_gw;
+	float j_gbi;
 	// EMF decoupling at w^ + a_ref t_out (smol_ctl_cfg_t emf_a)
 	bool emf_a;
 	// J noise from the motion: 1 / j_an^2 ((rad/s^2)^-2, 0: off), threshold speed (rad/s, 0: off), 1 / j_ww (s/rad), 1 / j_wth (s/rad), j_lo^2
@@ -235,10 +218,10 @@ typedef struct {
 	smol_isense_rip_t rip;
 	// current demand limit (A): the user sets it after smol_ctl_prepare
 	float i_max;
-	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s). drag_wsi = 1 / drag_ws, drag_cw = drag_c / drag_ws (no division in the loop).
+	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s). drag_wsi = 1 / drag_ws (no division in the loop).
 	bool drag_on;
 	float drag_c, drag_b, drag_ws;
-	float drag_wsi, drag_cw;
+	float drag_wsi;
 	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h (zero if off). det_h 4: double angles of harmonic 2.
 	bool det_on;
 	bool det_h4;
@@ -271,9 +254,6 @@ typedef struct {
 	float t_enc;
 	float q_xx, q_xw, q_ww;
 	float q_l;
-	// extra i_l noise per loop near zero speed (kf_lz), 1 / w_lz^2 (s^2)
-	float q_lz;
-	float lz_k;
 	float q_r;
 	float r_x;
 	// speed term of the encoder noise: R = r_x + r_xw w^2 (s^2, T_s^2 / 12)
@@ -337,9 +317,6 @@ typedef struct {
 	uint32_t stk_l;
 	// hold integrator current (A)
 	float i_h;
-	// model of the current loop for the expected acceleration (rad/s^2 units): current, voltage of the last loop
-	float jx_i;
-	float jx_v;
 	// pulse correction: phase (0 wait, 1 pulse, 2 coast to the stop), loop counter of the phase, loops in the stick state, width (loops), e_x (counts) and i_l (A) at the pulse start,
 	// step model a for e_x < 0 and e_x > 0 (counts per loop^2), height (A), a step to measure, pulse count
 	uint8_t p_ph;
@@ -400,7 +377,7 @@ float smol_ctl_det_y(void);
 /**
  * LQR law, decoupling and EMF, |u| limit, output, then the Kalman prediction.
  * cur_only: current law on i_set (A, limit i_max). Else motion law on the reference acceleration acc (counts per loop^2), position error ex (reference - estimate, counts) and reference speed w_ref (rad/s).
- * i_det: the detent and ripple feedforward (A). The module adds the friction (drag_ff): on w_ref in the motion law, and in the filter on w_ref (or on the estimated speed with fric_w).
+ * i_det: the detent and ripple feedforward (A). The module adds the friction (drag_ff): on w_ref in the motion law and in the filter.
  * The output uses the frame of smol_ctl_frame() of this loop.
  */
 void smol_ctl_control(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, smol_bridge_out_t* out, smol_ctl_res_t* r);

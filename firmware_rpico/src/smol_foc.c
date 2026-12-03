@@ -93,10 +93,11 @@ typedef enum {
 // LQG tuning of the shared controller (smol_ctl.h): the defaults of smol_ctl.h
 static smol_ctl_cfg_t _lqg = SMOL_CTL_CFG_DEFAULT;
 static struct {
-	// limits: i_q (A), trajectory speed (rev/s) and acceleration (rev/s^2), following error (rev), speed trip (rev/s)
+	// limits: i_q (A), trajectory speed (rev/s) and acceleration (rev/s^2), jerk of the speed ramp (rev/s^3, 0: no limit), following error (rev), speed trip (rev/s)
 	float i_max;
 	float v_max;
 	float a_max;
+	float jerk;
 	float follow;
 	float w_trip;
 
@@ -107,6 +108,8 @@ static struct {
 	// at 20 V, |u| max is approx. 4.6 V: 3 rev/s is at the voltage limit (17HS16 sim, psi_m 4.5 mWb)
 	.v_max = 2.5f,
 	.a_max = 50.0f,
+	// speed steps without a jerk limit change the current by the full acceleration current in one loop: audible clicks (stage2-lqg-plan.md 1.24, 1.25)
+	.jerk = 100000.0f,
 	.follow = 0.25f,
 	.w_trip = 8.0f,
 	.win_loops = 2000u,
@@ -138,9 +141,10 @@ static float _i_max_eff(const char** src) {
 // derived values for core 1 (core 0 writes them before the CONTROL request). The controller parameters: smol_ctl_k.
 static struct {
 	bool ready;
-	// counts per loop, counts per loop^2, counts, rad/s
+	// counts per loop, counts per loop^2, counts per loop^3 (no limit: 2 a_max), counts, rad/s
 	float v_max;
 	float a_max;
+	float jerk;
 	float follow;
 	float w_trip;
 } _k;
@@ -543,9 +547,17 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 		}
 	}
 	else if (_s.mode == FOC_SPEED) {
-		const float dv = _clampf(_s.w_set - _s.v, _k.a_max);
-		_s.v += dv;
-		_s.acc = dv;
+		// jerk limited ramp: the target acceleration at = sign(e) min(a_max, a_s), a_s: the acceleration that a ramp down with the jerk limit ends at w_set
+		// (discrete: the speed change of the ramp down from a is a^2 / 2j + a / 2). The acceleration moves to at by at most jerk per loop. The last step ends at w_set.
+		const float e = _s.w_set - _s.v;
+		const float ae = _absf(e);
+		const float jm = _k.jerk;
+		const float as = __builtin_fminf(_sqrt(2.0f * jm * ae + 0.25f * jm * jm) - 0.5f * jm, _k.a_max);
+		const float at = __builtin_copysignf(as, e);
+		float a = _s.acc + _clampf(at - _s.acc, jm);
+		a = ((a * e > 0.0f) && (_absf(a) > ae)) ? e : a;
+		_s.v += a;
+		_s.acc = a;
 		_s.xr_i = _cs.est_i;
 		_s.xr_f = _cs.est_f;
 	}
@@ -590,12 +602,12 @@ static uint32_t _dump_i, _dump_step;
 static bool _dumping;
 
 static void _print_cfg(void) {
-	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_lz %.2f A/sqrt(s), lz_w %.2f rev/s, kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_b %.3f A/sqrt(s), kf_x %.2f counts, kf_xs %.1f us, kf_j %.3f /sqrt(s), j_sd %.2f",
-		_lqg.lqr_i, _lqg.lqr_x, _lqg.lqr_w, _lqg.lqr_u, _lqg.kf_v, _lqg.kf_t, _lqg.kf_l, _lqg.kf_lz, _lqg.lz_w, _lqg.kf_e, _lqg.kf_i, _lqg.kf_b, _lqg.kf_x, _lqg.kf_xs, _lqg.kf_j, _lqg.j_sd);
+	info_println("foc: config: LQR lqr_i %.3f A, lqr_x %.1f counts, lqr_w %.2f rev/s, lqr_u %.2f V. Kalman kf_v %.3f V, kf_t %.3f A, kf_l %.2f A/sqrt(s), kf_e %.3f V/sqrt(s), kf_i %.3f A, kf_b %.3f A/sqrt(s), kf_x %.2f counts, kf_xs %.1f us, kf_j %.3f /sqrt(s), j_sd %.2f",
+		_lqg.lqr_i, _lqg.lqr_x, _lqg.lqr_w, _lqg.lqr_u, _lqg.kf_v, _lqg.kf_t, _lqg.kf_l, _lqg.kf_e, _lqg.kf_i, _lqg.kf_b, _lqg.kf_x, _lqg.kf_xs, _lqg.kf_j, _lqg.j_sd);
 	const char* i_src = "";
 	const float i_max = _i_max_eff(&i_src);
-	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_ekf %d, j_exp %d, j_gate %.2f rev/s, emf_a %d, j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, fric_w %d, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
-		i_max, i_src, _cfg.v_max, _cfg.a_max, _cfg.follow, _cfg.w_trip, (int)_lqg.det_ff, (int)_lqg.rip_ff, (int)_lqg.drag_ff, (int)_lqg.j_adapt, (int)_lqg.j_ekf, (int)_lqg.j_exp, (double)_lqg.j_gate, (int)_lqg.emf_a, (int)_lqg.j_cal, (double)_lqg.j_an, (double)_lqg.j_wth, (double)_lqg.j_ww, (double)_lqg.j_lo, (int)_lqg.fric_w, (int)_lqg.stick, (double)_lqg.stick_k, (double)_lqg.stick_y, (double)_lqg.hold_ki, (double)_lqg.hold_tau, (double)_lqg.hold_tol, (int)_lqg.pulse, (double)_lqg.pulse_k, (double)_lqg.pulse_tol, (double)_lqg.pulse_ms, (int)_lqg.i_delay, (int)_lqg.skew, (int)_lqg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
+	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, jerk %.0f rev/s^3, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_gate %.2f rev/s, emf_a %d, j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
+		i_max, i_src, _cfg.v_max, _cfg.a_max, _cfg.jerk, _cfg.follow, _cfg.w_trip, (int)_lqg.det_ff, (int)_lqg.rip_ff, (int)_lqg.drag_ff, (int)_lqg.j_adapt, (double)_lqg.j_gate, (int)_lqg.emf_a, (int)_lqg.j_cal, (double)_lqg.j_an, (double)_lqg.j_wth, (double)_lqg.j_ww, (double)_lqg.j_lo, (int)_lqg.stick, (double)_lqg.stick_k, (double)_lqg.stick_y, (double)_lqg.hold_ki, (double)_lqg.hold_tau, (double)_lqg.hold_tol, (int)_lqg.pulse, (double)_lqg.pulse_k, (double)_lqg.pulse_tol, (double)_lqg.pulse_ms, (int)_lqg.i_delay, (int)_lqg.skew, (int)_lqg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
 }
 
 static int _prepare(void) {
@@ -647,6 +659,7 @@ static int _prepare(void) {
 	_ck.i_max = _i_max_eff(&i_src);
 	_k.v_max = _cfg.v_max * (float)FOC_CPT / FOC_FLOOP;
 	_k.a_max = _cfg.a_max * (float)FOC_CPT / (FOC_FLOOP * FOC_FLOOP);
+	_k.jerk = (_cfg.jerk > 0.0f) ? (_cfg.jerk * (float)FOC_CPT / (FOC_FLOOP * FOC_FLOOP * FOC_FLOOP)) : (2.0f * _k.a_max);
 	_k.follow = _cfg.follow * (float)FOC_CPT;
 	_k.w_trip = FOC_TWO_PI * _cfg.w_trip;
 	memset(&_s, 0, sizeof(_s));
@@ -844,8 +857,6 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "kf_v") && pos) _lqg.kf_v = (float)v;
 	else if (!strcmp(name, "kf_t") && pos) _lqg.kf_t = (float)v;
 	else if (!strcmp(name, "kf_l") && pos) _lqg.kf_l = (float)v;
-	else if (!strcmp(name, "kf_lz") && (v >= 0.0)) _lqg.kf_lz = (float)v;
-	else if (!strcmp(name, "lz_w") && pos) _lqg.lz_w = (float)v;
 	else if (!strcmp(name, "kf_e") && pos) _lqg.kf_e = (float)v;
 	else if (!strcmp(name, "kf_i") && (v >= 0.0)) _lqg.kf_i = (float)v;
 	else if (!strcmp(name, "kf_b") && (v >= 0.0)) _lqg.kf_b = (float)v;
@@ -859,14 +870,13 @@ static int _set_cfg(const char* args) {
 	}
 	else if (!strcmp(name, "v_max") && (v > 0.0)) _cfg.v_max = (float)v;
 	else if (!strcmp(name, "a_max") && (v > 0.0)) _cfg.a_max = (float)v;
+	else if (!strcmp(name, "jerk") && (v >= 0.0)) _cfg.jerk = (float)v;
 	else if (!strcmp(name, "follow") && (v > 0.0)) _cfg.follow = (float)v;
 	else if (!strcmp(name, "w_trip") && (v > 0.0)) _cfg.w_trip = (float)v;
 	else if (!strcmp(name, "det_ff")) _lqg.det_ff = (v != 0.0);
 	else if (!strcmp(name, "rip_ff")) _lqg.rip_ff = (v != 0.0);
 	else if (!strcmp(name, "drag_ff")) _lqg.drag_ff = (v != 0.0);
 	else if (!strcmp(name, "j_adapt")) _lqg.j_adapt = (v != 0.0);
-	else if (!strcmp(name, "j_ekf")) _lqg.j_ekf = (v != 0.0);
-	else if (!strcmp(name, "j_exp")) _lqg.j_exp = (v != 0.0);
 	else if (!strcmp(name, "emf_a")) _lqg.emf_a = (v != 0.0);
 	else if (!strcmp(name, "j_gate") && (v >= 0.0)) _lqg.j_gate = (float)v;
 	else if (!strcmp(name, "j_cal")) _lqg.j_cal = (v != 0.0);
@@ -874,7 +884,6 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "j_wth") && (v >= 0.0)) _lqg.j_wth = (float)v;
 	else if (!strcmp(name, "j_ww") && pos) _lqg.j_ww = (float)v;
 	else if (!strcmp(name, "j_lo") && (v >= 0.0)) _lqg.j_lo = (float)v;
-	else if (!strcmp(name, "fric_w")) _lqg.fric_w = (v != 0.0);
 	else if (!strcmp(name, "stick")) _lqg.stick = (v != 0.0);
 	else if (!strcmp(name, "stick_k") && pos) _lqg.stick_k = (float)v;
 	else if (!strcmp(name, "stick_y") && pos) _lqg.stick_y = (float)v;
@@ -917,7 +926,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			_send_cmd(FOC_CMD_IQ, (float)(1e-3 * v[0]), 0);
 	}
 	else if (!strcmp(cmd, "foc_speed")) {
-		// foc_speed <rev/s>: speed mode (ramp with a_max)
+		// foc_speed <rev/s>: speed mode (ramp with a_max and jerk)
 		double v[1] = {0};
 		if (_args_f(args, v, 1) != 1) {
 			warn_println("usage: foc_speed <rev/s>");
@@ -1027,7 +1036,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			return true;
 		}
 		if (_set_cfg(args) != 0)
-			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_lz|lz_w|kf_e|kf_i|kf_b|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|j_ekf|j_exp|j_gate|emf_a|j_cal|j_an|j_wth|j_ww|j_lo|fric_w|stick|stick_k|stick_y|hold_ki|hold_tau|hold_tol|pulse|pulse_k|pulse_tol|pulse_ms|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, 0/1, ms)");
+			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_e|kf_i|kf_b|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|jerk|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|j_gate|emf_a|j_cal|j_an|j_wth|j_ww|j_lo|stick|stick_k|stick_y|hold_ki|hold_tau|hold_tol|pulse|pulse_k|pulse_tol|pulse_ms|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, rev/s^3, 0/1, ms)");
 		else
 			_print_cfg();
 	}
