@@ -668,3 +668,243 @@ Results:
 Open:
 - The cause of the +6…12 % bias at the a_ref edges on board 2 (sim: none). Candidates: the speed overshoot and the current ringing at the edge (a model delay that the sim does not have), the board friction at speed.
 - The δ start sd from the ramps alone is very small (0.4–0.5 %). The random walk kf_j then sets the sd after a few seconds. Thus `j_cal` gives the filter almost no protection in the first second only.
+
+## 1.20 Speed fault in the motion app sim: J drift at the j_gate edges (2026-12-02)
+
+Symptom: in the SmolMotion sim, the second run of a moves profile stops with "foc: fault: speed above the limit (−50.775)" (axis 2 of the two-axis test). The second run has 3–5 times more hold noise than the first run. Before the fault, the error has a growing oscillation at approx. 120–135 Hz (1 kHz log samples).
+
+Reproduction: `SmolMotion --sim-test moves moves` (the default moves profile) gives the same fault on axis 1 in run 2 at bus time 4.9555 s, each time. The app sim setup is the default `TargetSettings.simSetup`: no id_cal, no spin test, `dyn_set theta0_deg 0`, `dyn_set j_gcm2 54`, `dyn_set psi_mwb 4.5`, `foc_start`. Plant: `stepper_17hs16.cfg` (J 54 g·cm², cog_nm 0.01 with harmonic 4). The commands of axis 1 replayed in `smol_sim` give the same fault at the same time.
+
+**J estimate** (foc_status every 200 ms): 54 → 36.6 g·cm² after run 1, 25 at the fault. The sd stays at 53–54 g·cm²: the δ start sd is 1.00, because J from `dyn_set` has no calibration sd (`j_cal 1`: "the calibration has no J sd").
+
+**Where J changes** (foc_trace, 0.5 ms per sample, the last 0.77 s before the fault): J / J_0 changes in steps, not in a slow drift. 0.570 → 0.453 in 2.5 ms at |v_ref| 0.51–0.55 rev/s (acceleration), 0.473 → 0.339 in 3 ms at |v_ref| 0.50–0.47 rev/s (deceleration). Between the steps, J / J_0 is constant to ±0.005. Both steps are at the `j_gate` speed (0.5 rev/s, default since section 1.19). At this speed the cogging frequency is approx. 100 Hz (200 cogging periods per turn), and the rotor speed swings by ±1 rev/s around v_ref. The cogging acceleration (10 mN·m / 54 g·cm² ≈ 290 rev/s²) is approx. 30 times a_ref (10 rev/s²). At J / J_0 0.34 the loop is not stable, and the oscillation trips w_trip (8 rev/s).
+
+**Variants** (app runner, 5 or 8 moves runs, axis 1):
+
+| Setup change | Result | Error rms (counts) |
+|---|---|---|
+| none | fault in run 2 | 1.64, 8.79 |
+| `id_cal` first | fault in run 2 (J 26 at the fault) | – |
+| `foc_set j_adapt 0` | 5 of 5 ok | 1.56–1.57 |
+| plant `set cog_nm 0` | 5 of 5 ok, J 54–57 | 0.69–0.72 |
+| `id_spin 1000` first (detent feedforward) | fault in run 5 | 1.30 → 2.03, then fault |
+| `foc_set j_gate 0` | 8 of 8 ok, J 53.4–53.9 | 1.54–1.57 |
+| `foc_set j_sd 0.1` | 8 of 8 ok, J 53.7–54.0 | 1.54–1.57 |
+| `foc_set j_sd 0.03` | 8 of 8 ok | 1.55–1.57 |
+| `dyn_set j_gcm2 25`, `j_adapt 0` (fixed J / J_true 0.46) | 3 of 3 ok | 1.94–1.96 |
+| `dyn_set j_gcm2 15`, `j_adapt 0` (0.28) | fault in the hold before the first move | – |
+
+Results:
+- **Cause: the J estimate falls in steps at the `j_gate` edges, until the law is not stable.** The fault needs both the gate edge and the large δ sd (1.00). Without the gate, or with a δ sd of 0.1, J stays within 1 % of the plant with the same cogging.
+- The cogging is the disturbance. Without cogging, J stays at 54–57. The detent feedforward of the spin test makes the drift slower, but does not stop it.
+- id_cal is not a cause here: with id_cal the drift is the same.
+- The stable limit of a fixed Ĵ / J is between 0.28 and 0.46 in this plant. The fault came at 0.34.
+- Why the sensitivity step at the gate edge moves δ this much is not analysed. A probable cause: a_j steps from 0 to a_ref when |w_ref| passes j_gate, while P_δδ is large, and the cogging swing then dominates the innovations of these few loops.
+
+**Boards:** both boards have a calibrated J (δ start sd 0.004–0.005) and the detent feedforward. The 8 board runs of the motion app session had no fault. But the random walk kf_j (0.02/√s, `j_an 0`) increases the δ sd also at hold: approx. 0.2 after 100 s and the limit 1.0 after approx. 40 min. Thus a board that stays in hold for a long time can get the sim condition (large δ sd at the gate edge). Not tested.
+
+Not changed: the firmware defaults and the app sim setup. Possible fixes (not decided): a gate that opens over a speed band and not as a step, a δ sd limit below 1.0 (j_sd), no random walk of δ at hold (j_an > 0), or the app sim setup with the spin test and a J sd.
+
+Scripts and logs: scratchpad `var/`, `rep*.scn`, `tr.txt` (not kept). The two temporary command hooks in SimAxis.swift and SimTest.swift are removed.
+
+## 1.21 Fixes for the J drift of section 1.20: sim tests (2026-12-02)
+
+New option `j_gb` (rev/s, default 0 = the step of before): the gate is a ramp. The J sensitivity rises linearly from 0 at `j_gate` to the full value at `j_gate + j_gb`. With `j_gb 0` the code is the same as before. Cost with `j_gb 0`: 4 instructions per loop (load, compare, flag move, branch), approx. 30 ns at 150 MHz. In the ramp: 4 more (sub, load, 2 mul). Firmware build and core 1 RAM check OK. Loop time on a board not measured.
+
+Test: the two recorded axes of the motion app moves profile (section 1.20) in `smol_sim`, the rounds back to back (2.8 s per round), J (g·cm²) after the rounds. Plant `stepper_17hs16.cfg` (J 54, cogging 10 mN·m).
+
+**App sim setup (J from `dyn_set`, δ sd 1.0, no detent feedforward):**
+
+| Config | Axis 1, rounds 1 / 8 / 30 | Axis 2, rounds 1 / 8 / 30 |
+|---|---|---|
+| default (step gate 0.5) | fault in round 2 | 54.6 / 69.2 / – |
+| `j_gate 0` | 53.8 / 51.7 / 45.4 | 53.8 / 52.1 / 46.9 |
+| `j_gb 0.25` | 54.1 / 55.2 / 57.0 | 54.6 / 58.8 / 72.5 |
+| `j_gb 0.5` | 54.5 / 56.3 / 60.9 | 54.0 / 53.1 / 50.5 |
+| `j_gb 1` | 53.9 / 51.7 / 45.5 | 53.7 / 52.2 / 48.1 |
+| `j_sd 0.3` | 52.5 / 42.9 / – | 54.1 / 55.7 / – |
+| `j_sd 0.5` | 49.8 / 22.9 (e_x max 43 counts) / – | 54.2 / 58.5 / – |
+| `id_spin` first (detent feedforward), step gate | fault in round 6 | – |
+| `id_spin` first, `j_gb 0.5` | 53.5 / – / 42.1 | – |
+
+- The ramp removes the steps and the fault in 30 rounds. But a slow drift of 0.2–0.6 % per round stays in all gate forms, also without a gate. Thus the ramp is not a fix for this setup: the drift only takes longer.
+- A smaller sd limit (`j_sd`) only makes the drift slower.
+- Cause of the slow drift: in these moves the J signal is approx. 2 mA, the cogging approx. 40 mA. J is not observable, and with δ sd 1.0 each systematic error moves J.
+
+**Full sim calibration first** (`id_cal`, `id_spin 1000`, `id_dyn`, as on the boards: ramps J 57.0 g·cm², δ start sd 0.111 from the calibration, detent feedforward):
+
+| Config | Axis 1, rounds 1 / 10 / 20 / 30 | Axis 2, rounds 1 / 10 / 20 / 30 |
+|---|---|---|
+| default (step gate) | 57.0 / 57.0 / 57.0 / 57.0 | 57.0 / 57.0 / 57.2 / 57.2 |
+| `j_gb 0.5` | 57.0 / 57.0 / 57.0 / 57.1 | 57.0 / 57.0 / 57.0 / 57.0 |
+| δ start sd 1.0 (`j_cal 0`, `j_sd 1`), step gate | 55.1 / 55.9 / 55.8 / 54.5 | 56.5 / 57.8 / 61.7 / 62.1 |
+| δ start sd 1.0, `j_gb 0.5` | 57.1 / 57.3 / 57.6 / 58.3 | 57.0 / 57.0 / 56.9 / 56.6 |
+| δ start sd 0.5, step gate | 56.6 / 57.0 / 57.2 / 56.9 | 56.9 / 57.1 / 58.4 / 58.5 |
+| δ start sd 0.5, `j_gb 0.5` | 57.0 / 57.1 / 57.2 / 57.4 | 57.0 / 57.0 / 57.0 / 56.9 |
+
+e_x max 5 counts and no fault in all these runs. The δ start sd 1.0 and 0.5 are the board condition after a long hold (the random walk kf_j gives approx. sd 0.5 after 10 min and 1.0 after 40 min).
+- With the calibration, J does not drift with the step gate (±0.4 % in 30 rounds).
+- With a large δ sd, the step gate drifts up to +9 % in 30 rounds, `j_gb 0.5` up to +2.3 %.
+- In this sim calibration the J pulses gave 44.5 g·cm² (sd 1.0), the ramps 57.0 (plant 54). Not analysed here.
+
+**Friction case of section 1.18** (board-like 42BLF01 plant, full calibration, 2 rounds of the 8 queued moves, seeds 0, 1, 2; ramps J 41.0): J after round 2 40.4, 40.7, 42.5 with the step gate, 40.9, 40.7, 41.5 with `j_gb 0.5`. Hold e_x rms 0.56–0.63 counts. Thus the ramp keeps the fix of section 1.18.
+
+Results:
+- **The cause of the section 1.20 fault is the app sim setup**: no calibration, thus δ sd 1.0 and no detent feedforward. With the calibration, the same moves do not change J.
+- `j_gb 0.5` makes the J estimate more robust when the δ sd is large (the drift after a long hold: +9 % → +2.3 % in 30 rounds), and it removes the fast steps. It does not make J observable when the cogging is not compensated.
+- The sequence of section 1.19 (large accelerations) with `j_gb 0.5` is not tested.
+
+Open (not decided): `j_gb 0.5` as the default; the app sim setup with the calibration (id_cal, id_spin, id_dyn: approx. 98 s simulated before the FOC start); a board test of `j_gb` with a loop time check.
+
+Scripts and logs: scratchpad `gb/` and `jd/fr_*` (not kept).
+
+## 1.22 Ramp gate as the only form, removal of the options that did not work (2026-12-02)
+
+Request (user, 2026-12-02): "if this option is the right way to do it, it should just be that. remove options that don't work."
+
+**Gate:** `j_gate` is now always a ramp. The J sensitivity a_ref has the factor clamp(|w_ref| / j_gate − 1, 0, 1): 0 below j_gate, full value at 2·j_gate (default 0.5 → 1.0 rev/s, the tested `j_gb 0.5` of section 1.21). `j_gate 0`: gate off. The option `j_gb` of section 1.21 is removed. Core 1: one subtraction, two multiplications and `vmaxnm`/`vminnm`, no branch.
+
+**Removed options** (config, `foc_set`, config print, core 1 code):
+
+| Option | Section | Result that did not work |
+|---|---|---|
+| `j_ekf` (EKF form of the J sensitivity) | 1.3, 1.4, 1.6 | J 2–3 times too high in the sim (also without friction), cause not known |
+| `j_exp` (expected acceleration) | 1.14 | no measurable change of J |
+| `kf_lz`, `lz_w` (load random walk near zero speed) | 1.7–1.10 | stick-slip limit cycle at hold on board 1 (e_x 18.6–24.8 counts rms) |
+| `fric_w` (friction on the estimated speed in the filter) | 1.5, 1.8–1.10 | the J drop at the move start stays in the board-like sim plants (0.29–0.40), faults 2 of 4 (p1) and 3 of 3 (p2), limit cycle with `kf_lz` |
+| `j_gb` (step form of the gate) | 1.20, 1.21 | the step moved J with the cogging, then the speed fault |
+
+Also removed: the derivative output of `_drag` (only `fric_w` used it) and `drag_cw`.
+
+Kept (they work, or they are not tested to the end): `j_cal`, `j_gate`, `emf_a` (board 1: −7 % J bias, section 1.17), `j_an`, `j_wth`, `j_ww`, `j_lo` (section 1.15: no difference in the first pass), `stick`, `stick_k`, `stick_y`, `hold_ki`, `hold_tau`, `hold_tol` (section 1.11–1.12), `pulse` (paused, section 1.13).
+
+Checks:
+- Firmware build without warnings, core 1 RAM check: no flash references. `smol_ctl_control` 2068 → 1912 bytes (the `kf_lz` division per loop is gone). Loop time on a board not measured.
+- Sim with `j_gate 0`, HEAD against the new code: scenario 08 and the motion app moves (3 rounds): 0 diff lines without the config print. Thus the removal changes nothing else.
+- New default (ramp 0.5 → 1.0 rev/s), the same values as `j_gb 0.5` in section 1.21:
+  - Motion app moves, app sim setup, 30 rounds: no fault, J 54.5 → 60.9 (axis 1), 54.0 → 50.5 (axis 2).
+  - Same after the full calibration with δ start sd 1.0: J 57.1 → 58.3, 57.0 → 56.6.
+  - Friction case of section 1.18, seeds 0, 1, 2: J 40.9, 40.7, 41.5 (ramps 41.0), hold e_x rms 0.56–0.63 counts.
+  - Sequence of section 1.19 (large accelerations), seeds 0, 1, 2: J 40.1–41.2 in all phases (step gate 40.1–41.4), no faults, hold e_x rms 0.55–0.87 counts (step gate 0.55–0.87).
+
+Open: the app sim setup without calibration still drifts slowly (section 1.21). The calibration in the app sim setup is not decided. A board test of the new firmware with a loop time check (ask first).
+
+## 1.23 Board 2 test of the ramp gate with a loop time check (2026-12-02)
+
+Request (user, 2026-12-02): "Yes, run it" (board test of section 1.22 with a loop time check).
+
+Setup: board 2 on hub port 1, board 1 (port 2) off. Stored motor model (`/motor_param.bin`, ramps J 41.17 g·cm²). Two images, each run twice in the order A1, B1, A2, B2:
+- A: HEAD 7d6d27c (step gate `j_gate 0.5`, the removed options still present).
+- B: the working tree of section 1.22 (ramp gate 0.5 → 1.0 rev/s, options removed).
+
+Each run: the test sequence of section 1.19 (phases A, B, C1, C2, D), the same commands as the morning test 1 (`board2-jdef-2026-12-02.log`, image `fw_jdef.uf2`). Log `board2-jgate-2026-12-02.log`.
+
+**Loop end after the wrap** (`loop_end_delay 0`, all loops of the run, approx. 747 000):
+
+| Run | Mean (µs) | Max (µs) |
+|---|---|---|
+| A1 | 40.26 | 42.31 |
+| B1 | 39.73 | 41.77 |
+| A2 | 40.27 | 42.33 |
+| B2 | 39.73 | 41.80 |
+
+The ramp gate image is 0.53 µs faster in the mean and in the max (the removed `kf_lz` division, section 1.22). The morning image `fw_jdef.uf2` had max 42.34 µs.
+
+**J estimate (g·cm²) at the end of each phase:**
+
+| Run | Start | A, small currents | B, short fast moves | C1, 1500 rev/s² | C2 + D, 2500 rev/s² |
+|---|---|---|---|---|---|
+| morning test 1 (`fw_jdef`) | 40.9 | 40.8 | 43.3 | 44.0 | 43.6 |
+| A1 | 41.2 | 41.2 | 43.5 | 45.2 | 44.3 |
+| B1 | 41.2 | 41.1 | 43.8 | 43.1 | 43.8 |
+| A2 | 41.2 | 41.1 | 43.3 | 43.4 | 43.6 |
+| B2 | 41.2 | 41.1 | 43.8 | 42.9 | 43.2 |
+
+- No fault, no overrun, no saturation (`sat 0`), no encoder errors in the four runs.
+- Hold e_x rms: A 0.70–1.02 counts, B 0.63–1.07 counts. Hold e_x max: A 2.1–3.6 counts, B 1.9–4.0 counts.
+- The J increase in phase B (+2.1 to +2.7 g·cm², +5 to +7 %) is the same with both gates. The moves of phase B are mostly above 1 rev/s, thus the ramp does not change them. The cause of this increase is not known (section 1.19).
+- In C1 the ramp gate gave a smaller J (42.9–43.1 against 43.4–45.2). Two runs per image are not sufficient to show a difference.
+
+**Audible clicks.** The user reported audible clicks in this test: "this run produces audible clicks that seem like they could be jumps in motor position or very high jerk changes. this was not present before".
+- Not diagnosed. The run and the phase of the clicks are not known.
+- The logged data does not show the clicks. The status values cover only the holds, and they are the same as in the morning test 1. The trace (`foc_trace 1 now` before the step to −6 rev/s) recorded only 77 ms at a constant −2 rev/s, because the commands arrive with gaps.
+- Both images ran the same sequence. The sequence has steps of the acceleration: phase B uses `mot_set a_max 1600` with `j_max` 1 000 000 rev/s³, and the speed steps of C1 and C2 have no jerk limit. These steps can make an audible sound. This is not compared with the morning test 1 by ear.
+
+Board 2 after the test: switching on port 2 (board 1) dropped port 1 to 0.19 V. Port 1 was at 20 V again at 16:21:04, approx. 3 min later.
+
+Open:
+- The clicks: which image (A, B or both) and which phase. Then a trace armed at the start of the phase (not `now`), A against B.
+- The ramp gate as the committed default (nothing committed).
+- The calibration in the app sim setup (section 1.21).
+
+## 1.24 Audible clicks of section 1.23: click test, A against B (2026-12-02)
+
+Request (user, 2026-12-02): "Yes, run it" (click test: images A and B, one phase at a time, a trace at each phase start).
+
+Setup: board 2, board 1 (port 2) off, the images A and B of section 1.23. The sequence of section 1.19 with a pause of approx. 11 s after each move or speed step (the trace dump). Before each phase and each move, the Mac speaks its name (`say`), and the user listened. Trace: 2 loops per sample (0.1 ms), 1536 samples (154 ms). Start at the speed setpoint (`foc_trace 2`) or at once before a motion move (`foc_trace 2 now`). Log `board2-click-2026-12-02.log`, scripts in scratchpad `ck/` (not kept).
+
+**Clicks heard (user):**
+- Image A: B3, B5, C1.1–C1.5, C2.1, C2.2. The user stopped image A after C2.2.
+- Image B: A4 (perhaps, slight), B3, B5, C1.1. The user stopped the test after C1.2: "both images behave the same, it seems".
+
+Thus the change of section 1.22 (ramp gate) does not cause the clicks.
+
+**Traces** (maximum per trace, change per 0.1 ms sample):
+
+| Move or step | Image | i_q_ref change (A) | i_q max (A) | e max (counts) | Click |
+|---|---|---|---|---|---|
+| B1 0.075 rev / 34 ms | A, B | 0.040 | 0.37, 0.48 | 14.1, 23.1 | no |
+| B2 −0.06 / 22 | A, B | 0.052 | 0.76, 0.73 | 19.9, 19.5 | no |
+| B3 0.044 / 15 | A, B | 0.076, 0.086 | 1.09, 1.08 | 19.4, 8.0 | yes |
+| B4 −0.1 / 45 | A, B | 0.043, 0.034 | 0.54, 0.61 | 15.3, 13.1 | no |
+| B5 0.03 / 12 | A, B | 0.092 | 1.09, 0.96 | 20.5, 15.4 | yes |
+| C1 steps, 1500 rev/s² | A, B | 0.70–1.03 | 0.75–1.54 | 1.9–4.4 | yes (all heard) |
+| C2 steps, 2500 rev/s² | A | 1.49–1.72 | 1.65–1.85 | 4.1–4.3 | yes |
+
+- **Speed steps (C1, C2):** the speed ramp limits only the acceleration (`smol_foc.c:546`, since 2026-11-20, commit 532d4c2). Thus i_q_ref changes by the full acceleration current in one sample at the start and at the end of each ramp. Example 2 → 5 rev/s at 1500 rev/s²: i_q_ref 0 → 0.99 A in 0.1 ms, 1.02 → −0.01 A in 0.1 ms after 2 ms. Calculated: a_max · 2π · J / k_t = 1500 · 2π · 4.12e-6 / 0.0424 = 0.92 A. These torque steps are the clicks.
+- **Short fast moves (B):** the motion app profile changes i_q_ref by at most 0.09 A per sample, but the shortest moves (B3, B5) have the largest current (approx. 1.1 A) and the largest speed changes. Only these two clicked. The motion limit `j_max` is 1 000 000 rev/s³, thus the jerk is limited only by the waypoints.
+- The tracking error in the B moves is 8–23 counts (the hold: approx. 3 counts max).
+- The morning test 1 (section 1.19) used the same commands. Thus the clicks were probably also present in that test. This is not compared by ear.
+
+Open (not decided):
+- A jerk limit for the speed ramp (`foc_speed`), core 1 change, loop time to check.
+- A lower `mot_set j_max` in the test sequence.
+
+## 1.25 Jerk limit of the speed ramp (2026-12-02)
+
+Request (user, 2026-12-02): "Yes, add it" (a jerk limit for the `foc_speed` ramp, section 1.24).
+
+**Change** (`smol_foc.c`, speed mode only, position and motion modes not changed):
+- New setting `foc_set jerk <rev/s³>`. The default is 100 000 rev/s³, and 0 means no limit.
+- The target acceleration is sign(e) · min(a_max, a_s), with e = w_set − v. a_s is the acceleration for which a ramp down at the jerk limit ends exactly at w_set. In discrete form, the speed change of that ramp down from a is a²/2j + a/2, thus a_s = √(2·j·|e| + j²/4) − j/2. The acceleration moves to the target by at most j per loop, and the last step ends exactly at w_set.
+- `jerk 0` sets the per-loop limit to 2·a_max: the ramp is then the same as before.
+- Core 1 cost: one `vsqrt` per loop in speed mode. Firmware build without warnings, core 1 RAM check: no flash references.
+- Python model of the discrete ramp: no speed overshoot. The largest jerk is up to 1.11 times the limit, at the last step.
+
+**Sim** (board 2 plant, full calibration, seed 0, steps 2, 5, 1.5, 4.5, 0 rev/s at 1500 rev/s², then a new start with −5, −2, −6, −1, 0 rev/s at 2500 rev/s², trace 0.1 ms):
+
+| jerk (rev/s³) | Largest i_q_ref change per 0.1 ms (A) | i_q peak (A) | Speed overshoot (rev/s) |
+|---|---|---|---|
+| 0 | 0.63–1.51 | 1.04–2.07 | 0.21–0.79 |
+| 1 000 000 | 0.08–0.21 | 0.55–1.47 | 0.10–0.35 |
+| 300 000 | 0.04–0.07 | 0.30–0.82 | 0.08–0.15 |
+| 100 000 | 0.03–0.05 | 0.15–0.69 | 0.07–0.09 |
+
+**Board 2** (image `fw_C_jerk.uf2` with the default 300 000, board 1 off, log `board2-jerk-2026-12-02.log`). One FOC start for each jerk value, the C1 steps at 1500 rev/s², a spoken name before each start and each step:
+- jerk 0: steps 1, 2, 3 click (user). Trace: i_q_ref change 0.65–0.92 A per 0.1 ms, the same as in section 1.24.
+- jerk 1 000 000: "similar" (user), stopped after step 2. Trace of step 1: 0.11 A per 0.1 ms.
+- jerk 300 000: skipped (user).
+- jerk 100 000: first run: board 2 restarted during the dump of step 1 (see below). Repeat: "100k is better, but there is more of a hard change than yesterday" (user). Trace: 0.022–0.037 A per 0.1 ms, i_q peak 0.21–0.53 A.
+- The repeat did not send `foc_set v_max 6.5` (error in the script). Thus v_max was the default 2.5 rev/s, and the steps to 5, 4.5, −5 and −6 rev/s stopped at ±2.5 rev/s. The steps of the repeat are smaller than in the jerk 0 run.
+- No fault, no overrun. Loop end after the wrap in speed mode: jerk 0 max 39.01 µs (mean 38.55), jerk 100 000 max 39.01–39.03 µs (mean 38.56). The motion mode max is 41.8 µs (section 1.23). Thus the jerk limit does not change the loop time limit.
+
+The default is now 100 000 rev/s³ (user: "100k is better"). With 1500 rev/s², a 3 rev/s step takes approx. 11 ms (peak acceleration √(j·Δv) = 548 rev/s², below a_max).
+
+**"Harder than yesterday":** the board tests of 2026-12-01 used much smaller accelerations: speed steps at the default `a_max` 50 rev/s² (one test 400 rev/s²) and slow motion moves (2 rev in 1000 ms, approx. 8–12 rev/s²). The acceleration current at 50 rev/s² is approx. 0.03 A. Today: up to 0.5 A with jerk 100 000. Not compared by ear with the same commands on the image of 2026-12-01.
+
+**Board 2 restart** in the first jerk 100 000 run, at a constant 2 rev/s, i_q approx. 0.14 A, during the trace dump: PD request at 161.936 s, then the Accept of the source as a duplicate at 162.164 s (normally approx. 8 ms after the request), the serial port lost at approx. 162.25 s. After that: board uptime 31 s, the FOC off, port 1 at 21 V. Cause not known. A PD hard reset (VBUS off) is possible.
+
+Open:
+- An ear comparison on the image of 2026-12-01 against the new image with the same commands, to check if the sound comes from the firmware or from the larger accelerations.
+- A jerk limit for the position mode (`foc_move`, `_traj_step`): it also has no jerk limit.
+- The PD restart: not analysed.
