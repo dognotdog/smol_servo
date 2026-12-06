@@ -363,7 +363,7 @@ void smol_servo_loop_bench(uint32_t n) {
  * Current sense zero calibration (state ZERO_CAL).
  *
  * The TMC6200 amplifier offset scales with the gain, so a new calibration is necessary at each power-up and after each gain change (datasheet 6.2). DRV_EN must be low: then no current flows, and each ADC sample is the zero of its channel.
- * Core 0 clears the sums and the loop count, then requests ZERO_CAL. Core 1 skips some loops for the ADC and the amplifier to settle, then adds up the 6 samples (3 phases, counter 0 and TOP). It adds the difference of the ADC counts to the nominal zero (ISENSE_ZERO_COUNTS), so that the float sums keep their resolution. After ZERO_CAL_LOOPS, core 1 goes to ZERO_CAL_DONE. Core 0 then evaluates the sums (_zero_cal_evaluate) and requests OFF.
+ * Core 0 clears the sums and the loop count, then requests ZERO_CAL. Core 1 skips some loops for the ADC and the amplifier to settle, then adds up the 6 samples (3 phases, counter 0 and TOP). It adds the ADC counts and their squares in integer sums (uint32, uint64), so that the sums are exact. Float sums of the squares lost the variance: the variance is a small difference of 2 large numbers (a channel at 2.03 V gave sigma 0, notes/terminal-a-table-2026-12-05.md 19). After ZERO_CAL_LOOPS, core 1 goes to ZERO_CAL_DONE. Core 0 then evaluates the sums (_zero_cal_evaluate) and requests OFF.
  */
 // loops to skip at the start (10 ms)
 #define ZERO_CAL_SKIP_LOOPS (200u)
@@ -375,9 +375,9 @@ void smol_servo_loop_bench(uint32_t n) {
 // permitted standard deviation of the samples of one zero
 #define ZERO_CAL_MAX_SIGMA_V (0.02f)
 
-// core 0 clears them in OFF, core 1 writes them in ZERO_CAL
-static float _zero_sum[SMOL_SERVO_PHASES][2];
-static float _zero_sum_sq[SMOL_SERVO_PHASES][2];
+// core 0 clears them in OFF, core 1 writes them in ZERO_CAL. ADC counts (12 bit): the sum is at most 4096 * 4095 (uint32), the sum of the squares at most 4096 * 4095^2 (uint64).
+static uint32_t _zero_sum[SMOL_SERVO_PHASES][2];
+static uint64_t _zero_sum_sq[SMOL_SERVO_PHASES][2];
 static uint32_t _zero_cal_loops = 0;
 
 /**
@@ -388,10 +388,9 @@ static bool __not_in_flash_func(_zero_cal_step)(const uint16_t counts[SMOL_SERVO
 	if (n >= ZERO_CAL_SKIP_LOOPS) {
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			for (size_t j = 0; j < 2; ++j) {
-				// ADC counts from the nominal zero
-				float d = (float)counts[p][j] - ISENSE_ZERO_COUNTS;
-				_zero_sum[p][j] += d;
-				_zero_sum_sq[p][j] += d * d;
+				const uint32_t c = counts[p][j];
+				_zero_sum[p][j] += c;
+				_zero_sum_sq[p][j] += (uint64_t)(c * c);
 			}
 		}
 	}
@@ -886,8 +885,8 @@ int smol_servo_loop_request_state(smol_loop_state_t state) {
 		_cal_valid = false;
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			for (size_t j = 0; j < 2; ++j) {
-				_zero_sum[p][j] = 0.0f;
-				_zero_sum_sq[p][j] = 0.0f;
+				_zero_sum[p][j] = 0u;
+				_zero_sum_sq[p][j] = 0u;
 			}
 		}
 		_zero_cal_loops = 0;
@@ -903,7 +902,7 @@ int smol_servo_loop_request_state(smol_loop_state_t state) {
  * Zero calibration, core 0 part: mean and standard deviation of the sums, limit check, then the calibration for the loop.
  */
 static void _zero_cal_evaluate(void) {
-	const float n = (float)ZERO_CAL_SAMPLE_LOOPS;
+	const uint64_t n = ZERO_CAL_SAMPLE_LOOPS;
 	const float gain = smol_drv_isense_gain();
 	const float max_offset_v = ZERO_CAL_MAX_INPUT_OFFSET_V * gain;
 	bool ok = true;
@@ -911,12 +910,15 @@ static void _zero_cal_evaluate(void) {
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 		float sigma[2];
 		for (size_t j = 0; j < 2; ++j) {
-			// the sums are in ADC counts
-			float mean_c = _zero_sum[p][j] / n;
-			float var = _zero_sum_sq[p][j] / n - mean_c * mean_c;
+			// the sums are in ADC counts. n^2 var = n sum(c^2) - sum(c)^2, exact in uint64 (at most 4096^2 * 4095^2), and not negative.
+			const uint64_t s = _zero_sum[p][j];
+			const uint64_t n2var = n * _zero_sum_sq[p][j] - s * s;
+			const float var = (float)((double)n2var / (double)(n * n));
+			// counts from the nominal zero
+			const float mean_c = (float)((double)s / (double)n - (double)ISENSE_ZERO_COUNTS);
 			zero16[p][j] = 16.0f * (ISENSE_ZERO_COUNTS + mean_c);
 			const float mean_d = mean_c * ISENSE_V_PER_COUNT;
-			sigma[j] = sqrtf(fmaxf(var, 0.0f)) * ISENSE_V_PER_COUNT;
+			sigma[j] = sqrtf(var) * ISENSE_V_PER_COUNT;
 			zero[p][j] = VSENSE_NOMINAL_ZERO_V + mean_d;
 			if ((fabsf(mean_d) > max_offset_v) || (sigma[j] > ZERO_CAL_MAX_SIGMA_V))
 				ok = false;
