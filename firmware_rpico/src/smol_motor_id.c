@@ -62,7 +62,7 @@
  *
  * Calibration sweep (smol_motor_id_cal_start, id_cal): one run with all 3 terminals at the same duty, without a stop. The bridge switches at warm_cc for the warmup. Then MOTOR_ID_SETTLE_LOOPS at duty 0 give the start baseline (second half). Then the duty goes up from lo to hi, and then down from hi to lo, with loops_per_cc loops at each cc. Then MOTOR_ID_SETTLE_LOOPS at duty 0 give the end baseline. After each cc change, core 1 does not add the first MOTOR_ID_CAL_SKIP_LOOPS loops (output delay). The values are relative to ZERO_CAL, not to a baseline. Core 1 also adds the squares, so that core 0 can print the standard deviation of one loop. The mean of the up and the down value of a cc cancels a drift that is linear in time.
  * After the run, core 0 fits the current sense offset table to the mean values, writes /isense_cal.bin and uses the new table (smol_isense_cal.h). Then it prints the values of each cc.
- * With off_phase 0..2, that half bridge is off for the whole run: its terminal floats and follows the motor node (no current: the other 2 have the same duty). This measures the current sense error of a floating terminal (simulator-design.md 4.3.2). Core 0 then prints the values, but it does not write the table file.
+ * With off_phase 0..2, that half bridge is off for the whole run: its terminal floats and follows the motor node (no current: the other 2 have the same duty). This measures the current sense error of a floating terminal (simulator-design.md 4.3.2). Core 0 then prints the values, but it does not write the table file. With off_phase 4, all 3 switch, and core 0 also only prints the values (a repeat for comparison with the table in use).
  *
  * Terminal sweep (smol_motor_id_xt_start, id_xt): the crosstalk of the edges of one terminal X into the samples of all terminals (notes/current-sample-selection.md 5.3, 5.4). The other 2 terminals stay at base_cc
  * (their edges are far from the holds). X steps from lo to hi and back, as in the calibration sweep. In each loop X has the cc of the step (even loops) or its mirror 2 base_cc - cc (odd loops),
@@ -171,6 +171,8 @@ static struct {
 	uint32_t warm_cc;
 	// 0..2: this half bridge is off (floating terminal), else SMOL_SERVO_PHASES
 	uint32_t off;
+	// off_phase 4: all 3 switch, no table file (a repeat for comparison, the table in use stays)
+	bool nosave;
 	// terminal sweep: 0..2 the terminal X that sweeps (sums by the cc of X), else SMOL_SERVO_PHASES. base: the cc of the other terminals.
 	uint32_t xt;
 	uint32_t base;
@@ -1044,6 +1046,7 @@ int smol_motor_id_cal_start(uint32_t lo_cc, uint32_t hi_cc, uint32_t loops, uint
 	_cal.warm_loops = warm_s * SMOL_SERVO_LOOP_FREQ_HZ;
 	_cal.warm_cc = warm_cc;
 	_cal.off = (off_phase < SMOL_SERVO_PHASES) ? off_phase : SMOL_SERVO_PHASES;
+	_cal.nosave = (off_phase == SMOL_SERVO_PHASES + 1u);
 	_cal.xt = SMOL_SERVO_PHASES;
 	_cal.base = 0u;
 	for (size_t dir = 0; dir < 2; ++dir) {
@@ -1098,6 +1101,7 @@ int smol_motor_id_xt_start(uint32_t xt, uint32_t lo_cc, uint32_t hi_cc, uint32_t
 	_cal.warm_loops = warm_s * SMOL_SERVO_LOOP_FREQ_HZ;
 	_cal.warm_cc = base_cc;
 	_cal.off = SMOL_SERVO_PHASES;
+	_cal.nosave = false;
 	_cal.xt = xt;
 	_cal.base = base_cc;
 	memset(_calm.sum, 0, sizeof(_calm.sum));
@@ -1163,6 +1167,8 @@ static void _evaluate_cal(void) {
 	}
 	if (_cal.off < SMOL_SERVO_PHASES)
 		info_println("motor id: cal with terminal %c off: no table file", 'A' + (char)_cal.off);
+	else if (_cal.nosave)
+		info_println("motor id: cal with off_phase 4: no table file, the table in use stays");
 	else
 		smol_isense_cal_build(&h, _cal.lo, _cal.n, _cal_point, NULL);
 	info_println("motor id: cal lines: cc, then A0 A1 B0 B1 C0 C1 in mA relative to ZERO_CAL, mean of %" PRIu32 " loops: up, down, then the standard deviation of one loop (up and down pooled)",

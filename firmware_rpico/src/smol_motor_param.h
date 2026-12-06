@@ -47,4 +47,8 @@ typedef struct {
 	// The cause is not known: a current sense offset or a real torque ripple (notes/foc-servo.md 4). For the torque, the feedforward is the same.
 	float rip_a[2];
 	float rip_b[2];
+	// detent sub-harmonics of the spin test or the speed levels (only for an even det_h >= 6, else 0): dsub_a[0] sin(det_h / 2 phi) + dsub_b[0] cos(det_h / 2 phi) + dsub_a[1] sin(3 det_h / 2 phi) + dsub_b[1] cos(3 det_h / 2 phi).
+	// Board 2 (42BLF01, det_h 6): h 3 69 mA, h 9 25 mA (notes/stage2-lqg-plan.md 1.28).
+	float dsub_a[2];
+	float dsub_b[2];
 } smol_motor_param_t;

@@ -19,7 +19,8 @@
 #define SMOL_PSTORE_SPIN (1u << 1)
 #define SMOL_PSTORE_PSI (1u << 2)
 
-// A change of this record (fields, order, meaning, units) needs a new PSTORE_VERSION (smol_motor_pstore.c): a file of the old version is then not used.
+// A change of this record (fields, order, meaning, units) needs a new PSTORE_VERSION (smol_motor_pstore.c): a file of an old version is then not used,
+// except version 1 (the record up to dsub_a, the read sets the new fields to 0).
 typedef struct {
 	// motor: phases 2 or 3, phase sequence, shared terminal, pole pairs, detent harmonic of the tests
 	uint32_t phases;
@@ -55,6 +56,9 @@ typedef struct {
 	float rip_a[2];
 	float rip_b[2];
 	float spin_fric;
+	// version 2: detent sub-harmonics det_h / 2 and 3 det_h / 2 (A). A version 1 file has a record without these fields: the read sets them to 0.
+	float dsub_a[2];
+	float dsub_b[2];
 } smol_pstore_rec_t;
 
 // read /motor_param.bin into r. Returns 0: read, 1: no file, -1: error (no file system, wrong header, wrong CRC).

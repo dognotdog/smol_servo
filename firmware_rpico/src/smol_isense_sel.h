@@ -63,6 +63,8 @@ typedef struct {
 	uint8_t ok[SMOL_SERVO_PHASES];
 	// cc[p][q]: the cc of terminal q in the PWM period of the samples of terminal p (SMOL_ISENSE_CC_OFF: off), for the ripple correction
 	uint16_t cc[SMOL_SERVO_PHASES][SMOL_SERVO_PHASES];
+	// cc0[p]: the cc of terminal p in the PWM period of its sample 0 (SMOL_ISENSE_CC_OFF: off). The cc of sample 1 is cc[p][p]. For the FOC trace.
+	uint16_t cc0[SMOL_SERVO_PHASES];
 } smol_isense_sel_t;
 
 /**

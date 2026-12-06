@@ -20,7 +20,9 @@
 #define PSTORE_TMP_PATH "/motor_param.tmp"
 #define PSTORE_MAGIC (0x504d5331u)  // "1SMP" little endian
 // change it with each change of smol_pstore_rec_t (fields, order, meaning, units): rec_bytes finds only a change of the size
-#define PSTORE_VERSION (1u)
+#define PSTORE_VERSION (2u)
+// version 1: the record without dsub_a, dsub_b (at the end)
+#define PSTORE_V1_BYTES ((uint32_t)offsetof(smol_pstore_rec_t, dsub_a))
 
 typedef struct {
 	uint32_t magic;
@@ -44,21 +46,25 @@ int smol_motor_pstore_read(smol_pstore_rec_t* out) {
 	}
 	pstore_header_t h;
 	smol_pstore_rec_t rec;
+	memset(&rec, 0, sizeof(rec));
 	uint32_t crc_f = 0;
 	int r = -1;
 	if (lfs_file_read(lfs, &file, &h, sizeof(h)) != (lfs_ssize_t)sizeof(h))
 		err_println("motor model store: %s is too short", PSTORE_PATH);
-	else if ((h.magic != PSTORE_MAGIC) || (h.version != PSTORE_VERSION) || (h.rec_bytes != sizeof(smol_pstore_rec_t)))
+	else if ((h.magic != PSTORE_MAGIC) || !(((h.version == PSTORE_VERSION) && (h.rec_bytes == sizeof(smol_pstore_rec_t))) || ((h.version == 1u) && (h.rec_bytes == PSTORE_V1_BYTES))))
 		err_println("motor model store: %s has a wrong header (magic 0x%08" PRIx32 ", version %" PRIu32 ", record of %" PRIu32 " bytes)", PSTORE_PATH, h.magic, h.version, h.rec_bytes);
-	else if ((lfs_file_read(lfs, &file, &rec, sizeof(rec)) != (lfs_ssize_t)sizeof(rec)) || (lfs_file_read(lfs, &file, &crc_f, sizeof(crc_f)) != (lfs_ssize_t)sizeof(crc_f)))
+	else if ((lfs_file_read(lfs, &file, &rec, h.rec_bytes) != (lfs_ssize_t)h.rec_bytes) || (lfs_file_read(lfs, &file, &crc_f, sizeof(crc_f)) != (lfs_ssize_t)sizeof(crc_f)))
 		err_println("motor model store: %s is too short", PSTORE_PATH);
 	else {
 		uint32_t crc = lfs_crc(0xffffffffu, &h, sizeof(h));
-		crc = lfs_crc(crc, &rec, sizeof(rec));
+		crc = lfs_crc(crc, &rec, h.rec_bytes);
 		if (crc != crc_f)
 			err_println("motor model store: %s has a wrong CRC", PSTORE_PATH);
-		else
+		else {
 			r = 0;
+			if (h.version == 1u)
+				info_println("motor model store: %s has version 1: no detent sub-harmonics (0 until the next spin test)", PSTORE_PATH);
+		}
 	}
 	lfs_file_close(lfs, &file);
 	if (r == 0)

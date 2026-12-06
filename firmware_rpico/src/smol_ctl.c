@@ -210,8 +210,16 @@ void __not_in_flash_func(smol_ctl_kf_init)(void) {
 	_s.kd = 0.0f;
 	_s.ve = 0.0f;
 	_s.ved = 0.0f;
+	_s.ddet = 0.0f;
 	_s.p_q = 0.0f;
 	_s.p_d = 0.0f;
+	_s.o1 = _s.o2 = 0.0f;
+	_s.oc[0] = _s.oc[1] = _s.oc[2] = 0.0f;
+	_s.u1 = _s.u2 = 0.0f;
+	_s.o_gk = 0.0f;
+	_s.o_kq = 0.0f;
+	_s.o_pc = 1.0f;
+	_s.o_ps = 0.0f;
 	// current filter: the weight of each sample from its variance in the baseline window (at least r_min) plus the model error r_add. Start covariance (notes/foc-servo.md 9).
 	// One measurement for each terminal: one valid sample (weight 1 / r) or the mean of both (variance (r0 + r1) / 4, independent samples).
 	float rm = 0.0f;
@@ -441,9 +449,11 @@ void __not_in_flash_func(smol_ctl_frame)(void) {
 // torque current feedforward (A) at the output time: detent and ripple per electrical period (spin test).
 // phi = (output frame angle) + det_dph: the output frame turned by the constant angle det_dph (no _el_phase and _sincos call).
 float __not_in_flash_func(smol_ctl_det_y)(void) {
-	if (!_k.det_on)
+	if (!_k.det_on) {
+		_s.ddet = 0.0f;
 		return 0.0f;
-	float s4, c4;
+	}
+	float s4, c4, s3 = 0.0f, c3 = 0.0f;
 	const float s1 = _s.fr_s * _k.det_cd + _s.fr_c * _k.det_sd;
 	const float c1 = _s.fr_c * _k.det_cd - _s.fr_s * _k.det_sd;
 	const float s2 = 2.0f * s1 * c1, c2 = c1 * c1 - s1 * s1;
@@ -451,10 +461,22 @@ float __not_in_flash_func(smol_ctl_det_y)(void) {
 		s4 = 2.0f * s2 * c2;
 		c4 = c2 * c2 - s2 * s2;
 	}
+	else if (_k.det_sub) {
+		// s3, c3: harmonic det_h / 2. s4, c4: harmonic det_h.
+		_sincos(_k.det_hs * (_s.fr_ph + _k.det_dq), &s3, &c3);
+		s4 = 2.0f * s3 * c3;
+		c4 = c3 * c3 - s3 * s3;
+	}
 	else
 		_sincos(_k.det_h * (_s.fr_ph + _k.det_dq), &s4, &c4);
 	const float s8 = 2.0f * s4 * c4, c8 = c4 * c4 - s4 * s4;
-	return _k.h_a[0] * s1 + _k.h_b[0] * c1 + _k.h_a[1] * s2 + _k.h_b[1] * c2 + _k.h_a[2] * s4 + _k.h_b[2] * c4 + _k.h_a[3] * s8 + _k.h_b[3] * c8;
+	// harmonic 3 det_h / 2 (0 without det_sub: s3 = c3 = 0)
+	const float s9 = s3 * c4 + c3 * s4, c9 = c3 * c4 - s3 * s4;
+	// change in one loop at the speed w (the preview of the inductive voltage feedforward): dy/dphi np w T
+	_s.ddet = _s.w * (_k.hd_a[0] * c1 + _k.hd_b[0] * s1 + _k.hd_a[1] * c2 + _k.hd_b[1] * s2 + _k.hd_a[2] * c4 + _k.hd_b[2] * s4 + _k.hd_a[3] * c8 + _k.hd_b[3] * s8 +
+		_k.hd_a[4] * c3 + _k.hd_b[4] * s3 + _k.hd_a[5] * c9 + _k.hd_b[5] * s9);
+	return _k.h_a[0] * s1 + _k.h_b[0] * c1 + _k.h_a[1] * s2 + _k.h_b[1] * c2 + _k.h_a[2] * s4 + _k.h_b[2] * c4 + _k.h_a[3] * s8 + _k.h_b[3] * c8 +
+		_k.h_a[4] * s3 + _k.h_b[4] * c3 + _k.h_a[5] * s9 + _k.h_b[5] * c9;
 }
 
 // duty limits of the output (the cc limits, CTL_CC_MIN and CTL_CC_MAX)
@@ -692,7 +714,7 @@ static volatile uint32_t _bm[8];
 #else
 #define CTL_BM(i) ((void)0)
 #endif
-// information sums of the measurements on M = {i_d, i_q, b} (_cf_update step 2): J (upper part) and g
+// information sums of the measurements on M = {i_d, i_q, b} (_cf_update step 2): J (upper part) and g.
 typedef struct {
 	float j00, j01, j02, j11, j12, j22, g0, g1, g2;
 } _cf_inf_t;
@@ -727,8 +749,9 @@ static __force_inline void _cf_term(_cf_inf_t* f, uint32_t p, float cm, float sm
 	const float isq = v->xq + t->kdl * v->mq + t->keb * v->nq;
 	const float dl = _k.dkl[p], db = _k.dkb[p], dk = _k.dkk[p];
 	const float did = dl * v->md + db * v->nd, diq = dl * v->mq + db * v->nq;
-	const float z0 = amps[p][0] - _s.base[p][0] - r[p][0];
-	const float z1 = amps[p][1] - _s.base[p][1] - r[p][1];
+	const float oc = _s.oc[p];
+	const float z0 = amps[p][0] - _s.base[p][0] - r[p][0] - oc;
+	const float z1 = amps[p][1] - _s.base[p][1] - r[p][1] - oc;
 	const float z = t->za * z0 + t->zb * z1;
 	const float nu = z - (hd * isd + hq * isq + dhd * did + dhq * diq + v->xb);
 	const float h0 = t->kk * hd + dk * dhd, h1 = t->kk * hq + dk * dhq;
@@ -743,6 +766,7 @@ static __force_inline void _cf_term(_cf_inf_t* f, uint32_t p, float cm, float sm
 	f->g0 += wh0 * nu;
 	f->g1 += wh1 * nu;
 	f->g2 += w * nu;
+	_s.tz[p] = z;
 }
 
 /**
@@ -790,7 +814,9 @@ static void __not_in_flash_func(_cf_update)(const float amps[SMOL_SERVO_PHASES][
 	CTL_BM(1);
 	// 2. information of the samples. The angle at t_m, the electrical speed.
 	float sm, cm;
-	_sincos(_el_phase(-_k.t_ci), &sm, &cm);
+	const uint32_t ph_m = _el_phase(-_k.t_ci);
+	_s.tm_ph = ph_m;
+	_sincos(ph_m, &sm, &cm);
 	*s_m = sm;
 	*c_m = cm;
 	const float we = (float)_k.np * _s.w;
@@ -900,8 +926,21 @@ int __not_in_flash_func(smol_ctl_measure)(const float amps[SMOL_SERVO_PHASES][2]
 	const float id = _s.ci_d, iq = _s.ci_q;
 	m->id = id;
 	m->iq = iq;
-	m->i1 = id * c - iq * s;
-	m->i2 = id * s + iq * c;
+	const float i1 = id * c - iq * s, i2 = id * s + iq * c;
+	m->i1 = i1;
+	m->i2 = i2;
+	// online offset estimate (smol_ctl_cfg_t off_est): the fixed-frame DC part of i - u / R is the offset error. The applied voltage of the last loop (its DC part has no delay).
+	// The gain with the gate (off_gate) is from smol_ctl_control of the last loop, the same loop as u1, u2.
+	if (_k.o_on) {
+		const float g = _s.o_gk;
+		const float o1 = _s.o1 + g * (i1 - _s.u1 * _k.r_inv);
+		const float o2 = _s.o2 + g * (i2 - _s.u2 * _k.r_inv);
+		_s.o1 = o1;
+		_s.o2 = o2;
+		_s.oc[0] = _k.kc[0][0] * o1 + _k.kc[0][1] * o2;
+		_s.oc[1] = _k.kc[1][0] * o1 + _k.kc[1][1] * o2;
+		_s.oc[2] = _k.kc[2][0] * o1 + _k.kc[2][1] * o2;
+	}
 	return -1;
 }
 
@@ -984,7 +1023,7 @@ static float __no_inline_not_in_flash_func(_pulse)(float i_dem, float i_known, f
 }
 #endif
 
-void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, smol_bridge_out_t* out, smol_ctl_res_t* r) {
+void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, const float pv[4], smol_bridge_out_t* out, smol_ctl_res_t* r) {
 	const smol_ctl_gain_t* const g = &_g;
 	const float wm = _s.w;
 	// known load current: the detent and ripple feedforward, and the friction on the reference speed (not in the current law)
@@ -1007,8 +1046,9 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 		// the motion part in A for J_0, times J / J_0 = 1 + delta: the same closed loop motion for each J
 		const float jr = 1.0f + _s.dj;
 		// i_ref in one expression (as before the trace column i_a): the compiler can then use one multiply-add, and the result stays the same
-		i_a = g->j_kt * jr * acc * _k.k_w * CTL_FLOOP;
-		float i_ref = g->j_kt * jr * acc * _k.k_w * CTL_FLOOP + i_known + _s.kl;
+		const float ka = g->j_kt * jr * _k.k_w * CTL_FLOOP;
+		i_a = ka * acc;
+		float i_ref = ka * acc + i_known + _s.kl;
 		// hold integrator: in the stick state it increases the current until the rotor breaks away (no dead band of the static friction), in the slip state it decays
 		if (_k.h_ki > 0.0f) {
 			if (_s.stk) {
@@ -1024,13 +1064,25 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 		if (_k.pls)
 			i_dem = _pulse(i_dem, i_known, acc, w_ref, ex);
 #endif
-		vq = g->lq_g * i_dem - g->lq_f[0] * _s.kq - g->lq_f[1] * (_s.p_q + _s.ve) - _s.ve;
+		// inductive voltage feedforward: the voltage reference of the planned current i_ff (acceleration, detent, friction) from the plan of the next 2 loops.
+		// The LQR model i+ = a i + b (p + v_e), p+ = u: along the plan, p_ref[k] = (i_ff[k+1] - a i_ff[k]) / b and u_ref[k] = p_ref[k+1] (v_e apart).
+		// The law with these references minus the law g i_ff = (f_i + R (1 + f_p)) i_ff gives ((f_p + 1 - a) d1 + d2) / b, d1 = i_ff[k+1] - i_ff[k], d2 = i_ff[k+2] - i_ff[k+1].
+		// Each change has a limit (no large voltage at a step of the friction feedforward).
+		const float fr1 = _k.drag_on ? _drag(pv[2]) : 0.0f;
+		const float fr2 = _k.drag_on ? _drag(pv[3]) : 0.0f;
+		const float d1 = _clampf(ka * (pv[0] - acc) + _s.ddet + (fr1 - i_fr), _k.lff_d);
+		const float d2 = _clampf(ka * (pv[1] - pv[0]) + _s.ddet + (fr2 - fr1), _k.lff_d);
+		vq = g->lq_g * i_dem - g->lq_f[0] * _s.kq - g->lq_f[1] * (_s.p_q + _s.ve) - _s.ve + _k.lf1 * d1 + _k.lf2 * d2;
 	}
 	const float vd = -g->lc_f[0] * _s.kd - g->lc_f[1] * (_s.p_d + _s.ved) - _s.ved;
 
 	// decoupling and EMF on the estimated currents, |u| <= ulim, then the output in the frame of the next loop.
 	// emf_a: the decoupling at the speed of the output time (w^ + a_ref t_out). Else w^ (the state time): the EMF error n_p psi a t_out goes to v_e with a lag, and thus to i_q^ (a J bias).
 	const float we = (float)_k.np * wm;
+	// offset estimate gain of the next smol_ctl_measure: the gate (off_gate) on the measured speed and the reference speed (the measured speed in the current-only mode).
+	// A gate that is not in use has the limit 0 (always open).
+	const float wr_e = (float)_k.np * (cur_only ? wm : w_ref);
+	_s.o_gk = (__builtin_fminf(__builtin_fabsf(we) - _k.o_wl_m, __builtin_fabsf(wr_e) - _k.o_wl_r) >= 0.0f) ? _k.o_g : 0.0f;
 	const float we_u = (_k.emf_a && !cur_only) ? (float)_k.np * (wm + acc * _k.c2r * CTL_FLOOP * CTL_FLOOP * _k.t_out) : we;
 	const float dec_d = we_u * _k.l * _s.kq;
 	const float dec_q = we_u * (_k.l * _s.kd + _k.psi);
@@ -1045,7 +1097,15 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	uq *= sc;
 	um = sat ? _k.ulim : um;
 	const float s = _s.fr_s, c = _s.fr_c;
-	smol_ctl_out_uv(out, ud * c - uq * s, ud * s + uq * c, we, um);
+	const float u1 = ud * c - uq * s, u2 = ud * s + uq * c;
+	// offset estimate (off_src 4): minus psi d/dt (cos, sin) of the output angle, as a difference to the last loop. o_kq: psi / T, 0 in the first loop after the FOC start (no last angle).
+	const float kq = _s.o_kq;
+	_s.u1 = u1 - kq * (c - _s.o_pc);
+	_s.u2 = u2 - kq * (s - _s.o_ps);
+	_s.o_pc = c;
+	_s.o_ps = s;
+	_s.o_kq = _k.o_kp;
+	smol_ctl_out_uv(out, u1, u2, we, um);
 
 	// J sensitivity: a_ref with the gate factor: 0 below j_gate, linear to 1 at 2 j_gate
 	const float a_j = acc * _k.c2r * CTL_FLOOP * CTL_FLOOP * __builtin_fminf(__builtin_fmaxf((_absf(w_ref) - _k.j_gw) * _k.j_gbi, 0.0f), 1.0f);
@@ -1161,11 +1221,14 @@ void smol_ctl_bench(uint32_t n, uint32_t c_min[3], float c_mean[3]) {
 	for (int i = 0; i < 15; ++i)
 		_s.cP[i] = ((i == 0) || (i == 9) || (i == 14)) ? 1e-3f : (((i == 5) || (i == 12)) ? 0.25f : 0.0f);
 	_s.ci_d = _s.ci_q = _s.cb = _s.ved = _s.ve = 0.0f;
+	_s.tz[0] = _s.tz[1] = _s.tz[2] = 0.0f;
+	_s.tm_ph = 0u;
 	for (int i = 0; i < 4; ++i)
 		_s.ph_d[i] = _s.ph_q[i] = 0.1f;
 	smol_isense_sel_t sel;
 	for (int p = 0; p < 3; ++p) {
 		sel.ok[p] = SMOL_ISENSE_BOTH;
+		sel.cc0[p] = (uint16_t)(600 + 10 * p);
 		for (int q = 0; q < 3; ++q)
 			sel.cc[p][q] = (uint16_t)(600 + 10 * q);
 	}
@@ -1206,13 +1269,17 @@ void smol_ctl_bench(uint32_t n, uint32_t c_min[3], float c_mean[3]) {
 	{
 		_k.det_on = true;
 		_k.det_h4 = false;
+		_k.det_sub = true;
 		_k.det_h = 6u;
+		_k.det_hs = 3u;
 		_k.det_dph = 0.123f;
 		_k.det_cd = cosf(6.2831853f * 0.123f);
 		_k.det_sd = sinf(6.2831853f * 0.123f);
-		for (int h = 0; h < 4; ++h) {
+		for (int h = 0; h < 6; ++h) {
 			_k.h_a[h] = 0.01f * (float)(h + 1);
 			_k.h_b[h] = -0.02f * (float)(h + 1);
+			_k.hd_a[h] = 1e-4f * (float)(h + 1);
+			_k.hd_b[h] = 2e-4f * (float)(h + 1);
 		}
 		for (int i = 0; i < SMOL_INL_N; ++i)
 			_k.inl[i] = 0.1f * (float)(i + 1);
@@ -1261,7 +1328,7 @@ void smol_ctl_bench(uint32_t n, uint32_t c_min[3], float c_mean[3]) {
 			e_max = (es > e_max) ? es : e_max;
 			e_max = (ec > e_max) ? ec : e_max;
 		}
-		info_println("ctl_bench: cycles min / mean: smol_ctl_frame %u / %.1f, smol_ctl_det_y (det_h 6) %u / %.1f, _inl %u / %.1f. Frame sin, cos error max %.2e. Checksums det_y %.6f, inl %.6f",
+		info_println("ctl_bench: cycles min / mean: smol_ctl_frame %u / %.1f, smol_ctl_det_y (det_h 6, with h 3 and 9) %u / %.1f, _inl %u / %.1f. Frame sin, cos error max %.2e. Checksums det_y %.6f, inl %.6f",
 			(unsigned)fm[0], (double)fs[0] / n, (unsigned)fm[1], (double)fs[1] / n, (unsigned)fm[2], (double)fs[2] / n, e_max, y_sum, z_sum);
 	}
 	_k = k0;
@@ -1412,6 +1479,13 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	_k.j0 = m.j;
 	_k.j_on = c->j_adapt;
 	_k.emf_a = c->emf_a;
+	_k.o_on = c->off_est;
+	_k.o_g = CTL_DT / __builtin_fmaxf(c->off_tau, 0.01f);
+	const float o_wmin = CTL_TWO_PI * c->off_wmin;
+	_k.o_wl_m = (c->off_gate != 1) ? o_wmin : 0.0f;
+	_k.o_wl_r = (c->off_gate != 0) ? o_wmin : 0.0f;
+	_k.o_kp = (c->off_src == 4) ? _k.psi * CTL_FLOOP : 0.0f;
+	_k.r_inv = 1.0f / _k.r;
 	_k.j_gw = (c->j_gate > 0.0f) ? CTL_TWO_PI * c->j_gate : -1.0f;
 	_k.j_gbi = (c->j_gate > 0.0f) ? 1.0f / (CTL_TWO_PI * c->j_gate) : 1.0f;
 	_k.j_an2i = (c->j_an > 0.0f) ? 1.0f / ((CTL_TWO_PI * c->j_an) * (CTL_TWO_PI * c->j_an)) : 0.0f;
@@ -1421,6 +1495,10 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	_k.j_lo2 = c->j_lo * c->j_lo;
 	if (_design(&m, c, &_g, true, tag) != 0)
 		return -1;
+	// exact form of the current model (notes/stage2-lqg-plan.md 1.33): lf1 = l_ff (f_p + 1 - a) / b, lf2 = l_ff / b
+	_k.lf1 = c->l_ff * (_g.lq_f[1] + 1.0f - _g.ke_a) / _g.ke_b;
+	_k.lf2 = c->l_ff / _g.ke_b;
+	_k.lff_d = 2000.0f / CTL_FLOOP;
 	_k.drag_on = c->drag_ff;
 	_k.drag_c = m.tau_ci / _k.kt;
 	_k.stick = c->stick && c->drag_ff;
@@ -1449,6 +1527,8 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 		_k.h_b[h] = c->rip_ff ? m.rip_b[h] : 0.0f;
 		_k.h_a[h + 2] = c->det_ff ? m.det_a[h] : 0.0f;
 		_k.h_b[h + 2] = c->det_ff ? m.det_b[h] : 0.0f;
+		_k.h_a[h + 4] = c->det_ff ? m.dsub_a[h] : 0.0f;
+		_k.h_b[h + 4] = c->det_ff ? m.dsub_b[h] : 0.0f;
 	}
 	{
 		const double dph = (double)m.theta0 - (double)m.det_th0 / (2.0 * M_PI);
@@ -1458,6 +1538,17 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	}
 	_k.det_h = m.det_h;
 	_k.det_h4 = (m.det_h == 4u);
+	_k.det_sub = ((m.det_h % 2u) == 0u) && (m.det_h >= 6u);
+	_k.det_hs = m.det_h / 2u;
+	{
+		// harmonic numbers of h_a, h_b (smol_ctl_det_y): 1, 2, det_h, 2 det_h, det_h / 2, 3 det_h / 2 (the last 2 only with det_sub)
+		const float hn[6] = {1.0f, 2.0f, (float)m.det_h, 2.0f * (float)m.det_h, _k.det_sub ? 0.5f * (float)m.det_h : 0.0f, _k.det_sub ? 1.5f * (float)m.det_h : 0.0f};
+		const float kp = (float)_k.np / CTL_FLOOP;
+		for (int h = 0; h < 6; ++h) {
+			_k.hd_a[h] = hn[h] * kp * _k.h_a[h];
+			_k.hd_b[h] = -hn[h] * kp * _k.h_b[h];
+		}
+	}
 	_phase_consts();
 	return 0;
 }

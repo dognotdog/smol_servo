@@ -36,6 +36,12 @@
 #define FOC_TWO_PI (6.28318530718f)
 // counts per loop for 1 rad/s (1 / smol_ctl k_w): a multiplication, no division in the loop
 #define FOC_W_TO_V ((float)FOC_CPT / (FOC_TWO_PI * FOC_FLOOP))
+// reference plan (notes/stage2-lqg-plan.md 1.33): the trajectory runs FOC_LEAD loops ahead of the control. The control uses the entry of its own loop,
+// the inductive voltage feedforward also the next FOC_LEAD entries. Ring of 4 entries (index & 3).
+// FOC_LEAD 3: the position mode and the speed mode set the central differences of an entry when the next entry is written (M4 of servo-timing-analysis-2026-12-03.md),
+// thus the preview entries e1 and e2 are complete.
+#define FOC_LEAD 3u
+#define FOC_LEAD_NS ((uint32_t)((double)FOC_LEAD * 1.0e9 / (double)SMOL_SERVO_LOOP_FREQ_HZ + 0.5))
 // start: the same settle and baseline as the stage 2 tests (smol_motor_dyn.c: DYN_SETTLE_LOOPS)
 #define FOC_SETTLE_LOOPS (2200u)
 #define FOC_BASE_LOOPS (1000u)
@@ -100,6 +106,8 @@ static struct {
 	float jerk;
 	float follow;
 	float w_trip;
+	// central differences of w_ref and acc in the position mode and the speed mode (FOC_LEAD, servo-timing-analysis-2026-12-03.md M4)
+	bool cdiff;
 
 	// status window, loops
 	uint32_t win_loops;
@@ -112,6 +120,7 @@ static struct {
 	.jerk = 100000.0f,
 	.follow = 0.25f,
 	.w_trip = 8.0f,
+	.cdiff = true,
 	.win_loops = 2000u,
 };
 
@@ -147,6 +156,7 @@ static struct {
 	float jerk;
 	float follow;
 	float w_trip;
+	bool cdiff;
 } _k;
 
 // the shared controller (smol_ctl.h): parameters and state (short names in this file)
@@ -173,10 +183,14 @@ static volatile uint32_t _win_count;
 static volatile uint32_t _win_loops;
 
 // trace: x_ref, x (counts from the trace start, the estimate of this loop before the prediction: x = x_ref - ex), w (rad/s), i_q ref, i_q (A), J / J_0 (1 + delta, negative in the stick state of the filter),
-// the encoder angle (counts from the trace start, INL removed, at the encoder time: t_enc before x), the parts of i_q ref (A): acceleration feedforward, detent and ripple feedforward, friction feedforward, load estimate i_l.
+// the encoder angle (counts from the trace start, INL removed, at the encoder time: t_enc before x), the parts of i_q ref (A): acceleration feedforward, detent and ripple feedforward, friction feedforward, load estimate i_l,
+// i_d (A, the current filter, the same time as i_q), the measurement of terminals 0, 1, 2 (A, smol_ctl_state_t.tz: the z of the current filter, their sum is the sum of the 3 sense errors),
+// the compare values of terminals 0, 1, 2 at their samples of this loop (one column each, an integer: cc0 + 2048 cc1 + 4194304 ok, cc0 and cc1 of samples 0 and 1 (smol_isense_sel_t, 2047: off), ok: the valid samples, 1 sample 0, 2 sample 1),
+// the online offset estimate o1, o2 (A, fixed frame, smol_ctl_state_t, 0 with off_est 0),
+// the electrical angle at the mean sample time t_m of the terminal measurements (smol_ctl_state_t.tm_ph / 256, an integer: 2^24 = one electrical turn, absolute: theta0 removed).
 // i_q ref minus these parts is the LQR feedback (plus the hold integrator, if hold_ki > 0). Core 0 arms it, core 1 starts at the next setpoint (or at once) and records each _tr_dec-th loop.
 // Core 1 writes the sample of each loop (constant work, _trace_add): to slot _tr_n while the trace runs, else to the spare slot FOC_TRACE_N. Core 1 owns _tr_n (it sets 0 at the start).
-#define FOC_TRACE_COLS (11u)
+#define FOC_TRACE_COLS (21u)
 static float _tr[FOC_TRACE_N + 1][FOC_TRACE_COLS];
 static volatile bool _tr_arm;
 static volatile bool _tr_now;
@@ -209,11 +223,18 @@ static struct {
 	float iq_set;
 	float w_set;
 	int32_t xt;
-	// trajectory: reference position xr_i + xr_f (counts), speed v (counts per loop), acceleration of this loop (counts per loop^2)
+	// trajectory (FOC_LEAD loops ahead of the control): reference position xr_i + xr_f (counts), speed v (counts per loop), acceleration (counts per loop^2)
 	int32_t xr_i;
 	float xr_f;
 	float v;
 	float acc;
+	// reference of this loop (the entry of the plan ring for the control): position, speed, acceleration
+	int32_t xd_i;
+	float xd_f;
+	float vd;
+	float accd;
+	// plan ring: index of the entry of this loop
+	uint32_t rk;
 	// controller
 	float iq_last;
 	uint32_t sat;
@@ -226,6 +247,17 @@ static struct {
 	uint32_t tr_k;
 	int32_t tr_x0;
 } _s;
+
+// plan ring (see FOC_LEAD): the reference of each loop. t_mot, p_mot: the motion queue time and position (motion mode log).
+typedef struct {
+	int32_t xr_i;
+	float xr_f;
+	float v;
+	float acc;
+	uint32_t t_mot;
+	int64_t p_mot;
+} foc_ref_t;
+static foc_ref_t _rf[4];
 
 /**
  * Core 1 helpers (the same as smol_ctl.c)
@@ -308,10 +340,25 @@ static bool __not_in_flash_func(_settle_step)(uint32_t n, const float amps[SMOL_
 }
 
 // reference to the current estimate (start, and the mode changes): position = the estimated angle, speed = the estimated speed (limit v_max)
+// The plan entries of this loop and of the next loop: the estimate moved on at the speed v. The trajectory state: the reference of the next loop.
 static void __not_in_flash_func(_ref_to_est)(void) {
-	_s.xr_i = _cs.est_i;
-	_s.xr_f = _cs.est_f;
-	_s.v = _clampf(_cs.w * FOC_W_TO_V, _k.v_max);
+	const float v = _clampf(_cs.w * FOC_W_TO_V, _k.v_max);
+	for (uint32_t j = 0; j < FOC_LEAD; ++j) {
+		const float xf = _cs.est_f + (float)j * v;
+		int32_t ki = (int32_t)xf;
+		if (xf < (float)ki)
+			ki -= 1;
+		foc_ref_t* const e = &_rf[(_s.rk + j) & 3u];
+		e->xr_i = _cs.est_i + ki;
+		e->xr_f = xf - (float)ki;
+		e->v = v;
+		e->acc = 0.0f;
+		e->t_mot = 0u;
+		e->p_mot = 0;
+		_s.xr_i = e->xr_i;
+		_s.xr_f = e->xr_f;
+	}
+	_s.v = v;
 }
 
 // the setpoint of core 0, if a new one is complete. Returns true if a setpoint was applied.
@@ -426,7 +473,7 @@ static void __not_in_flash_func(_win_add)(float ex, float wm, float iq_ref, floa
 	// the end values: the values of the last loop of the window
 	wa[9] = (float)(_cs.est_i - _s.x0) + _cs.est_f;
 	wa[10] = (float)(_s.xt - _s.x0);
-	wa[11] = _s.v * (FOC_FLOOP / (float)FOC_CPT);
+	wa[11] = _s.vd * (FOC_FLOOP / (float)FOC_CPT);
 	wa[12] += i1;
 	wa[13] += i2;
 	wa[14] += _cs.kl;
@@ -449,13 +496,17 @@ static void __not_in_flash_func(_win_add)(float ex, float wm, float iq_ref, floa
 }
 
 // trace: the same work in each loop (see _tr). Slot n keeps the sample of the loop with tr_k == 0, then n advances.
-static void __not_in_flash_func(_trace_add)(float ex, float wm, float iq_ref, float iq, float i_a, float i_det, float i_fr) {
+static __force_inline uint32_t _tr_cc(uint32_t cc) {
+	return (cc < 2047u) ? cc : 2047u;
+}
+
+static void __not_in_flash_func(_trace_add)(float ex, float wm, float iq_ref, float iq, float i_a, float i_det, float i_fr, float id, const smol_isense_sel_t* sel) {
 	const uint32_t n = _tr_n;
 	const bool on = _s.tr_on;
 	float* const t = _tr[on ? n : FOC_TRACE_N];
 	// x of this loop (the same time as x_ref and ex): smol_ctl_control() ends with the prediction, so _cs.est_* is then the estimate of the next loop.
 	// In the speed and torque modes ex is 0 and x_ref is the estimate.
-	const float xr = (float)(_s.xr_i - _s.tr_x0) + _s.xr_f;
+	const float xr = (float)(_s.xd_i - _s.tr_x0) + _s.xd_f;
 	t[0] = xr;
 	t[1] = xr - ex;
 	t[2] = wm;
@@ -468,6 +519,17 @@ static void __not_in_flash_func(_trace_add)(float ex, float wm, float iq_ref, fl
 	t[8] = i_det;
 	t[9] = i_fr;
 	t[10] = _cs.kl;
+	t[11] = id;
+	t[12] = _cs.tz[0];
+	t[13] = _cs.tz[1];
+	t[14] = _cs.tz[2];
+	// exact in a float: the integer is less than 2^24
+#pragma GCC unroll 3
+	for (uint32_t p = 0; p < SMOL_SERVO_PHASES; ++p)
+		t[15u + p] = (float)(_tr_cc(sel->cc0[p]) | (_tr_cc(sel->cc[p][p]) << 11) | ((uint32_t)(sel->ok[p] & 3u) << 22));
+	t[18] = _cs.o1;
+	t[19] = _cs.o2;
+	t[20] = (float)(_cs.tm_ph >> 8);
 	const uint32_t k = _s.tr_k;
 	const uint32_t adv = (on && (k == 0u)) ? 1u : 0u;
 	_s.tr_k = (on && (k + 1u < _tr_dec)) ? (k + 1u) : 0u;
@@ -534,7 +596,7 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	int64_t p_mot = 0;
 	if (_s.mode == FOC_MOTION) {
 		// the motion queue at the state time of this loop (bus time)
-		t_mot = smol_usb_time_bus_ns32_safe(smol_servo_loop_wrap_clocks()) + (uint32_t)_ck.t_ref_ns;
+		t_mot = smol_usb_time_bus_ns32_safe(smol_servo_loop_start_clocks()) + (uint32_t)_ck.t_ref_ns + FOC_LEAD_NS;
 		float mv, ma;
 		smol_motion_step(t_mot, &p_mot, &mv, &ma);
 		const int64_t x = _s.org + p_mot;
@@ -543,20 +605,9 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 		_s.v = mv;
 		_s.acc = ma;
 		_s.xt = _s.xr_i;
-		ex = (float)(_s.xr_i - _cs.est_i) + (_s.xr_f - _cs.est_f);
-		if (_absf(ex) > _k.follow) {
-			_fault(FOC_FAULT_FOLLOW, ex, out);
-			return;
-		}
 	}
-	else if (_s.mode == FOC_POS) {
+	else if (_s.mode == FOC_POS)
 		_traj_step();
-		ex = (float)(_s.xr_i - _cs.est_i) + (_s.xr_f - _cs.est_f);
-		if (_absf(ex) > _k.follow) {
-			_fault(FOC_FAULT_FOLLOW, ex, out);
-			return;
-		}
-	}
 	else if (_s.mode == FOC_SPEED) {
 		// jerk limited ramp: the target acceleration at = sign(e) min(a_max, a_s), a_s: the acceleration that a ramp down with the jerk limit ends at w_set
 		// (discrete: the speed change of the ramp down from a is a^2 / 2j + a / 2). The acceleration moves to at by at most jerk per loop. The last step ends at w_set.
@@ -578,6 +629,43 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 		_s.xr_i = _cs.est_i;
 		_s.xr_f = _cs.est_f;
 	}
+	// plan ring: the new entry (FOC_LEAD loops ahead), the entry of this loop for the control, the next entries for the preview
+	const uint32_t rk = _s.rk;
+	{
+		foc_ref_t* const e = &_rf[(rk + FOC_LEAD) & 3u];
+		e->xr_i = _s.xr_i;
+		e->xr_f = _s.xr_f;
+		e->v = _s.v;
+		e->acc = _s.acc;
+		e->t_mot = t_mot;
+		e->p_mot = p_mot;
+		// central differences (M4). Position mode: x_n = x_n-1 + v_n, thus v_n is the speed at t_n - T/2 and acc_n = v_n - v_n-1 the acceleration at t_n - T.
+		// The entry before the new one gets w = (v_n-1 + v_n) / 2 and acc = acc_n. Speed mode: v_n is the speed at t_n, acc_n the change from t_n-1:
+		// the entry before gets acc = (acc_n-1 + acc_n) / 2. The motion mode has exact values.
+		foc_ref_t* const ep = &_rf[(rk + FOC_LEAD - 1u) & 3u];
+		const bool m_pos = _k.cdiff && (_s.mode == FOC_POS), m_spd = _k.cdiff && (_s.mode == FOC_SPEED);
+		const float vc = 0.5f * (ep->v + _s.v);
+		const float ac = 0.5f * (ep->acc + _s.acc);
+		ep->v = m_pos ? vc : ep->v;
+		ep->acc = m_pos ? _s.acc : (m_spd ? ac : ep->acc);
+	}
+	_s.rk = (rk + 1u) & 3u;
+	const foc_ref_t* const e0 = &_rf[rk];
+	const foc_ref_t* const e1 = &_rf[(rk + 1u) & 3u];
+	const foc_ref_t* const e2 = &_rf[(rk + 2u) & 3u];
+	const bool pos_ref = (_s.mode == FOC_MOTION) || (_s.mode == FOC_POS);
+	// speed and torque modes: the reference position is the estimate (ex 0)
+	_s.xd_i = pos_ref ? e0->xr_i : _cs.est_i;
+	_s.xd_f = pos_ref ? e0->xr_f : _cs.est_f;
+	_s.vd = e0->v;
+	_s.accd = e0->acc;
+	if (pos_ref) {
+		ex = (float)(_s.xd_i - _cs.est_i) + (_s.xd_f - _cs.est_f);
+		if (_absf(ex) > _k.follow) {
+			_fault(FOC_FAULT_FOLLOW, ex, out);
+			return;
+		}
+	}
 
 	// output frame of this loop, feedforward: detent and ripple (all modes). The module adds the friction (not in the torque mode), then the LQR law, the output and the Kalman prediction (smol_ctl.c).
 	SMOL_LOOP_GPIO_MARK();
@@ -585,18 +673,19 @@ void __not_in_flash_func(smol_foc_step)(const float amps[SMOL_SERVO_PHASES][2], 
 	const float y_det = smol_ctl_det_y();
 	SMOL_LOOP_GPIO_MARK();
 	const bool torque = (_s.mode == FOC_TORQUE);
-	const float w_ref = _s.v * _ck.k_w;
+	const float w_ref = _s.vd * _ck.k_w;
+	const float pv[4] = {e1->acc, e2->acc, e1->v * _ck.k_w, e2->v * _ck.k_w};
 	smol_ctl_res_t r;
-	smol_ctl_control(torque, _s.iq_set + y_det, _s.acc, ex, w_ref, y_det, out, &r);
+	smol_ctl_control(torque, _s.iq_set + y_det, _s.accd, ex, w_ref, y_det, pv, out, &r);
 	SMOL_LOOP_GPIO_MARK();
 	const float i_dem = r.i_dem;
 	_s.iq_last = i_dem;
 	_s.w_sat += r.sat ? 1u : 0u;
 
 	_win_add(ex, wm, i_dem, mi.iq, mi.id, r.um, mi.i1, mi.i2);
-	_trace_add(ex, wm, i_dem, mi.iq, r.i_a, y_det, r.i_fr);
+	_trace_add(ex, wm, i_dem, mi.iq, r.i_a, y_det, r.i_fr, mi.id, sel);
 	if (_s.mode == FOC_MOTION)
-		smol_motion_core1_log(t_mot, p_mot, ex, i_dem);
+		smol_motion_core1_log(e0->t_mot, e0->p_mot, ex, i_dem);
 	SMOL_LOOP_GPIO_MARK();
 }
 
@@ -617,8 +706,8 @@ static void _print_cfg(void) {
 		_lqg.lqr_i, _lqg.lqr_x, _lqg.lqr_w, _lqg.lqr_u, _lqg.kf_v, _lqg.kf_t, _lqg.kf_l, _lqg.kf_e, _lqg.kf_i, _lqg.kf_b, _lqg.kf_x, _lqg.kf_xs, _lqg.kf_j, _lqg.j_sd);
 	const char* i_src = "";
 	const float i_max = _i_max_eff(&i_src);
-	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, jerk %.0f rev/s^3, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_gate %.2f rev/s, emf_a %d, j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
-		i_max, i_src, _cfg.v_max, _cfg.a_max, _cfg.jerk, _cfg.follow, _cfg.w_trip, (int)_lqg.det_ff, (int)_lqg.rip_ff, (int)_lqg.drag_ff, (int)_lqg.j_adapt, (double)_lqg.j_gate, (int)_lqg.emf_a, (int)_lqg.j_cal, (double)_lqg.j_an, (double)_lqg.j_wth, (double)_lqg.j_ww, (double)_lqg.j_lo, (int)_lqg.stick, (double)_lqg.stick_k, (double)_lqg.stick_y, (double)_lqg.hold_ki, (double)_lqg.hold_tau, (double)_lqg.hold_tol, (int)_lqg.pulse, (double)_lqg.pulse_k, (double)_lqg.pulse_tol, (double)_lqg.pulse_ms, (int)_lqg.i_delay, (int)_lqg.skew, (int)_lqg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
+	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, jerk %.0f rev/s^3, cdiff %d, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_gate %.2f rev/s, emf_a %d, l_ff %.2f, off_est %d (tau %.2f s, from %.1f Hz el., gate %d, src %d), j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
+		i_max, i_src, _cfg.v_max, _cfg.a_max, _cfg.jerk, (int)_cfg.cdiff, _cfg.follow, _cfg.w_trip, (int)_lqg.det_ff, (int)_lqg.rip_ff, (int)_lqg.drag_ff, (int)_lqg.j_adapt, (double)_lqg.j_gate, (int)_lqg.emf_a, (double)_lqg.l_ff, (int)_lqg.off_est, (double)_lqg.off_tau, (double)_lqg.off_wmin, _lqg.off_gate, _lqg.off_src, (int)_lqg.j_cal, (double)_lqg.j_an, (double)_lqg.j_wth, (double)_lqg.j_ww, (double)_lqg.j_lo, (int)_lqg.stick, (double)_lqg.stick_k, (double)_lqg.stick_y, (double)_lqg.hold_ki, (double)_lqg.hold_tau, (double)_lqg.hold_tol, (int)_lqg.pulse, (double)_lqg.pulse_k, (double)_lqg.pulse_tol, (double)_lqg.pulse_ms, (int)_lqg.i_delay, (int)_lqg.skew, (int)_lqg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
 }
 
 static int _prepare(void) {
@@ -673,6 +762,7 @@ static int _prepare(void) {
 	_k.jerk = (_cfg.jerk > 0.0f) ? (_cfg.jerk * (float)FOC_CPT / (FOC_FLOOP * FOC_FLOOP * FOC_FLOOP)) : (2.0f * _k.a_max);
 	_k.follow = _cfg.follow * (float)FOC_CPT;
 	_k.w_trip = FOC_TWO_PI * _cfg.w_trip;
+	_k.cdiff = _cfg.cdiff;
 	memset(&_s, 0, sizeof(_s));
 	smol_ctl_reset();
 	memset(_win_f, 0, sizeof(_win_f));
@@ -776,7 +866,7 @@ static void _core0_run(void) {
 		const uint32_t nt = _tr_n;
 		for (uint32_t k = 0; (k < 32u) && (_dump_i < nt); ++k, _dump_i += _dump_step) {
 			const float* const tp = _tr[_dump_i];
-			info_println("foc: trace %4" PRIu32 " %.2f %.2f %.3f %.4f %.4f %.4f %.2f %.4f %.4f %.4f %.4f", _dump_i, tp[0], tp[1], tp[2], tp[3], tp[4], tp[5], tp[6], tp[7], tp[8], tp[9], tp[10]);
+			info_println("foc: trace %4" PRIu32 " %.2f %.2f %.3f %.4f %.4f %.4f %.2f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.0f %.0f %.0f %.4f %.4f %.0f", _dump_i, tp[0], tp[1], tp[2], tp[3], tp[4], tp[5], tp[6], tp[7], tp[8], tp[9], tp[10], tp[11], tp[12], tp[13], tp[14], tp[15], tp[16], tp[17], tp[18], tp[19], tp[20]);
 		}
 		if (_dump_i >= nt) {
 			_dumping = false;
@@ -883,6 +973,7 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "v_max") && (v > 0.0)) _cfg.v_max = (float)v;
 	else if (!strcmp(name, "a_max") && (v > 0.0)) _cfg.a_max = (float)v;
 	else if (!strcmp(name, "jerk") && (v >= 0.0)) _cfg.jerk = (float)v;
+	else if (!strcmp(name, "cdiff")) _cfg.cdiff = (v != 0.0);
 	else if (!strcmp(name, "follow") && (v > 0.0)) _cfg.follow = (float)v;
 	else if (!strcmp(name, "w_trip") && (v > 0.0)) _cfg.w_trip = (float)v;
 	else if (!strcmp(name, "det_ff")) _lqg.det_ff = (v != 0.0);
@@ -890,6 +981,12 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "drag_ff")) _lqg.drag_ff = (v != 0.0);
 	else if (!strcmp(name, "j_adapt")) _lqg.j_adapt = (v != 0.0);
 	else if (!strcmp(name, "emf_a")) _lqg.emf_a = (v != 0.0);
+	else if (!strcmp(name, "l_ff") && (v >= 0.0)) _lqg.l_ff = (float)v;
+	else if (!strcmp(name, "off_est")) _lqg.off_est = (v != 0.0);
+	else if (!strcmp(name, "off_tau") && (v >= 0.01)) _lqg.off_tau = (float)v;
+	else if (!strcmp(name, "off_wmin") && (v >= 0.0)) _lqg.off_wmin = (float)v;
+	else if (!strcmp(name, "off_gate") && ((v == 0.0) || (v == 1.0) || (v == 2.0))) _lqg.off_gate = (int)v;
+	else if (!strcmp(name, "off_src") && ((v == 0.0) || (v == 4.0))) _lqg.off_src = (int)v;
 	else if (!strcmp(name, "j_gate") && (v >= 0.0)) _lqg.j_gate = (float)v;
 	else if (!strcmp(name, "j_cal")) _lqg.j_cal = (v != 0.0);
 	else if (!strcmp(name, "j_an") && (v >= 0.0)) _lqg.j_an = (float)v;
@@ -975,6 +1072,8 @@ bool smol_foc_command(const char* cmd, const char* args) {
 		float j, sd;
 		smol_ctl_j_est(&j, &sd);
 		info_println("foc: J estimate: J %.1f g cm^2, sd %.1f (start %.1f)%s", j, sd, 1e7f * _ck.j0, _ck.j_on ? "" : " (j_adapt 0: off)");
+		if (_ck.o_on)
+			info_println("foc: offset estimate: o1 %+.1f o2 %+.1f mA (fixed frame), terminals %+.1f %+.1f %+.1f mA", 1e3 * (double)_cs.o1, 1e3 * (double)_cs.o2, 1e3 * (double)_cs.oc[0], 1e3 * (double)_cs.oc[1], 1e3 * (double)_cs.oc[2]);
 		if (_ck.stick)
 			info_println("foc: stick state: %s, %" PRIu32 " entries, %.2f s in the stick state, hold integrator %.1f mA", _cs.stk ? "stick" : "slip", _cs.stk_n, (double)_cs.stk_l / FOC_FLOOP, 1e3 * (double)_cs.i_h);
 		if (_ck.pls)
@@ -1037,7 +1136,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 		_dump_step = (v[0] >= 1.0) ? (uint32_t)v[0] : 1u;
 		_dump_i = 0;
 		_dumping = true;
-		info_println("foc: trace: %" PRIu32 " samples, each %.2f ms: index x_ref x (counts) w (rad/s) i_q_ref i_q (A) J/J_0 enc (counts, t_enc before x) i_acc i_det i_fric i_load (A)", (uint32_t)_tr_n, 1e3 * (double)_tr_dec / (double)FOC_FLOOP);
+		info_println("foc: trace: %" PRIu32 " samples, each %.2f ms: index x_ref x (counts) w (rad/s) i_q_ref i_q (A) J/J_0 enc (counts, t_enc before x) i_acc i_det i_fric i_load i_d z_0 z_1 z_2 (A) cc_0 cc_1 cc_2 (cc0 + 2048 cc1 + 4194304 ok) o1 o2 (A) th_m (2^24 per el. turn)", (uint32_t)_tr_n, 1e3 * (double)_tr_dec / (double)FOC_FLOOP);
 	}
 	else if (!strcmp(cmd, "foc_param")) {
 		_print_cfg();
@@ -1048,7 +1147,7 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			return true;
 		}
 		if (_set_cfg(args) != 0)
-			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_e|kf_i|kf_b|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|jerk|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|j_gate|emf_a|j_cal|j_an|j_wth|j_ww|j_lo|stick|stick_k|stick_y|hold_ki|hold_tau|hold_tol|pulse|pulse_k|pulse_tol|pulse_ms|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, rev/s^3, 0/1, ms)");
+			warn_println("usage: foc_set <lqr_i|lqr_x|lqr_w|lqr_u|kf_v|kf_t|kf_l|kf_e|kf_i|kf_b|kf_x|kf_xs|kf_j|j_sd|i_max|v_max|a_max|jerk|cdiff|follow|w_trip|det_ff|rip_ff|drag_ff|j_adapt|j_gate|emf_a|l_ff|off_est|off_tau|off_wmin|off_gate|off_src|j_cal|j_an|j_wth|j_ww|j_lo|stick|stick_k|stick_y|hold_ki|hold_tau|hold_tol|pulse|pulse_k|pulse_tol|pulse_ms|i_delay|skew|pwm_rip|win_ms> <value> (A, counts, us, rev/s, V, A/sqrt(s), rev, rev/s^2, rev/s^3, 0/1, ms)");
 		else
 			_print_cfg();
 	}

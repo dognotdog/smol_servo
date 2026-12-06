@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 // the size of the largest user (smol_motor_dyn.c, dyn_mem_t): each user checks it with _Static_assert
-#define SMOL_CAL_MEM_BYTES (158240u)
+#define SMOL_CAL_MEM_BYTES (160544u)
 
 typedef enum {
 	SMOL_CAL_MEM_NONE = 0,

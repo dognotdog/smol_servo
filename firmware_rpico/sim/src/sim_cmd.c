@@ -303,6 +303,16 @@ int sim_command(char* line) {
 	else if (0 == strcmp(cmd, "cal_load")) {
 		smol_isense_cal_load();
 	}
+	else if (0 == strcmp(cmd, "cal_use")) {
+		// as the console: cal_use [0|1], the offset table in the loop on or off (not while the FOC runs)
+		if (args[0] != 0) {
+			if (((args[0] != '0') && (args[0] != '1')) || (args[1] != 0))
+				return -1;
+			if (0 != smol_servo_loop_set_isense_table(args[0] == '1'))
+				warn_println("cal_use: not while the FOC runs (stop first)");
+		}
+		info_println("isense cal: table in the loop %s (table %s)", smol_servo_loop_isense_table() ? "on" : "off (zero calibration only)", smol_servo_loop_isense_table_ready() ? "loaded" : "not loaded");
+	}
 	else if (0 == strcmp(cmd, "fs_put") || 0 == strcmp(cmd, "fs_get")) {
 		char a[256], b[256];
 		if (2 != sscanf(args, "%255s %255s", a, b))

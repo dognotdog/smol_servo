@@ -28,6 +28,8 @@ static uint32_t _loop_irq_number = -1;
 
 static int _timer1_sample_dma_channel = -1;
 static uint32_t _timer1_sample_dma_buf[1] __aligned(4);
+// the DMA stamp at the start of the current loop (smol_servo_loop_start_clocks)
+static uint32_t _loop_start_clocks;
 
 
 static inline void irq_set_pending_fast(uint num) {
@@ -109,6 +111,8 @@ static float _cal_zero16[SMOL_SERVO_PHASES][2];
 static float _cal_amps_per_c16 = 0.0f;
 // the offset table is in the loop form (smol_isense_cal_fold): the knots hold zero + table. Else the loop uses the zero knot only.
 static volatile bool _cal_tab = false;
+// console cal_use: the table on (default) or off. Core 0 writes it only while the loop is not in CONTROL.
+static volatile bool _cal_use = true;
 
 /**
  * Core 0, only while no bridge state runs: the offset table (smol_isense_cal.h) to the loop form with the zero calibration (zero + table value in 1/16 ADC counts), and the zero knot.
@@ -126,6 +130,21 @@ static void _cal_fold(void) {
 
 void smol_servo_loop_isense_table_changed(void) {
 	_cal_fold();
+}
+
+int smol_servo_loop_set_isense_table(bool on) {
+	if (_state == SMOL_LOOP_CONTROL)
+		return -1;
+	_cal_use = on;
+	return 0;
+}
+
+bool smol_servo_loop_isense_table(void) {
+	return _cal_use;
+}
+
+bool smol_servo_loop_isense_table_ready(void) {
+	return _cal_tab;
 }
 
 // valid current samples of this loop (smol_isense_sel.h), from the cc history before the push of this loop
@@ -153,6 +172,7 @@ static inline __attribute__((always_inline)) void __not_in_flash_func(_isense_pa
 		const uint32_t cc1 = h1[p], cc0 = h3[p][p];
 		for (size_t q = 0; q < SMOL_SERVO_PHASES; ++q)
 			sel->cc[p][q] = h1[q];
+		sel->cc0[p] = (uint16_t)cc0;
 		sel->ok[p] = smol_isense_sel_cc(cc0, cc1);
 		const bool on = table && (cc0 != ISENSE_CC_OFF) && (cc1 != ISENSE_CC_OFF);
 #pragma GCC unroll 2
@@ -184,6 +204,7 @@ static void __no_inline_not_in_flash_func(_bench_old)(const uint16_t h[3][SMOL_S
 		const uint16_t cc_prev = h[2][p][p];
 		for (size_t q = 0; q < SMOL_SERVO_PHASES; ++q)
 			sel->cc[p][q] = h1[q];
+		sel->cc0[p] = cc_prev;
 		sel->ok[p] = smol_isense_sel_cc(cc_prev, cc);
 	}
 	for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
@@ -440,6 +461,7 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	smol_adc_get_isense_counts(isense_counts);
 
 	uint32_t now_clocks = _timer1_sample_dma_buf[0];
+	_loop_start_clocks = now_clocks;
 
 	uint32_t mag_reading_values[2];
 	smol_mag_get_reading_values(mag_reading_values);
@@ -462,10 +484,10 @@ void __not_in_flash_func(smol_servo_loop_irq_handler)(void) {
 	}
 	smol_loop_state_t state = _state;
 	// the valid current samples of this loop (all states that switch the bridge use them) and the corrected current samples, for all later stages.
-	// No offset table in the id_cal sweep (it measures the table).
+	// No offset table in the id_cal sweep (it measures the table), and not after cal_use 0.
 	float amps[SMOL_SERVO_PHASES][2];
 	const uint32_t w = _cc_w;
-	_isense_pass(_cc_ring[w], _cc_ring[(w == 2u) ? 0u : w + 1u], isense_counts, _cal_tab && ((state != SMOL_LOOP_MOTOR_ID) || smol_motor_id_uses_isense_cal()), &_isense_sel, amps);
+	_isense_pass(_cc_ring[w], _cc_ring[(w == 2u) ? 0u : w + 1u], isense_counts, _cal_tab && _cal_use && ((state != SMOL_LOOP_MOTOR_ID) || smol_motor_id_uses_isense_cal()), &_isense_sel, amps);
 	if ((state == SMOL_LOOP_MOTOR_ID) || (state == SMOL_LOOP_CONTROL))
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p)
 			_sel_n[p][_isense_sel.ok[p]] += 1u;
@@ -594,6 +616,10 @@ void smol_servo_loop_print_end_delay(void) {
 
 uint32_t __not_in_flash_func(smol_servo_loop_wrap_clocks)(void) {
 	return *(volatile uint32_t*)&_timer1_sample_dma_buf[0];
+}
+
+uint32_t __not_in_flash_func(smol_servo_loop_start_clocks)(void) {
+	return _loop_start_clocks;
 }
 
 #define LOOP_CLK_HZ ((double)SMOL_SERVO_LOOP_FREQ_HZ * (double)SMOL_SERVO_LOOP_PERIOD_CLOCKS)

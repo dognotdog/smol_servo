@@ -281,14 +281,14 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 	}
 	else if (0 == strcmp("id_cal", cmd)) {
 		// id_cal [lo_cc] [hi_cc] [loops_per_cc] [warm_s] [warm_cc] [off_phase], defaults 25 1225 100 10 625 3: calibration sweep up and down in one run, all 3 terminals at the same duty. The rotor must not turn.
-		// off_phase 0..2: that half bridge is off (floating terminal), the other 2 switch, no table file.
+		// off_phase 0..2: that half bridge is off (floating terminal), the other 2 switch, no table file. off_phase 4: all 3 switch, no table file (the table in use stays).
 		unsigned long v[6] = {25, 1225, 100, 10, 625, 3};
 		char* p = args;
 		for (size_t i = 0; i < 6 && *p; ++i) {
 			char* end = NULL;
 			v[i] = strtoul(p, &end, 10);
 			if (end == p) {
-				warn_println("usage: id_cal [lo_cc 0..1250] [hi_cc] [loops_per_cc] [warm_s] [warm_cc] [off_phase 0..2]");
+				warn_println("usage: id_cal [lo_cc 0..1250] [hi_cc] [loops_per_cc] [warm_s] [warm_cc] [off_phase 0..2 off, 3 save the table, 4 no table file]");
 				return;
 			}
 			p = end;
@@ -419,6 +419,20 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 	}
 	else if (0 == strcmp("cal_load", cmd)) {
 		smol_isense_cal_load();
+	}
+	else if (0 == strcmp("cal_use", cmd)) {
+		// cal_use [0|1]: the current sense offset table in MOTOR_ID and CONTROL on (1, default) or off (0: the zero calibration only). Not while the FOC runs.
+		if (args[0] != 0) {
+			if (((args[0] != '0') && (args[0] != '1')) || (args[1] != 0)) {
+				warn_println("usage: cal_use [0|1]");
+				return;
+			}
+			if (0 != smol_servo_loop_set_isense_table(args[0] == '1')) {
+				warn_println("cal_use: not while the FOC runs (stop first)");
+				return;
+			}
+		}
+		info_println("isense cal: table in the loop %s (table %s)", smol_servo_loop_isense_table() ? "on" : "off (zero calibration only)", smol_servo_loop_isense_table_ready() ? "loaded" : "not loaded");
 	}
 	else {
 		warn_println("unknown command: %s", cmd);

@@ -227,8 +227,10 @@ static struct {
 	uint32_t ta, tb, ts, tc;
 	// power and torque factor of the frame: 1 (2-phase), 1.5 (3-phase)
 	float kp;
-	// detent harmonic (float of _p.det_h)
+	// detent harmonic (float of _p.det_h). det_sub: an even det_h >= 6, the speed levels also fit det_h / 2 (det_hs) and 3 det_h / 2.
 	float det_h;
+	bool det_sub;
+	float det_hs;
 	float cc_per_v;
 	float ulim;
 	// terminal current abort limit, A (see DYN_ABORT_A)
@@ -324,8 +326,8 @@ typedef struct {
 	float wiq, wid, iqn;
 	// sum of w^2 (L_q ramps)
 	float w2;
-	// detent (speed levels): sums of w i_q sin, w i_q cos of the detent harmonics h and 2h, and of w^3 sin, w^3 cos (the J term without dw/dt, see _eval_speed)
-	float hs[2], hc[2], w3s[2], w3c[2];
+	// detent (speed levels): sums of w i_q sin, w i_q cos of the detent harmonics h, 2h, h / 2, 3h / 2 (the last two only with det_sub), and of w^3 sin, w^3 cos (the J term without dw/dt, see _eval_speed)
+	float hs[4], hc[4], w3s[4], w3c[4];
 	// whole turns window (seg turns > 0): started, done, encoder angle at the start
 	bool acc_on, acc_done;
 	int32_t acc_ang0;
@@ -651,20 +653,31 @@ static float __not_in_flash_func(_e_phase)(float adv_s) {
 }
 
 // detent torque current (A) at the filtered angle, advanced by adv_s. 0 without a spin result.
-// sin and cos of the detent harmonics h (sc[0], sc[1]) and 2h (sc[2], sc[3]) at the rotor angle phi (electrical, from det_th0) plus the advance adv_s (s)
-static void __not_in_flash_func(_det_sc)(float adv_s, float sc[4]) {
+// sin and cos of the detent harmonics h (sc[0], sc[1]), 2h (sc[2], sc[3]), h / 2 (sc[4], sc[5]) and 3h / 2 (sc[6], sc[7], both 0 without det_sub)
+// at the rotor angle phi (electrical, from det_th0) plus the advance adv_s (s). One _sincos call: with det_sub at h / 2, the others from the double angles and the angle sum.
+static void __not_in_flash_func(_det_sc)(float adv_s, float sc[8]) {
 	const uint32_t mi = (uint32_t)_d.est_i & 0x3fffu;
 	const uint32_t x = (_p.np * mi) & 0x3fffu;
 	const float ph = ((float)x + (float)_p.np * (_d.est_f + _d.w * adv_s * DYN_FLOOP)) * (1.0f / (float)DYN_CPT) - _k.det_th0_rev;
-	float s4, c4;
-	_sincos(_k.det_h * _wrap1(ph), &s4, &c4);
+	float s4, c4, s3 = 0.0f, c3 = 0.0f;
+	if (_k.det_sub) {
+		_sincos(_k.det_hs * _wrap1(ph), &s3, &c3);
+		s4 = 2.0f * s3 * c3;
+		c4 = c3 * c3 - s3 * s3;
+	}
+	else
+		_sincos(_k.det_h * _wrap1(ph), &s4, &c4);
 	sc[0] = s4;
 	sc[1] = c4;
 	sc[2] = 2.0f * s4 * c4;
 	sc[3] = c4 * c4 - s4 * s4;
+	sc[4] = s3;
+	sc[5] = c3;
+	sc[6] = s3 * c4 + c3 * s4;
+	sc[7] = c3 * c4 - s3 * s4;
 }
 
-static float __not_in_flash_func(_det_y_sc)(const float sc[4]) {
+static float __not_in_flash_func(_det_y_sc)(const float sc[8]) {
 	if (!_k.det_on)
 		return 0.0f;
 	return _k.det_a[0] * sc[0] + _k.det_b[0] * sc[1] + _k.det_a[1] * sc[2] + _k.det_b[1] * sc[3];
@@ -673,7 +686,7 @@ static float __not_in_flash_func(_det_y_sc)(const float sc[4]) {
 static float __not_in_flash_func(_det_y)(float adv_s) {
 	if (!_k.det_on)
 		return 0.0f;
-	float sc[4];
+	float sc[8];
 	_det_sc(adv_s, sc);
 	return _det_y_sc(sc);
 }
@@ -1136,7 +1149,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), we, _c.id_ref + sg->id_ref, iq_ref, true, &u1, &u2, &dq);
 	_out_uv(out, u1, u2, we);
 	// the torque current without the detent part (the means then need no complete detent periods), the detent at the time of the current samples
-	float dsc[4];
+	float dsc[8];
 	_det_sc(_k.t_cur, dsc);
 	const float iq_net = dq.iq - _det_y_sc(dsc);
 	const uint32_t k = _d.seg_n;
@@ -1228,7 +1241,7 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 		ac->w2 += wm * wm;
 		ac->iqn += iq_net;
 		const float w3 = wm * wm * wm;
-		for (size_t h = 0; h < 2u; ++h) {
+		for (size_t h = 0; h < 4u; ++h) {
 			ac->hs[h] += wq * dsc[2u * h];
 			ac->hc[h] += wq * dsc[2u * h + 1u];
 			ac->w3s[h] += w3 * dsc[2u * h];
@@ -1320,7 +1333,7 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 	const float we = (float)_p.np * wm;
 	_current_loop(i1, i2, _e_phase(_k.t_cur), _e_phase(_k.t_out), we, 0.0f, iq_ref, true, &u1, &u2, &dq);
 	_out_uv(out, u1, u2, we);
-	float dsc[4];
+	float dsc[8];
 	_det_sc(_k.t_cur, dsc);
 	const float iq_net = dq.iq - _det_y_sc(dsc);
 	// encoder noise at rest: second differences over the window length in the hold
@@ -1533,6 +1546,9 @@ static struct {
 	// harmonics 1 and 2 per electrical period of the same torque current (the same phi). Only the FOC servo uses them (smol_motor_dyn_get_param), not the tests here.
 	float rip_a[2];
 	float rip_b[2];
+	// detent sub-harmonics det_h / 2 and 3 det_h / 2 (same phi, only for an even det_h >= 6, else 0): from the spin test, then from the speed levels. Only the FOC servo uses them, not the tests here.
+	float dsub_a[2];
+	float dsub_b[2];
 	// friction current of the spin test (A): the start current of the J pulses
 	float spin_fric;
 	// k_t (N m/A) of the J measurement (J pulses, speed ramps): a new psi_m scales J (J / k_t is the measured value). 0: J from dyn_set (kg m^2)
@@ -1763,6 +1779,8 @@ static int _prepare_common(dyn_mode_t mode) {
 	_p.vbus = vb;
 	_k.three = (_p.phases == 3u);
 	_k.det_h = (float)_p.det_h;
+	_k.det_sub = ((_p.det_h % 2u) == 0u) && (_p.det_h >= 6u);
+	_k.det_hs = (float)(_p.det_h / 2u);
 	_k.cc_per_v = DYN_CC_FULL / vb;
 	if (_k.three) {
 		_k.ta = 0u;
@@ -2638,8 +2656,11 @@ static bool _eval_spin(void) {
 	}
 	// pass 2: harmonics of the mean torque current (detent) on the angle without the INL
 	const int dh = (int)_p.det_h;
-	const int harm_e[4] = {1, 2, dh, 2 * dh};
-	double ha[4] = {0}, hb[4] = {0};
+	// the sub-harmonics dh / 2 and 3 dh / 2 only for an even dh >= 6 (dh 4: dh / 2 is the ripple harmonic 2)
+	const bool dsub = ((dh % 2) == 0) && (dh >= 6);
+	const int nh = dsub ? 6 : 4;
+	const int harm_e[6] = {1, 2, dh, 2 * dh, dh / 2, 3 * dh / 2};
+	double ha[6] = {0}, hb[6] = {0};
 	// detent amplitude (det_h per electrical period) in each electrical period
 	// static: the core 0 stack is 4 KB (PICO_STACK_SIZE), an overflow goes into the core 1 stack
 	static double pa[64], pb[64], pn[64];
@@ -2653,7 +2674,7 @@ static bool _eval_spin(void) {
 		double phm = 2.0 * M_PI * ((double)k + 0.5) / (double)DYN_BINS;
 		phm -= 2.0 * M_PI / (double)DYN_CPT * (inl[0] * cos(phm) + inl[1] * sin(phm) + inl[2] * cos(2.0 * phm) + inl[3] * sin(2.0 * phm) + inl[4] * cos(4.0 * phm) + inl[5] * sin(4.0 * phm));
 		const double the = np * phm - th0;
-		for (int h = 0; h < 4; ++h) {
+		for (int h = 0; h < nh; ++h) {
 			ha[h] += y * sin(harm_e[h] * the);
 			hb[h] += y * cos(harm_e[h] * the);
 		}
@@ -2671,7 +2692,7 @@ static bool _eval_spin(void) {
 	_res.spin_fric = (float)fabs(i_fric);
 	info_println("motor dyn: spin: theta0 %.2f deg el. (before %.2f), mean i_q forward %.2f mA, back %.2f mA: friction %.2f mA = %.3f mN m (k_t %.4f N m/A from psi %.2f mWb), offset %.2f mA",
 		th0 * 180.0 / M_PI, 360.0 * (double)_p.theta0, 1e3 * iqm[0], 1e3 * iqm[1], 1e3 * i_fric, 1e3 * kt * i_fric, kt, 1e3 * (double)_p.psi, 0.5e3 * (iqm[0] + iqm[1]));
-	for (int h = 0; h < 4; ++h) {
+	for (int h = 0; h < nh; ++h) {
 		const double a = 2.0 * ha[h] / nb, b = 2.0 * hb[h] / nb;
 		const double amp = sqrt(a * a + b * b);
 		double thd = atan2(-b, a) / harm_e[h] * 180.0 / M_PI;
@@ -2713,6 +2734,8 @@ static bool _eval_spin(void) {
 		_res.det_b[h] = (float)(2.0 * hb[h + 2] / nb);
 		_res.rip_a[h] = (float)(2.0 * ha[h] / nb);
 		_res.rip_b[h] = (float)(2.0 * hb[h] / nb);
+		_res.dsub_a[h] = dsub ? (float)(2.0 * ha[h + 4] / nb) : 0.0f;
+		_res.dsub_b[h] = dsub ? (float)(2.0 * hb[h + 4] / nb) : 0.0f;
 	}
 	_res.det_th0 = (float)th0;
 	_res.det_h = _p.det_h;
@@ -2726,7 +2749,9 @@ static bool _eval_spin(void) {
  * Detent from the speed levels (core 0). For each level, over whole turns (angle weight dtheta = w dt):
  * a_h = 2 <c(phi) sin(h phi) w> / <w>, b_h = 2 <c(phi) cos(h phi) w> / <w>, c = i_q - J dw/dt / k_t: the torque current of the detent.
  * The friction and the mean of the J term are 0 over whole turns. The J term without dw/dt: the integral of dw/dt w sin(h phi) dt = -(h np / 2) integral of w^3 cos(h phi) dt.
- * Sets _res.det_a, _res.det_b (J from _p.j) if no test i_d, and a spin result (det_th0) exists. Also prints the fit with J free (harmonic h only).
+ * Sets _res.det_a, _res.det_b (J from _p.j) if no test i_d, and a spin result (det_th0) exists. With det_sub also _res.dsub_a, _res.dsub_b (h / 2, 3h / 2).
+ * The speed levels have the current in q (as the FOC servo). The spin test has 1 A, mostly in d: on board 2 its h 3 does not agree with the FOC servo (notes/stage2-lqg-plan.md 1.30).
+ * Also prints the fit with J free (harmonic h only).
  */
 static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all) {
 	if (!_res.spin_valid)
@@ -2747,6 +2772,8 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 	}
 	static double ar[DYN_SEG_MAX][2], br[DYN_SEG_MAX][2], xa[DYN_SEG_MAX][2], xb[DYN_SEG_MAX][2];
 	double am[2] = {0, 0}, bm[2] = {0, 0};
+	// sub-harmonics h / 2 and 3h / 2 (only with det_sub): means and the sums of the squares (no per-level arrays)
+	double as[2] = {0, 0}, bs[2] = {0, 0}, ss[2] = {0, 0};
 	for (size_t i = 0; i < n; ++i) {
 		const dyn_seg_acc_t* a = &_acc[sidx[i]];
 		const double sw = (double)a->w;
@@ -2758,11 +2785,22 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 			xb[i][h] = 2.0 * kh * np / (2.0 * kt) * (double)a->w3s[h] / sw;
 			am[h] += ar[i][h] + j * xa[i][h];
 			bm[h] += br[i][h] - j * xb[i][h];
+			if (_k.det_sub) {
+				const double ks = (double)_k.det_hs * (double)(2 * h + 1);
+				const double av = 2.0 * (double)a->hs[h + 2] / sw + j * 2.0 * ks * np / (2.0 * kt) * (double)a->w3c[h + 2] / sw;
+				const double bv = 2.0 * (double)a->hc[h + 2] / sw - j * 2.0 * ks * np / (2.0 * kt) * (double)a->w3s[h + 2] / sw;
+				as[h] += av;
+				bs[h] += bv;
+				ss[h] += av * av + bv * bv;
+			}
 		}
 	}
 	for (int h = 0; h < 2; ++h) {
 		am[h] /= (double)n;
 		bm[h] /= (double)n;
+		as[h] /= (double)n;
+		bs[h] /= (double)n;
+		ss[h] = sqrt(fmax(ss[h] / (double)n - as[h] * as[h] - bs[h] * bs[h], 0.0));
 	}
 	info_println("motor dyn: speed: detent torque current (J %.3g kg m^2): level  w rev/s  h %u: amplitude mA, phase deg (of the h phi frame), J part mA  h %u: amplitude mA, phase deg", j, (unsigned)_p.det_h, 2u * (unsigned)_p.det_h);
 	double sd = 0;
@@ -2800,6 +2838,13 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 	info_println("motor dyn: speed: detent mean: h %u %.2f mA, phase %+.1f deg, sd of the levels %.2f mA; h %u %.2f mA, phase %+.1f deg. Spin test: h %u %.2f mA, phase %+.1f deg",
 		(unsigned)_p.det_h, 1e3 * hypot(am[0], bm[0]), atan2(bm[0], am[0]) * 180.0 / M_PI, 1e3 * sd, 2u * (unsigned)_p.det_h, 1e3 * hypot(am[1], bm[1]), atan2(bm[1], am[1]) * 180.0 / M_PI,
 		(unsigned)_p.det_h, 1e3 * hypot(a0, b0), atan2(b0, a0) * 180.0 / M_PI);
+	if (_k.det_sub) {
+		const double hs = (double)_k.det_hs;
+		info_println("motor dyn: speed: detent sub-harmonics mean: h %.0f %.2f mA, phase %+.1f deg, sd of the levels %.2f mA; h %.0f %.2f mA, phase %+.1f deg, sd %.2f mA. Spin test: h %.0f %.2f mA, phase %+.1f deg; h %.0f %.2f mA, phase %+.1f deg",
+			hs, 1e3 * hypot(as[0], bs[0]), atan2(bs[0], as[0]) * 180.0 / M_PI, 1e3 * ss[0], 3.0 * hs, 1e3 * hypot(as[1], bs[1]), atan2(bs[1], as[1]) * 180.0 / M_PI, 1e3 * ss[1],
+			hs, 1e3 * hypot((double)_res.dsub_a[0], (double)_res.dsub_b[0]), atan2((double)_res.dsub_b[0], (double)_res.dsub_a[0]) * 180.0 / M_PI,
+			3.0 * hs, 1e3 * hypot((double)_res.dsub_a[1], (double)_res.dsub_b[1]), atan2((double)_res.dsub_b[1], (double)_res.dsub_a[1]) * 180.0 / M_PI);
+	}
 	// only the plain speed levels set the detent: not at a test i_d, not the level pairs at +-i_d (speed levels with L)
 	if ((_c.id_ref != 0.0f) || (_c.l_id > 0.0f))
 		return false;
@@ -2810,6 +2855,8 @@ static bool _detent_from_speed(double kt, size_t n_all, const uint32_t* sidx_all
 	for (int h = 0; h < 2; ++h) {
 		_res.det_a[h] = (float)am[h];
 		_res.det_b[h] = (float)bm[h];
+		_res.dsub_a[h] = _k.det_sub ? (float)as[h] : 0.0f;
+		_res.dsub_b[h] = _k.det_sub ? (float)bs[h] : 0.0f;
 	}
 	return true;
 }
@@ -3953,6 +4000,8 @@ static void _pstore_pack(smol_pstore_rec_t* r) {
 		r->det_b[h] = _res.det_b[h];
 		r->rip_a[h] = _res.rip_a[h];
 		r->rip_b[h] = _res.rip_b[h];
+		r->dsub_a[h] = _res.dsub_a[h];
+		r->dsub_b[h] = _res.dsub_b[h];
 	}
 	r->det_th0 = _res.det_th0;
 	r->det_h_res = _res.det_h;
@@ -4012,6 +4061,8 @@ static void _pstore_apply(const smol_pstore_rec_t* r) {
 		_res.det_b[h] = r->det_b[h];
 		_res.rip_a[h] = r->rip_a[h];
 		_res.rip_b[h] = r->rip_b[h];
+		_res.dsub_a[h] = r->dsub_a[h];
+		_res.dsub_b[h] = r->dsub_b[h];
 	}
 	_res.det_th0 = r->det_th0;
 	_res.det_h = r->det_h_res;
@@ -4113,6 +4164,8 @@ static void _pstore_clear(void) {
 	memset(_res.det_b, 0, sizeof(_res.det_b));
 	memset(_res.rip_a, 0, sizeof(_res.rip_a));
 	memset(_res.rip_b, 0, sizeof(_res.rip_b));
+	memset(_res.dsub_a, 0, sizeof(_res.dsub_a));
+	memset(_res.dsub_b, 0, sizeof(_res.dsub_b));
 	_res.det_th0 = 0.0f;
 	_res.det_h = 0u;
 	_res.spin_fric = 0.0f;
@@ -4198,6 +4251,8 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 		m->det_b[h] = _res.det_b[h];
 		m->rip_a[h] = _res.rip_a[h];
 		m->rip_b[h] = _res.rip_b[h];
+		m->dsub_a[h] = _res.dsub_a[h];
+		m->dsub_b[h] = _res.dsub_b[h];
 	}
 	m->det_th0 = _res.det_th0;
 	m->det_h = _res.det_h;

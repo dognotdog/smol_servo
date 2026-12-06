@@ -103,8 +103,16 @@ void smol_servo_loop_print_state(void);
  */
 int smol_servo_loop_set_end_delay(uint32_t clocks);
 uint32_t smol_servo_loop_end_delay(void);
+// core 0: current sense offset table in MOTOR_ID and CONTROL on (default) or off (the zero calibration only, a test). Refused (-1) in CONTROL: the FOC baseline is measured with the setting of its start.
+int smol_servo_loop_set_isense_table(bool on);
+bool smol_servo_loop_isense_table(void);
+// true if a table is in the loop form (loaded or built, smol_isense_cal.h)
+bool smol_servo_loop_isense_table_ready(void);
 // timer 1 (system clock) timestamp of the last bridge PWM wrap (DMA), in RAM for the IRQs
 uint32_t smol_servo_loop_wrap_clocks(void);
+// timer 1 timestamp of the PWM wrap that started the current servo loop (the loop start, now_clocks of the loop IRQ). The DMA stamp of smol_servo_loop_wrap_clocks
+// changes at each bridge PWM wrap (3 in one loop), thus a read later in the loop can give the wrap of a later PWM period (servo-timing-analysis-2026-12-03.md M6).
+uint32_t smol_servo_loop_start_clocks(void);
 // Core 0: print the delay and the time of the loop end after the PWM wrap of the loop signal (min, mean, max in MOTOR_ID and CONTROL since the last set)
 void smol_servo_loop_print_end_delay(void);
 

@@ -91,6 +91,22 @@ typedef struct {
 	bool skew;
 	// PWM ripple correction of the current samples (smol_isense_rip_t, model L). 0: off (a test setting)
 	bool pwm_rip;
+	// inductive voltage feedforward (notes/stage2-lqg-plan.md 1.28, 1.33): the voltage reference of the planned current i_ff (acceleration, detent, ripple and friction feedforward)
+	// from the current model of the LQR: v_q += l_ff ((f_p + 1 - a) (i_ff[k+1] - i_ff[k]) + (i_ff[k+2] - i_ff[k+1])) / b. i_ff[k+1], i_ff[k+2]: the plan of the next 2 loops (preview).
+	// Without it the LQR law has the voltage reference R i_ref only, thus the current lags a ramp of i_ref (time constant approx. L / (R + f_i)). 0: off. Each change has a limit of 2000 A/s.
+	float l_ff;
+	// online offset estimate of the current sense (notes/stage2-lqg-plan.md 1.44): the differential channel offsets as a vector o (A) in the fixed frame (i1, i2).
+	// The real current has no fixed-frame DC part that the voltage does not give: DC(u) = R DC(i). The EMF, L di/dt, the dead time and the load current turn with the angle (mean 0).
+	// Thus o += (T / off_tau) (i - u / R) (i: the filter current, u: the applied voltage, both in the fixed frame), and each terminal measurement is corrected by kc[p] . o.
+	// Only at |w_e| >= 2 pi off_wmin (off_wmin: electrical Hz), else the estimate holds. The FOC start sets o to 0. off_est 0: off (o stays 0).
+	// off_gate (notes/offset-estimate-research.md 6.2): the speed of the gate. 0: the measured speed, 1: the reference speed, 2: both (default). The current-only mode has no reference speed: the measured speed only.
+	// off_src (notes/offset-estimate-research.md 7.1): the integrand. 0: i - u / R. 4 (default): i - (u - psi d/dt (cos, sin)) / R, with the output angle.
+	// The EMF term of 4 is a time difference, thus no DC part over a window. It removes the EMF ripple psi / (R off_tau) of 0, with the same DC part.
+	bool off_est;
+	float off_tau;
+	float off_wmin;
+	int off_gate;
+	int off_src;
 } smol_ctl_cfg_t;
 
 // robustness (lqg_proto.py, fixed J error, no J estimate, notes/foc-servo.md 7.2): with these defaults, stable for a true J of 0.7..1.4 times J_0 and an encoder delay of 1..3 loops.
@@ -137,6 +153,12 @@ typedef struct {
 	.i_delay = true, \
 	.skew = true, \
 	.pwm_rip = true, \
+	.l_ff = 0.0f, \
+	.off_est = false, \
+	.off_tau = 2.0f, \
+	.off_wmin = 5.0f, \
+	.off_gate = 2, \
+	.off_src = 4, \
 }
 
 /**
@@ -176,6 +198,9 @@ typedef struct {
 	float j_gbi;
 	// EMF decoupling at w^ + a_ref t_out (smol_ctl_cfg_t emf_a)
 	bool emf_a;
+	// inductive voltage feedforward (smol_ctl_cfg_t l_ff): V per A of the change i_ff[k+1] - i_ff[k] (l_ff (f_p + 1 - a) / b) and of i_ff[k+2] - i_ff[k+1] (l_ff / b), limit of each change (A)
+	float lf1, lf2;
+	float lff_d;
 	// J noise from the motion: 1 / j_an^2 ((rad/s^2)^-2, 0: off), threshold speed (rad/s, 0: off), 1 / j_ww (s/rad), 1 / j_wth (s/rad), j_lo^2
 	float j_an2i;
 	float j_wth;
@@ -199,6 +224,13 @@ typedef struct {
 	// model R (Ohm), output angle advance (s)
 	float r;
 	float t_out;
+	// online offset estimate (smol_ctl_cfg_t off_est): on, gain per loop (T / off_tau), 1 / R (1/Ohm),
+	// the gate limits of the measured speed and of the reference speed (rad/s el., 0: not in use, off_gate), psi / T of the integrand (V, off_src 4, else 0)
+	bool o_on;
+	float o_g;
+	float r_inv;
+	float o_wl_m, o_wl_r;
+	float o_kp;
 	// the state time after the loop wrap (ns): the time of the motion reference of a loop
 	int32_t t_ref_ns;
 	// sample-wise current filter (notes/foc-servo.md 9): t_ci: the time of the filter state (the mean sample time t_m) before the state of the controller (s, 0 with i_delay off).
@@ -222,11 +254,16 @@ typedef struct {
 	bool drag_on;
 	float drag_c, drag_b, drag_ws;
 	float drag_wsi;
-	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h (zero if off). det_h 4: double angles of harmonic 2.
+	// torque current feedforward on phi = np theta - det_th0: harmonics 1, 2, det_h, 2 det_h, det_h / 2, 3 det_h / 2 (zero if off). det_h 4: double angles of harmonic 2.
+	// det_sub (even det_h >= 6): one sincos at det_h / 2 (det_hs), det_h and 2 det_h from double angles, 3 det_h / 2 from the angle sum. Else h_a[4..5], h_b[4..5] are 0.
 	bool det_on;
 	bool det_h4;
+	bool det_sub;
 	uint32_t det_h;
-	float h_a[4], h_b[4];
+	uint32_t det_hs;
+	float h_a[6], h_b[6];
+	// change of the detent feedforward in one loop per rad/s of w: hd_a[i] cos + hd_b[i] sin of harmonic i (h np / f_loop times h_a, -h_b)
+	float hd_a[6], hd_b[6];
 	// phi minus the phase of the output frame (rev): theta0 - det_th0. Its cos and sin turn the output frame to phi (smol_ctl_det_y).
 	float det_dph;
 	// det_dph in Q32 (smol_ctl_det_y)
@@ -283,6 +320,21 @@ typedef struct {
 	// Covariance of [i_d, v_ed, i_q, v_eq, b]: 00 01 02 03 04 11 12 13 14 22 23 24 33 34 44. The voltages p(k-1) .. p(k-4) (d, q; index 0 = p_d, p_q).
 	float cw[SMOL_SERVO_PHASES][4];
 	float ci_d, ci_q, cb;
+	// diagnostic (trace): the measurement of each terminal in this loop (A): its valid sample, or the mean of both, minus the baseline, the PWM ripple and the offset correction oc (the z of the current filter).
+	// The mean values if the terminal has no valid sample (the ok bits of smol_isense_sel_t). The real terminal currents sum to 0 (3-phase wye and 2-phase shared terminal), thus the sum is the sum of the 3 sense errors.
+	// tm_ph: the electrical angle at the mean sample time t_m (Q32, the angle of the current filter update).
+	float tz[SMOL_SERVO_PHASES];
+	uint32_t tm_ph;
+	// online offset estimate (smol_ctl_cfg_t off_est): the fixed-frame vector o1, o2 (A), the correction of each terminal measurement oc[p] = kc[p] . o (A),
+	// the applied fixed-frame voltage of the last loop u1, u2 (V, after the |u| limit, minus psi d/dt (cos, sin) with off_src 4),
+	// the gain of the next update with the gate o_gk (off_gate, 0: closed), the output angle of the last loop o_pc, o_ps (cos, sin),
+	// psi / T of the next loop o_kq (0 after the FOC start: no last angle)
+	float o1, o2;
+	float oc[SMOL_SERVO_PHASES];
+	float u1, u2;
+	float o_gk;
+	float o_pc, o_ps;
+	float o_kq;
 	float cP[15];
 	float ph_d[4], ph_q[4];
 	// encoder: reference set, last reading valid, last raw angle, its 14 bits, the unwrapped angle (counts), invalid readings in sequence, invalid readings (the user clears it)
@@ -304,6 +356,8 @@ typedef struct {
 	float dj;
 	float kd;
 	float ve, ved;
+	// change of the detent and ripple feedforward in one loop at the speed w (A, smol_ctl_det_y): the preview of the inductive voltage feedforward
+	float ddet;
 	float p_q, p_d;
 	// output frame of this loop (smol_ctl_frame): electrical angle at the output time (Q32, 2^32 = 1 rev), its sin and cos
 	uint32_t fr_ph;
@@ -383,9 +437,10 @@ float smol_ctl_det_y(void);
  * LQR law, decoupling and EMF, |u| limit, output, then the Kalman prediction.
  * cur_only: current law on i_set (A, limit i_max). Else motion law on the reference acceleration acc (counts per loop^2), position error ex (reference - estimate, counts) and reference speed w_ref (rad/s).
  * i_det: the detent and ripple feedforward (A). The module adds the friction (drag_ff): on w_ref in the motion law and in the filter.
+ * pv: the plan of the next 2 loops for the inductive voltage feedforward (l_ff): acc at k+1, k+2 (counts per loop^2), w_ref at k+1, k+2 (rad/s).
  * The output uses the frame of smol_ctl_frame() of this loop.
  */
-void smol_ctl_control(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, smol_bridge_out_t* out, smol_ctl_res_t* r);
+void smol_ctl_control(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, const float pv[4], smol_bridge_out_t* out, smol_ctl_res_t* r);
 // winding voltages (V, fixed frame) to the duties of the 3 PWM periods of the next loop. we: electrical speed of the frame (rad/s), um: |(u1, u2)|.
 void smol_ctl_out_uv(smol_bridge_out_t* out, float u1, float u2, float we, float um);
 
