@@ -1,0 +1,7 @@
+### 18:49:36 port 1 off
+port 1 off 0
+### 18:49:44 port 2 on
+port 2 on 0
+port 1: enabled 0, VBUS 0.00 V, 0 mA
+port 2: enabled 1, VBUS 20.00 V, 17 mA
+### board 1 not found after 240 s, stop
