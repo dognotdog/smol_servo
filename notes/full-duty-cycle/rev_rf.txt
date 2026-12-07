@@ -1,0 +1,26 @@
+foc_set v_max 8.5
+foc_set a_max 100
+foc_set w_trip 12
+drv_en
+sleep:0.3
+foc_start
+loop_end_delay 0
+sleep:1.8
+foc_status
+say:reverse test rf theta0 shift none, 8.5 rev/s
+nowait:foc_trace 260 now
+sleep:1.00
+foc_move -47.472
+sleep:6.67
+foc_move 47.472
+sleep:6.67
+foc_status
+foc_dump
+wait:foc: trace end:60
+sleep:0.3
+foc_status
+loop_end_delay
+sleep:0.3
+stop
+sleep:1.0
+say:end

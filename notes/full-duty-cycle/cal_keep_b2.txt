@@ -1,0 +1,19 @@
+foc_set v_max 36
+foc_set a_max 100
+foc_set w_trip 55
+dyn_param
+sleep:0.5
+drv_en
+sleep:0.3
+say:board 2 foc_cal_theta0 from the stored theta0 (kept)
+foc_cal_theta0
+sleep:1.0
+loop_end_delay 0
+wait:foc: cal theta0: (done|the pass limit|abort):150
+wait:motor model store: /motor_param.bin written:10
+sleep:0.5
+loop_end_delay
+sleep:0.3
+dyn_param
+sleep:0.5
+say:end

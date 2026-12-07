@@ -1,0 +1,38 @@
+foc_set v_max 11
+foc_set a_max 500
+foc_set w_trip 12
+drv_en
+sleep:0.3
+foc_start
+loop_end_delay 0
+sleep:1.8
+foc_status
+say:probe staircase
+nowait:foc_trace 260 now
+sleep:0.50
+foc_speed 8
+sleep:2.30
+foc_speed 8.5
+sleep:2.30
+foc_speed 9
+sleep:2.30
+foc_speed 9.25
+sleep:2.30
+foc_speed 9.5
+sleep:2.30
+foc_speed 9.75
+sleep:2.30
+foc_speed 10
+sleep:2.30
+foc_speed 0
+sleep:3.67
+foc_status
+foc_dump
+wait:foc: trace 1535 :60
+sleep:0.3
+foc_status
+loop_end_delay
+sleep:0.3
+stop
+sleep:0.5
+say:end

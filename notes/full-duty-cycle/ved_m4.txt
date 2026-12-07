@@ -1,0 +1,52 @@
+foc_set v_max 9
+foc_set a_max 100
+foc_set w_trip 12
+dyn_set theta0_deg 229.92
+drv_en
+sleep:0.3
+foc_start
+loop_end_delay 0
+sleep:1.8
+foc_status
+say:v_ed test, theta0 shift -4
+foc_log 100
+say:segment +1 rev/s
+foc_speed 1
+sleep:3.50
+say:segment -1 rev/s
+foc_speed -1
+sleep:3.50
+say:segment +2 rev/s
+foc_speed 2
+sleep:3.50
+say:segment -2 rev/s
+foc_speed -2
+sleep:3.50
+say:segment +4 rev/s
+foc_speed 4
+sleep:3.50
+say:segment -4 rev/s
+foc_speed -4
+sleep:3.50
+say:segment +6 rev/s
+foc_speed 6
+sleep:3.50
+say:segment -6 rev/s
+foc_speed -6
+sleep:3.50
+say:segment +8 rev/s
+foc_speed 8
+sleep:3.50
+say:segment -8 rev/s
+foc_speed -8
+sleep:3.50
+foc_speed 0
+sleep:1.0
+foc_log 0
+sleep:0.3
+foc_status
+loop_end_delay
+sleep:0.3
+stop
+sleep:1.0
+say:end

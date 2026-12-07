@@ -1,0 +1,393 @@
+### 15:31:43 port 1 on
+port 1 on 0
+### 15:31:50 flash fw_cal.uf2 (HEAD 98840aa + v_ed in the status line + foc_cal_theta0)
+The device was rebooted to start the application.
+port 1: enabled 1, VBUS 20.00 V, 20 mA
+port 2: enabled 0, VBUS 0.00 V, 1 mA
+### 15:32:18 board 2 console: /dev/cu.usbmodem12101
+DBG 24.001345 bar 24.001344
+DBG 24.003918 t_chip 27.038
+DBG 24.006497 vbus 19.986, vdd 9.952
+### 0.3 s: send help
+
+DBG 24.279510 process_line: 
+DBG 24.282168 process_command: 
+WRN 24.285368 unknown command: 
+### 0.8 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 24.714152 process_line: dyn_pstore
+DBG 24.717683 process_command: dyn_pstore
+INF 24.721564 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+DBG 25.001465 bar 25.001464
+DBG 25.004053 t_chip 27.038
+DBG 25.006635 vbus 19.986, vdd 9.841
+### 15:32:27 firmware setting: keep (full duty cal_keep_b2.txt, a_max 100, cal_use 1, off_est 0, rip_ff 1, l_ff 1, j_adapt 1, det_ff 1, cdiff 1, emf_a 0, kf_e 0.1, extra: none)
+### 0.3 s: send help
+hhehelhelphelp
+DBG 30.524248 process_line: help
+DBG 30.527252 process_command: help
+WRN 30.530741 unknown command: help
+### 0.8 s: send cal_use 1
+ccacalcal_cal_ucal_uscal_usecal_use cal_use 1cal_use 1
+DBG 30.967544 process_line: cal_use 1
+DBG 30.970981 process_command: cal_use
+INF 30.974675 isense cal: table in the loop on (table loaded)
+DBG 31.001903 bar 31.001903
+DBG 31.004484 t_chip 27.038
+DBG 31.007089 vbus 20.025, vdd 10.042
+### 1.2 s: send cal_use
+ccacalcal_cal_ucal_uscal_usecal_use
+DBG 31.388328 process_line: cal_use
+DBG 31.391596 process_command: cal_use
+INF 31.395288 isense cal: table in the loop on (table loaded)
+### 1.6 s: send foc_set off_est 0
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set ofoc_set offoc_set offfoc_set off_foc_set off_efoc_set off_esfoc_set off_estfoc_set off_est foc_set off_est 0foc_set off_est 0
+DBG 31.841480 process_line: foc_set off_est 0
+DBG 31.845622 process_command: foc_set
+INF 31.849403 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 31.873556 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 0.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 1.8 s: send foc_set rip_ff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set rfoc_set rifoc_set ripfoc_set rip_foc_set rip_ffoc_set rip_fffoc_set rip_ff foc_set rip_ff 1foc_set rip_ff 1
+DBG 31.995641 process_line: foc_set rip_ff 1
+DBG 31.999706 process_command: foc_set
+INF 32.003510 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.027637 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 0.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 32.077886 bar 32.077886
+DBG 32.080473 t_chip 27.038
+DBG 32.083047 vbus 20.025, vdd 10.068
+### 1.9 s: send foc_set l_ff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set lfoc_set l_foc_set l_ffoc_set l_fffoc_set l_ff foc_set l_ff 1foc_set l_ff 1
+DBG 32.148656 process_line: foc_set l_ff 1
+DBG 32.152545 process_command: foc_set
+INF 32.156342 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.180469 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.1 s: send foc_set j_adapt 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set jfoc_set j_foc_set j_afoc_set j_adfoc_set j_adafoc_set j_adapfoc_set j_adaptfoc_set j_adapt foc_set j_adapt 1foc_set j_adapt 1
+DBG 32.311479 process_line: foc_set j_adapt 1
+DBG 32.315627 process_command: foc_set
+INF 32.319418 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.343548 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.3 s: send foc_set emf_a 0
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set efoc_set emfoc_set emffoc_set emf_foc_set emf_afoc_set emf_a foc_set emf_a 0foc_set emf_a 0
+DBG 32.462241 process_line: foc_set emf_a 0
+DBG 32.466212 process_command: foc_set
+INF 32.469990 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.494126 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.4 s: send foc_set cdiff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set cfoc_set cdfoc_set cdifoc_set cdiffoc_set cdifffoc_set cdiff foc_set cdiff 1foc_set cdiff 1
+DBG 32.616618 process_line: foc_set cdiff 1
+DBG 32.620597 process_command: foc_set
+INF 32.624377 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.648505 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.6 s: send foc_set det_ff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set dfoc_set defoc_set detfoc_set det_foc_set det_ffoc_set det_fffoc_set det_ff foc_set det_ff 1foc_set det_ff 1
+DBG 32.776014 process_line: foc_set det_ff 1
+DBG 32.780067 process_command: foc_set
+INF 32.783841 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.807972 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.7 s: send foc_set kf_e 0.1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set kfoc_set kffoc_set kf_foc_set kf_efoc_set kf_e foc_set kf_e 0foc_set kf_e 0.foc_set kf_e 0.1foc_set kf_e 0.1
+DBG 32.933499 process_line: foc_set kf_e 0.1
+DBG 32.937550 process_command: foc_set
+INF 32.941328 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 32.965454 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.9 s: send foc_set v_max 36
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set vfoc_set v_DBG 33.078475 bar 33.078474
+DBG 33.081044 t_chip 27.038
+DBG 33.083612 vbus 20.005, vdd 10.033
+foc_set v_mfoc_set v_mafoc_set v_maxfoc_set v_max foc_set v_max 3foc_set v_max 36foc_set v_max 36
+DBG 33.097981 process_line: foc_set v_max 36
+DBG 33.102054 process_command: foc_set
+INF 33.105820 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 33.129956 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 36.00 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 3.0 s: send foc_set a_max 100
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set afoc_set a_foc_set a_mfoc_set a_mafoc_set a_maxfoc_set a_max foc_set a_max 1foc_set a_max 10foc_set a_max 100foc_set a_max 100
+DBG 33.245554 process_line: foc_set a_max 100
+DBG 33.249693 process_command: foc_set
+INF 33.253463 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 33.277595 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 36.00 rev/s, a_max 100.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 3.2 s: send foc_set w_trip 55
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set wfoc_set w_foc_set w_tfoc_set w_trfoc_set w_trifoc_set w_tripfoc_set w_trip foc_set w_trip 5foc_set w_trip 55foc_set w_trip 55
+DBG 33.399468 process_line: foc_set w_trip 55
+DBG 33.403611 process_command: foc_set
+INF 33.407386 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 33.431516 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 36.00 rev/s, a_max 100.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 55.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 3.3 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 33.540469 process_line: dyn_param
+DBG 33.543911 process_command: dyn_param
+INF 33.547707 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.46 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 33.570542 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 34.078518 bar 34.078517
+DBG 34.081097 t_chip 27.507
+DBG 34.083673 vbus 20.005, vdd 10.021
+### 4.3 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 34.512825 process_line: drv_en
+DBG 34.516003 process_command: drv_en
+DBG 34.520634 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000e FACTORY_CONF 0x0000000e
+INF 34.535270 TMC6200 enabled, VS 20000 mV
+DBG 35.078547 bar 35.078547
+DBG 35.081122 t_chip 26.570
+DBG 35.083702 vbus 20.005, vdd 10.076
+### 5.1 s: say board 2 foc_cal_theta0 from the stored theta0 (kept)
+### 5.1 s: send foc_cal_theta0
+ffofocfoc_foc_cfoc_cafoc_calfoc_cal_foc_cal_tfoc_cal_thfoc_cal_thefoc_cal_thetfoc_cal_thetafoc_cal_theta0foc_cal_theta0
+DBG 35.336038 process_line: foc_cal_theta0
+DBG 35.339912 process_command: foc_cal_theta0
+INF 35.344260 foc: cal theta0: start, theta0 207.46 deg el., 3 passes at most, the end at |error| <= 0.30 deg el. Each pass: +v, -v (settle 1.5 s, mean 2.0 s each)
+INF 35.359706 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 35.382542 foc: LQG: current filter: each valid sample, state [i_d, v_ed, i_q, v_eq, b] at the mean sample time (60.3 us before the state). Process noise per loop: i 33.4 mA, v_e 0.71 mV, b 0.71 mA. Sample noise: the baseline window plus kf_i 0.000 A
+INF 35.404882 foc: LQG: mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 41.7 g cm^2, J estimate on, delta sd 0.01, random walk 0.020 / sqrt(s)
+INF 35.418722 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 16.7 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 35.436971 foc: LQG: delta start sd 0.008 (calibration), limit 1.000
+INF 35.443383 foc: LQG: LQR at J_0 (11, 9 steps) q: f_i 0.930 V/A, f_p 0.0620, f_th 42.09 V/rad, f_w 0.1324 V s/rad, g 2.098 V/A. Current only: f_i 0.342 V/A, f_p 0.0236, g 1.468 V/A
+INF 35.459695 foc: motor: 3-phase A B C, np 4, R 1.100 Ohm, L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.46 deg el., t_adv 279.2 us, J 4.168e-06 kg m^2, tau_ci 3.944 mN m, B_i 0.0098 mN m s
+INF 35.477731 foc: |u| max 11.12 V
+INF 35.480904 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 35.504995 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 36.00 rev/s, a_max 100.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 55.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 35.555160 loop state request control
+INF 35.558866 foc: start: settle and current baseline, then position hold
+INF 35.667911 foc: running (112.8 ms settle), baseline A -47.8 B -45.8 C 7.0 mA, position hold at 0.7258 rev (encoder)
+INF 35.678479 foc: current sample noise (sd, mA, the current filter weights): A0 97.9 A1 102.2 B0 37.8 B1 33.2 C0 31.2 C1 31.3
+INF 35.689723 foc: cal theta0: speed 31.17 rev/s (EMF 5.56 V, |u| max 11.12 V)
+DBG 36.078648 bar 36.078647
+DBG 36.081226 t_chip 27.038
+DBG 36.083801 vbus 19.907, vdd 10.046
+### 6.6 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 36.783786 process_line: loop_end_delay 0
+DBG 36.787839 process_command: loop_end_delay
+INF 36.792036 loop end delay set to 0 clocks
+DBG 37.078716 bar 37.078715
+DBG 37.081293 t_chip 27.975
+DBG 37.083870 vbus 19.966, vdd 10.059
+DBG 38.078806 bar 38.078806
+DBG 38.081373 t_chip 27.507
+DBG 38.083937 vbus 19.630, vdd 10.093
+DBG 39.078911 bar 39.078910
+DBG 39.081477 t_chip 27.507
+DBG 39.084047 vbus 19.907, vdd 10.089
+INF 39.567876 foc: cal theta0: pass 1, +31.17 rev/s: v_ed -0.047 V (halves -0.046, -0.047), w 31.164 rev/s, i_d -1.1 mA, sat 0
+DBG 40.079060 bar 40.079060
+DBG 40.081631 t_chip 27.038
+DBG 40.084191 vbus 19.808, vdd 10.081
+DBG 41.079206 bar 41.079206
+DBG 41.081777 t_chip 27.507
+DBG 41.084335 vbus 19.511, vdd 10.046
+DBG 42.079315 bar 42.079315
+DBG 42.081884 t_chip 27.507
+DBG 42.084443 vbus 20.005, vdd 10.081
+DBG 43.079436 bar 43.079436
+DBG 43.082005 t_chip 27.975
+DBG 43.084570 vbus 20.579, vdd 10.106
+INF 43.768020 foc: cal theta0: pass 1, -31.17 rev/s: v_ed -0.047 V (halves -0.048, -0.046), w -31.164 rev/s, i_d -1.1 mA, sat 0
+INF 43.779387 foc: cal theta0: pass 1: odd 0.000 V, even -0.047 V, error +0.00 deg el., theta0 207.46 -> 207.45 deg el.
+DBG 44.079550 bar 44.079550
+DBG 44.082121 t_chip 27.975
+DBG 44.084683 vbus 19.946, vdd 10.119
+DBG 44.267898 loop state request off
+INF 44.271580 foc: stopped (loop state off)
+INF 44.275568 foc: cal theta0: done: theta0 207.45 deg el. (start 207.46), the last error +0.00 deg el. (1 passes, limit 0.30). The motor model store writes it.
+DBG 45.079618 bar 45.079618
+DBG 45.082191 t_chip 27.975
+DBG 45.084755 vbus 19.966, vdd 10.119
+INF 45.296638 motor model store: /motor_param.bin written, 180 bytes
+### 15.7 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 45.902201 process_line: loop_end_delay
+DBG 45.906097 process_command: loop_end_delay
+INF 45.910280 loop end delay 0 clocks, loop end after the wrap: min 41.613 mean 41.804 max 42.133 us (149518 loops)
+INF 45.920640 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 45.928608 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 46.079624 bar 46.079623
+DBG 46.082198 t_chip 27.507
+DBG 46.084788 vbus 20.005, vdd 10.132
+### 16.5 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 46.649483 process_line: dyn_param
+DBG 46.652921 process_command: dyn_param
+INF 46.656755 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 46.679596 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 47.079716 bar 47.079716
+DBG 47.082297 t_chip 27.507
+DBG 47.084873 vbus 19.986, vdd 10.128
+### 17.4 s: say end
+### exit 0
+### 0.3 s: send stop
+sststostopstop
+DBG 48.041488 process_line: stop
+DBG 48.044495 process_command: stop
+DBG 48.047784 loop state request off
+DBG 48.079812 bar 48.079812
+DBG 48.082388 t_chip 27.975
+DBG 48.084973 vbus 19.986, vdd 10.106
+### 0.8 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 48.475723 process_line: drv_dis
+DBG 48.478985 process_command: drv_dis
+INF 48.482783 TMC6200 disabled
+DBG 49.079820 bar 49.079819
+DBG 49.082402 t_chip 27.975
+DBG 49.084988 vbus 20.025, vdd 10.153
+### 0.3 s: send cal_use 1
+ccacalcal_cal_ucal_uscal_usecal_use cal_use 1cal_use 1
+DBG 49.620989 process_line: cal_use 1
+DBG 49.624449 process_command: cal_use
+INF 49.628173 isense cal: table in the loop on (table loaded)
+### 0.8 s: send foc_set kf_e 0.1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set kfoc_set kffoc_set kf_foc_set kf_efoc_set kf_e foc_set kf_e 0foc_set kf_e 0.foc_set kf_e 0.1foc_set kf_e 0.1
+DBG 50.066989 process_line: foc_set kf_e 0.1
+DBG 50.071062 process_command: foc_set
+INF 50.074823 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 50.098993 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 36.00 rev/s, a_max 100.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 55.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 50.149520 bar 50.149520
+DBG 50.152106 t_chip 27.975
+DBG 50.154682 vbus 20.005, vdd 10.115
+port 1: enabled 1, VBUS 20.00 V, 18 mA
+port 2: enabled 0, VBUS 0.00 V, 0 mA
+### 15:32:49 done
+### 15:32:49 port 1 off
+port 1 off 0
+### 15:33:03 port 1 on
+port 1 on 0
+port 1: enabled 1, VBUS 20.00 V, 20 mA
+port 2: enabled 0, VBUS 0.00 V, 2 mA
+### 15:33:13 board 2 console: /dev/cu.usbmodem12101
+### 0.3 s: send help
+
+DBG 11.561409 process_line: 
+DBG 11.564074 process_command: 
+WRN 11.567286 unknown command: 
+### 0.8 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 12.000484 process_line: dyn_pstore
+DBG 12.004024 process_command: dyn_pstore
+INF 12.007907 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+DBG 12.125710 bar 12.125708
+DBG 12.128296 t_chip 27.507
+DBG 12.130874 vbus 19.986, vdd 10.140
+### 15:33:21 firmware setting: check (full duty check_th.txt, a_max , cal_use 1, off_est 0, rip_ff 1, l_ff 1, j_adapt 1, det_ff 1, cdiff 1, emf_a 0, kf_e 0.1, extra: none)
+### 0.3 s: send help
+hhehelhelphelp
+DBG 17.778997 process_line: help
+DBG 17.782001 process_command: help
+WRN 17.785499 unknown command: help
+DBG 18.126276 bar 18.126275
+DBG 18.128853 t_chip 27.507
+DBG 18.131442 vbus 20.005, vdd 10.149
+### 0.8 s: send cal_use 1
+ccacalcal_cal_ucal_uscal_usecal_use cal_use 1cal_use 1
+DBG 18.215196 process_line: cal_use 1
+DBG 18.218631 process_command: cal_use
+INF 18.222323 isense cal: table in the loop on (table loaded)
+### 1.2 s: send cal_use
+ccacalcal_cal_ucal_uscal_usecal_use
+DBG 18.646527 process_line: cal_use
+DBG 18.649794 process_command: cal_use
+INF 18.653474 isense cal: table in the loop on (table loaded)
+### 1.6 s: send foc_set off_est 0
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set ofoc_set offoc_set offfoc_set off_foc_set off_efoc_set off_esfoc_set off_estfoc_set off_est foc_set off_est 0foc_set off_est 0
+DBG 19.089664 process_line: foc_set off_est 0
+DBG 19.093805 process_command: foc_set
+INF 19.097577 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 19.121730 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 0.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 19.171984 bar 19.171984
+DBG 19.174567 t_chip 27.975
+DBG 19.177140 vbus 20.005, vdd 10.153
+### 1.8 s: send foc_set rip_ff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set rfoc_set rifoc_set ripfoc_set rip_foc_set rip_ffoc_set rip_fffoc_set rip_ff foc_set rip_ff 1foc_set rip_ff 1
+DBG 19.244189 process_line: foc_set rip_ff 1
+DBG 19.248243 process_command: foc_set
+INF 19.252045 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 19.276181 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 0.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 1.9 s: send foc_set l_ff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set lfoc_set l_foc_set l_ffoc_set l_fffoc_set l_ff foc_set l_ff 1foc_set l_ff 1
+DBG 19.397555 process_line: foc_set l_ff 1
+DBG 19.401434 process_command: foc_set
+INF 19.405236 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 19.429378 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.1 s: send foc_set j_adapt 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set jfoc_set j_foc_set j_afoc_set j_adfoc_set j_adafoc_set j_adapfoc_set j_adaptfoc_set j_adapt foc_set j_adapt 1foc_set j_adapt 1
+DBG 19.560188 process_line: foc_set j_adapt 1
+DBG 19.564326 process_command: foc_set
+INF 19.568111 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 19.592250 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.2 s: send foc_set emf_a 0
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set efoc_set emfoc_set emffoc_set emf_foc_set emf_afoc_set emf_a foc_set emf_a 0foc_set emf_a 0
+DBG 19.712184 process_line: foc_set emf_a 0
+DBG 19.716144 process_command: foc_set
+INF 19.719922 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 19.744055 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.4 s: send foc_set cdiff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set cfoc_set cdfoc_set cdifoc_set cdiffoc_set cdifffoc_set cdiff foc_set cdiff 1foc_set cdiff 1
+DBG 19.869736 process_line: foc_set cdiff 1
+DBG 19.873706 process_command: foc_set
+INF 19.877488 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 19.901622 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.6 s: send foc_set det_ff 1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set dfoc_set defoc_set detfoc_set det_foc_set det_ffoc_set det_fffoc_set det_ff foc_set det_ff 1foc_set det_ff 1
+DBG 20.027352 process_line: foc_set det_ff 1
+DBG 20.031407 process_command: foc_set
+INF 20.035200 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 20.059341 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.7 s: send foc_set kf_e 0.1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set kfoc_set kfDBG 20.172318 bar 20.172318
+DBG 20.174890 t_chip 27.975
+DBG 20.177461 vbus 20.005, vdd 10.140
+foc_set kf_foc_set kf_efoc_set kf_e foc_set kf_e 0foc_set kf_e 0.foc_set kf_e 0.1foc_set kf_e 0.1
+DBG 20.191848 process_line: foc_set kf_e 0.1
+DBG 20.195902 process_command: foc_set
+INF 20.199682 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 20.223809 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 2.9 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 20.332843 process_line: dyn_pstore
+DBG 20.336371 process_command: dyn_pstore
+INF 20.340265 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+### 3.6 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 21.083416 process_line: dyn_param
+DBG 21.086874 process_command: dyn_param
+INF 21.090684 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 21.113527 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 21.172401 bar 21.172400
+DBG 21.174985 t_chip 27.975
+DBG 21.177570 vbus 20.025, vdd 10.158
+### exit 0
+DBG 22.172519 bar 22.172518
+DBG 22.175102 t_chip 27.507
+DBG 22.177672 vbus 19.966, vdd 10.162
+### 0.3 s: send stop
+sststostopstop
+DBG 22.421511 process_line: stop
+DBG 22.424515 process_command: stop
+DBG 22.427802 loop state request off
+### 0.8 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 22.857678 process_line: drv_dis
+DBG 22.860942 process_command: drv_dis
+INF 22.864719 TMC6200 disabled
+DBG 23.172534 bar 23.172533
+DBG 23.175113 t_chip 27.507
+DBG 23.177701 vbus 19.966, vdd 10.158
+### 0.3 s: send cal_use 1
+ccacalcal_cal_ucal_uscal_usecal_use cal_use 1cal_use 1
+DBG 23.989266 process_line: cal_use 1
+DBG 23.992702 process_command: cal_use
+INF 23.996424 isense cal: table in the loop on (table loaded)
+DBG 24.172581 bar 24.172581
+DBG 24.175163 t_chip 27.975
+DBG 24.177757 vbus 20.005, vdd 10.166
+### 0.8 s: send foc_set kf_e 0.1
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set kfoc_set kffoc_set kf_foc_set kf_efoc_set kf_e foc_set kf_e 0foc_set kf_e 0.foc_set kf_e 0.1foc_set kf_e 0.1
+DBG 24.426320 process_line: foc_set kf_e 0.1
+DBG 24.430368 process_command: foc_set
+INF 24.434147 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 24.458286 foc: config: i_max 1.90 A (config motor_i_rated_ma), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+port 1: enabled 1, VBUS 20.00 V, 20 mA
+port 2: enabled 0, VBUS 0.00 V, 0 mA
+### 15:33:31 done
+### 15:33:31 port 1 off
+port 1 off 0
+### 15:33:33 all done

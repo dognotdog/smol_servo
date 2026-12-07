@@ -1,0 +1,75 @@
+foc_set v_max 11
+foc_set a_max 100
+foc_set w_trip 12
+drv_en
+sleep:0.3
+foc_start
+loop_end_delay 0
+sleep:1.8
+foc_status
+say:W1 hold and mid speed
+nowait:foc_trace 260 now
+sleep:0.50
+foc_speed 4.5
+sleep:9.00
+foc_speed 0
+sleep:3.50
+foc_speed 4.5
+sleep:4.00
+foc_speed 0
+sleep:3.27
+foc_status
+foc_dump
+wait:foc: trace 1535 :60
+sleep:0.3
+say:W2 low then high
+nowait:foc_trace 260 now
+sleep:0.50
+foc_speed 1.5
+sleep:7.00
+foc_speed 9.25
+sleep:9.00
+foc_speed 0
+sleep:3.77
+foc_status
+foc_dump
+wait:foc: trace 1535 :60
+sleep:0.3
+say:W3 reversals at high speed
+nowait:foc_trace 260 now
+sleep:0.50
+foc_speed 9.25
+sleep:3.40
+foc_speed -9.25
+sleep:3.40
+foc_speed 9.25
+sleep:3.40
+foc_speed -9.25
+sleep:3.40
+foc_speed 0
+sleep:6.17
+foc_status
+foc_dump
+wait:foc: trace 1535 :60
+sleep:0.3
+say:W4 high, low, high
+nowait:foc_trace 260 now
+sleep:0.50
+foc_speed 9.25
+sleep:5.50
+foc_speed 1.5
+sleep:5.00
+foc_speed 9.25
+sleep:5.00
+foc_speed 0
+sleep:4.27
+foc_status
+foc_dump
+wait:foc: trace 1535 :60
+sleep:0.3
+foc_status
+loop_end_delay
+sleep:0.3
+stop
+sleep:0.5
+say:end
