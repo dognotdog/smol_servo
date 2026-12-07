@@ -5,6 +5,7 @@
 #include "smol_motor_jstore.h"
 #include "smol_motor_pstore.h"
 #include "smol_cal_mem.h"
+#include "smol_foc.h"
 #include "smol_servo.h"
 #include "smol_servo_parameters.h"
 #include "smol_servo_loop.h"
@@ -4189,7 +4190,8 @@ bool smol_motor_dyn_sequence_active(void) {
 void smol_motor_dyn_core0_run(void) {
 	if (!_seq.active) {
 		// stored J results and the stored motor model: the file write when no test runs
-		const bool may_write = !smol_motor_id_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF);
+		// not during the FOC theta0 calibration: the loop is off between its passes, and the result comes at its end
+		const bool may_write = !smol_motor_id_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF) && !smol_foc_cal_active();
 		smol_motor_jstore_core0_run(may_write);
 		_pstore_run(may_write);
 		return;
@@ -4225,6 +4227,15 @@ void smol_motor_dyn_core0_run(void) {
 	}
 	if (_start_stage(_seq.list[_seq.idx]) != 0)
 		smol_motor_dyn_cancel();
+}
+
+int smol_motor_dyn_set_theta0(float theta0_rev) {
+	if (_seq.active || !(fabsf(theta0_rev) < 1e6f))
+		return -1;
+	const float t = theta0_rev - floorf(theta0_rev);
+	_p.theta0 = (t >= 1.0f) ? 0.0f : t;
+	_res.theta0_valid = true;
+	return 0;
 }
 
 int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {

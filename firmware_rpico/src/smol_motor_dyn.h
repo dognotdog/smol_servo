@@ -42,3 +42,8 @@ bool smol_motor_dyn_command(const char* cmd, const char* args);
  * Returns -1 if theta0 is not known (no spin test and no dyn_set theta0_deg). psi_measured: psi_m is from the speed levels (else the default value).
  */
 int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured);
+/**
+ * Core 0: set theta0 (rev, wrapped to [0, 1)) and mark it known, as dyn_set theta0_deg. The FOC theta0 calibration (foc_cal_theta0) uses it.
+ * The model store writes the file later (no test runs, the loop is off, no FOC calibration runs). Returns -1 while a dyn test runs.
+ */
+int smol_motor_dyn_set_theta0(float theta0_rev);

@@ -33,9 +33,11 @@ bool smol_foc_is_running(void);
 void smol_foc_ref(int32_t* xi, float* xf);
 // core 0: motion mode on or off (smol_motion.c). Returns false if the servo is not in RUN. Core 1 answers with smol_motion_core1_enter() (on).
 bool smol_foc_motion_request(bool on);
+// core 0: true while foc_cal_theta0 runs (also between its passes, with the loop off)
+bool smol_foc_cal_active(void);
 
 /**
- * Console commands (also the sim): foc_start, foc_iq, foc_speed, foc_pos, foc_move, foc_status, foc_log, foc_trace, foc_dump, foc_param, foc_set.
+ * Console commands (also the sim): foc_start, foc_cal_theta0, foc_iq, foc_speed, foc_pos, foc_move, foc_status, foc_log, foc_trace, foc_dump, foc_param, foc_set.
  * Returns false if cmd is not a foc command.
  */
 bool smol_foc_command(const char* cmd, const char* args);

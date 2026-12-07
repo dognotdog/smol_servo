@@ -12,6 +12,7 @@
 #include "pico_debug.h"
 
 #include "hardware/sync.h"
+#include "hardware/timer.h"
 #include "pico.h"
 
 #include <inttypes.h>
@@ -53,7 +54,7 @@
 #define FOC_ENC_BAD_MAX (20u)
 // status windows (core 1 writes a slot, then increments _win_count)
 #define FOC_WIN_RING (8u)
-#define FOC_WIN_F (17u)
+#define FOC_WIN_F (18u)
 // trace: samples of FOC_TRACE_COLS values (1536 samples)
 #define FOC_TRACE_N (1536u)
 
@@ -170,7 +171,7 @@ static volatile float _cmd_f;
 static volatile int32_t _cmd_x;
 
 // status windows: [0] loops, [1] sum e_x, [2] sum e_x^2, [3] max |e_x|, [4] sum w (rad/s), [5] sum i_q ref, [6] sum i_q, [7] sum i_d, [8] sum |u|, [9] position (counts from the start), [10] target (counts from the start), [11] trajectory speed (rev/s),
-// [12] sum i1, [13] sum i2 (winding currents in the fixed frame), [14] sum of the estimated load i_l, [15] sum of the estimated q voltage error v_e, [16] sum of delta (the print adds 1: a sum of values near 1 loses the delta resolution in long windows)
+// [12] sum i1, [13] sum i2 (winding currents in the fixed frame), [14] sum of the estimated load i_l, [15] sum of the estimated q voltage error v_e, [16] sum of delta (the print adds 1: a sum of values near 1 loses the delta resolution in long windows), [17] sum of the estimated d voltage error v_ed
 // Core 1 accumulates in the slot _win_count % FOC_WIN_RING and sets the next slot to zero, one element per loop (constant work in each loop, _win_add).
 // At the window end core 1 only increments _win_count. Core 0 reads a slot after _win_count (DMB), at most FOC_WIN_RING - 2 windows back.
 static float _win_f[FOC_WIN_RING][FOC_WIN_F];
@@ -479,6 +480,7 @@ static void __not_in_flash_func(_win_add)(float ex, float wm, float iq_ref, floa
 	wa[14] += _cs.kl;
 	wa[15] += _cs.ve;
 	wa[16] += _cs.dj;
+	wa[17] += _cs.ved;
 	_win_sat[slot] = _s.w_sat - _s.sat0;
 	_win_bad[slot] = _cs.w_bad - _s.bad0;
 	_win_mode[slot] = (uint32_t)_s.mode;
@@ -811,7 +813,12 @@ static void _send_cmd(foc_cmd_type_t type, float f, int32_t x) {
 	_cmd_seq = sq + 2u;
 }
 
+static bool _cal_busy(void);
+static int _args_f(const char* args, double* v, int n);
+
 static bool _check_run(void) {
+	if (_cal_busy())
+		return false;
 	if (!_running || (smol_servo_loop_state() != SMOL_LOOP_CONTROL)) {
 		warn_println("foc: the servo does not run (foc_start)");
 		return false;
@@ -833,15 +840,17 @@ static void _print_win(uint32_t idx) {
 	const float er = sqrtf(fmaxf(f[2] / n, 0.0f));
 	const float t_s = (float)_win_n[slot] / FOC_FLOOP;
 	const uint32_t md = _win_mode[slot];
-	info_println("foc: %.2f s %s: x %.4f rev (target %.4f, v_ref %.3f rev/s), e_x mean %.2f rms %.2f max %.2f counts, w %.3f rev/s, i_q %.1f mA (ref %.1f), i_d %.1f mA, load %.1f mA, v_e %.3f V, |u| %.2f V, i1 %.1f i2 %.1f mA, sat %" PRIu32 ", enc bad %" PRIu32 ", J %.1f g cm^2",
-		t_s, (md < 4u) ? _mode_names[md] : "?", f[9] / (float)FOC_CPT, f[10] / (float)FOC_CPT, f[11], em, er, f[3], f[4] / n / FOC_TWO_PI, 1e3f * f[6] / n, 1e3f * f[5] / n, 1e3f * f[7] / n, 1e3f * f[14] / n, f[15] / n, f[8] / n, 1e3f * f[12] / n, 1e3f * f[13] / n,
+	info_println("foc: %.2f s %s: x %.4f rev (target %.4f, v_ref %.3f rev/s), e_x mean %.2f rms %.2f max %.2f counts, w %.3f rev/s, i_q %.1f mA (ref %.1f), i_d %.1f mA, load %.1f mA, v_e %.3f V, v_ed %.3f V, |u| %.2f V, i1 %.1f i2 %.1f mA, sat %" PRIu32 ", enc bad %" PRIu32 ", J %.1f g cm^2",
+		t_s, (md < 4u) ? _mode_names[md] : "?", f[9] / (float)FOC_CPT, f[10] / (float)FOC_CPT, f[11], em, er, f[3], f[4] / n / FOC_TWO_PI, 1e3f * f[6] / n, 1e3f * f[5] / n, 1e3f * f[7] / n, 1e3f * f[14] / n, f[15] / n, f[17] / n, f[8] / n, 1e3f * f[12] / n, 1e3f * f[13] / n,
 		_win_sat[slot], _win_bad[slot], 1e7f * _ck.j0 * (1.0f + f[16] / n));
 }
 
 static void _core0_run(void);
+static void _cal_run(void);
 
 void smol_foc_core0_run(void) {
 	_core0_run();
+	_cal_run();
 	smol_motion_core0_run();
 }
 
@@ -859,6 +868,289 @@ bool smol_foc_motion_request(bool on) {
 		return false;
 	_send_cmd(on ? FOC_CMD_MOTION : FOC_CMD_MOTION_OFF, 0.0f, 0);
 	return true;
+}
+
+/**
+ * theta0 calibration from the d-axis voltage error v_ed (foc_cal_theta0, notes/theta0-ved-board1-2026-12-07.md). Core 0 only: the status windows of core 1.
+ * A theta0 error e puts the EMF part psi w_e sin(e) into the d axis. Its sign changes with the direction. A timing error (angle w_e dt) gives a d-axis part
+ * psi w_e^2 dt with the same sign in both directions, thus the difference of the two directions is the theta0 error only.
+ * One pass: foc_start, speed +v, then -v. At each speed: wait until the reference is at the speed, CAL_SETTLE_S for the slow v_ed estimate (kf_e), then the mean
+ * of v_ed, w, i_d over CAL_MEAS_S. e = asin((v_ed(+v) - v_ed(-v)) / (2 psi w_e)), w_e = n_p (w(+v) - w(-v)) / 2. Then speed 0, stop, theta0 - e.
+ * The next pass starts with the new theta0 and checks it. The end: |e| <= CAL_TOL_DEG in a pass (its correction is also applied), or the pass limit.
+ * An abort (fault, stop, speed error, voltage limit) sets the start theta0 again. The motor model store writes the new theta0 after the end (smol_motor_dyn.c).
+ */
+#define CAL_SETTLE_S (1.5f)
+#define CAL_MEAS_S (2.0f)
+#define CAL_TOL_DEG (0.3f)
+#define CAL_PASSES (3u)
+// the default speed: the EMF at this part of |u| max, and at most this part of v_max and of w_trip
+#define CAL_EMF_FRAC (0.5f)
+#define CAL_VMAX_FRAC (0.9f)
+#define CAL_WTRIP_FRAC (0.6f)
+// the measured mean speed: at most this relative error. The stop: speed below this (rev/s).
+#define CAL_W_TOL (0.05f)
+#define CAL_W_STILL (0.05f)
+// time limits: the ramp (in addition to v / a_max), the stop, the start (settle and baseline)
+#define CAL_RAMP_EXTRA_S (2.0f)
+#define CAL_STOP_S (3.0f)
+#define CAL_START_S (5.0f)
+
+typedef enum {
+	CAL_OFF = 0,
+	CAL_START,
+	CAL_RAMP,
+	CAL_SETTLE,
+	CAL_MEAS,
+	CAL_STOP,
+	CAL_WAIT_OFF,
+} cal_state_t;
+
+static struct {
+	cal_state_t st;
+	// the speed of the + segment (rev/s, 0: the default at the first start), the segment (0: +v, 1: -v)
+	float v;
+	uint32_t seg;
+	uint32_t pass, passes;
+	// windows in this state, and the window counts of the settle and the measurement
+	uint32_t nwin, n_settle, n_meas, n_ramp, n_stop;
+	// timer at the start of the state CAL_START (us, the time limit of the FOC start)
+	uint32_t t0_us;
+	// theta0 (rev): at the start of the calibration, and now
+	float th_start, th;
+	float psi;
+	uint32_t np;
+	// sums of the window means in the measurement: v_ed (V, both halves), w (rev/s), i_d (A), saturated loops
+	float s_ved[2], s_w, s_id;
+	uint32_t n_half[2], sat;
+	// the results of the segments of this pass: v_ed, w (rev/s), i_d (A), v_ed of the halves
+	float ved[2], w[2], id[2], ved_h[2][2];
+	// the last error (deg el.)
+	float e_deg;
+} _cal;
+
+bool smol_foc_cal_active(void) {
+	return _cal.st != CAL_OFF;
+}
+
+static void _cal_abort(const char* why) {
+	err_println("foc: cal theta0: abort in pass %" PRIu32 ": %s. theta0 %.2f deg el. again (the start value)", _cal.pass + 1u, why, 360.0f * _cal.th_start);
+	if (smol_servo_loop_state() == SMOL_LOOP_CONTROL)
+		smol_servo_loop_request_state(SMOL_LOOP_OFF);
+	smol_motor_dyn_set_theta0(_cal.th_start);
+	_cal.st = CAL_OFF;
+}
+
+static void _cal_speed(float v_rev_s) {
+	_send_cmd(FOC_CMD_SPEED, v_rev_s * (float)FOC_CPT / FOC_FLOOP, 0);
+	_cal.nwin = 0;
+	_cal.st = CAL_RAMP;
+}
+
+// the start of a pass: foc_start with the theta0 of the motor model
+static void _cal_start_pass(void) {
+	_cal.seg = 0;
+	if (_start() != 0) {
+		_cal_abort("foc_start failed");
+		return;
+	}
+	_cal.t0_us = timer0_hw->timerawl;
+	_cal.st = CAL_START;
+}
+
+// core 0, each new status window while the calibration runs (f: the window sums, see _win_f)
+static void _cal_win(uint32_t slot) {
+	const float* const f = _win_f[slot];
+	const float n = (f[0] > 0.0f) ? f[0] : 1.0f;
+	const float w_m = f[4] / n / FOC_TWO_PI;
+	const float vt = (_cal.seg == 0u) ? _cal.v : -_cal.v;
+	_cal.nwin += 1u;
+	switch (_cal.st) {
+		case CAL_RAMP:
+			if ((_win_mode[slot] == (uint32_t)FOC_SPEED) && (fabsf(f[11] - vt) <= 1e-3f * fmaxf(1.0f, fabsf(vt)))) {
+				_cal.nwin = 0;
+				_cal.st = CAL_SETTLE;
+			}
+			else if (_cal.nwin > _cal.n_ramp)
+				_cal_abort("the speed reference does not reach the speed");
+			break;
+		case CAL_SETTLE:
+			if (_cal.nwin >= _cal.n_settle) {
+				_cal.nwin = 0;
+				_cal.s_ved[0] = _cal.s_ved[1] = _cal.s_w = _cal.s_id = 0.0f;
+				_cal.n_half[0] = _cal.n_half[1] = 0u;
+				_cal.sat = 0u;
+				_cal.st = CAL_MEAS;
+			}
+			break;
+		case CAL_MEAS: {
+			const uint32_t h = (_cal.nwin <= _cal.n_meas / 2u) ? 0u : 1u;
+			_cal.s_ved[h] += f[17] / n;
+			_cal.n_half[h] += 1u;
+			_cal.s_w += w_m;
+			_cal.s_id += f[7] / n;
+			_cal.sat += _win_sat[slot];
+			if (_cal.nwin < _cal.n_meas)
+				break;
+			const uint32_t s = _cal.seg;
+			const float nn = (float)(_cal.n_half[0] + _cal.n_half[1]);
+			_cal.ved_h[s][0] = _cal.s_ved[0] / (float)(_cal.n_half[0] ? _cal.n_half[0] : 1u);
+			_cal.ved_h[s][1] = _cal.s_ved[1] / (float)(_cal.n_half[1] ? _cal.n_half[1] : 1u);
+			_cal.ved[s] = (_cal.s_ved[0] + _cal.s_ved[1]) / nn;
+			_cal.w[s] = _cal.s_w / nn;
+			_cal.id[s] = _cal.s_id / nn;
+			info_println("foc: cal theta0: pass %" PRIu32 ", %+.2f rev/s: v_ed %.3f V (halves %.3f, %.3f), w %.3f rev/s, i_d %.1f mA, sat %" PRIu32,
+				_cal.pass + 1u, vt, _cal.ved[s], _cal.ved_h[s][0], _cal.ved_h[s][1], _cal.w[s], 1e3f * _cal.id[s], _cal.sat);
+			if (_cal.sat > 0u) {
+				_cal_abort("the output reached the voltage limit (use a lower speed)");
+				break;
+			}
+			if (fabsf(_cal.w[s] - vt) > CAL_W_TOL * fabsf(vt)) {
+				_cal_abort("the mean speed is not at the reference");
+				break;
+			}
+			if (s == 0u) {
+				_cal.seg = 1u;
+				_cal_speed(-_cal.v);
+				break;
+			}
+			const float odd = 0.5f * (_cal.ved[0] - _cal.ved[1]);
+			const float even = 0.5f * (_cal.ved[0] + _cal.ved[1]);
+			const float we = (float)_cal.np * FOC_TWO_PI * 0.5f * (_cal.w[0] - _cal.w[1]);
+			const float r = odd / (_cal.psi * we);
+			if (!(fabsf(r) < 0.5f)) {
+				_cal_abort("the d-axis voltage difference is too large (more than 30 deg el.)");
+				break;
+			}
+			_cal.e_deg = asinf(r) * (360.0f / FOC_TWO_PI);
+			info_println("foc: cal theta0: pass %" PRIu32 ": odd %.3f V, even %.3f V, error %+.2f deg el., theta0 %.2f -> %.2f deg el.",
+				_cal.pass + 1u, odd, even, _cal.e_deg, 360.0f * _cal.th, 360.0f * _cal.th - _cal.e_deg);
+			_send_cmd(FOC_CMD_SPEED, 0.0f, 0);
+			_cal.nwin = 0;
+			_cal.st = CAL_STOP;
+			break;
+		}
+		case CAL_STOP:
+			if ((f[11] == 0.0f) && (fabsf(w_m) < CAL_W_STILL)) {
+				smol_servo_loop_request_state(SMOL_LOOP_OFF);
+				_cal.st = CAL_WAIT_OFF;
+			}
+			else if (_cal.nwin > _cal.n_stop)
+				_cal_abort("the rotor does not stop");
+			break;
+		default:
+			break;
+	}
+}
+
+// core 0, each main loop after _core0_run: the states without windows (start, stop), and the end of the FOC (fault, stop)
+static void _cal_run(void) {
+	switch (_cal.st) {
+		case CAL_OFF:
+			return;
+		case CAL_START:
+			if (!_running) {
+				_cal_abort("the FOC start failed");
+				return;
+			}
+			if (_s.phase == FOC_PH_RUN) {
+				if (!(_cal.v > 0.0f)) {
+					// the default speed: the EMF at CAL_EMF_FRAC of |u| max, and the limits of v_max and w_trip
+					const float v_emf = CAL_EMF_FRAC * _ck.ulim / (_cal.psi * (float)_cal.np * FOC_TWO_PI);
+					_cal.v = fminf(v_emf, fminf(CAL_VMAX_FRAC * _cfg.v_max, CAL_WTRIP_FRAC * _cfg.w_trip));
+					info_println("foc: cal theta0: speed %.2f rev/s (EMF %.2f V, |u| max %.2f V)", _cal.v, _cal.psi * (float)_cal.np * FOC_TWO_PI * _cal.v, _ck.ulim);
+				}
+				const float tw = (float)_cfg.win_loops / FOC_FLOOP;
+				_cal.n_settle = (uint32_t)ceilf(CAL_SETTLE_S / tw);
+				_cal.n_meas = (uint32_t)ceilf(CAL_MEAS_S / tw);
+				if (_cal.n_meas < 2u)
+					_cal.n_meas = 2u;
+				_cal.n_ramp = (uint32_t)ceilf((2.0f * _cal.v / _cfg.a_max + CAL_RAMP_EXTRA_S) / tw);
+				_cal.n_stop = (uint32_t)ceilf((_cal.v / _cfg.a_max + CAL_STOP_S) / tw);
+				_cal_speed(_cal.v);
+			}
+			else if ((uint32_t)(timer0_hw->timerawl - _cal.t0_us) > (uint32_t)(CAL_START_S * 1e6f))
+				_cal_abort("the FOC start does not end");
+			return;
+		case CAL_WAIT_OFF:
+			if (_running || (smol_servo_loop_state() != SMOL_LOOP_OFF))
+				return;
+			_cal.th -= _cal.e_deg / 360.0f;
+			_cal.th -= floorf(_cal.th);
+			if (smol_motor_dyn_set_theta0(_cal.th) != 0) {
+				_cal_abort("theta0 cannot be set (a dyn test runs)");
+				return;
+			}
+			_cal.pass += 1u;
+			if ((fabsf(_cal.e_deg) <= CAL_TOL_DEG) || (_cal.pass >= _cal.passes)) {
+				const bool ok = (fabsf(_cal.e_deg) <= CAL_TOL_DEG);
+				if (ok)
+					info_println("foc: cal theta0: done: theta0 %.2f deg el. (start %.2f), the last error %+.2f deg el. (%" PRIu32 " passes, limit %.2f). The motor model store writes it.",
+						360.0f * _cal.th, 360.0f * _cal.th_start, _cal.e_deg, _cal.pass, CAL_TOL_DEG);
+				else
+					warn_println("foc: cal theta0: the pass limit: theta0 %.2f deg el. (start %.2f), the last error %+.2f deg el. is above the limit %.2f (%" PRIu32 " passes). The motor model store writes it.",
+						360.0f * _cal.th, 360.0f * _cal.th_start, _cal.e_deg, CAL_TOL_DEG, _cal.pass);
+				_cal.st = CAL_OFF;
+				return;
+			}
+			_cal_start_pass();
+			return;
+		default:
+			// a running state: the FOC ended without the stop of the calibration (fault, stop command, driver off)
+			if (!_running)
+				_cal_abort("the FOC stopped (fault or stop)");
+			return;
+	}
+}
+
+static bool _cal_busy(void) {
+	if (_cal.st == CAL_OFF)
+		return false;
+	warn_println("foc: cal theta0 runs (stop ends it)");
+	return true;
+}
+
+// foc_cal_theta0 [rev/s] [passes]
+static void _cal_cmd(const char* args) {
+	double v[2] = {0.0, (double)CAL_PASSES};
+	const int na = _args_f(args, v, 2);
+	if ((na < 0) || !(v[0] >= 0.0) || !(v[1] >= 1.0) || (v[1] > 10.0)) {
+		warn_println("usage: foc_cal_theta0 [rev/s, 0: default] [passes 1..10, default %u]", (unsigned)CAL_PASSES);
+		return;
+	}
+	if (_cal.st != CAL_OFF) {
+		warn_println("foc: cal theta0: runs (stop ends it)");
+		return;
+	}
+	if (_running || (smol_servo_loop_state() != SMOL_LOOP_OFF) || smol_motion_active()) {
+		warn_println("foc: cal theta0: the servo or a test runs (stop first)");
+		return;
+	}
+	smol_motor_param_t m;
+	bool psi_ok = false;
+	if (smol_motor_dyn_get_param(&m, &psi_ok) != 0) {
+		err_println("foc: cal theta0: theta0 is not known: run id_spin first (the calibration needs a start value within 30 deg el.)");
+		return;
+	}
+	if (!psi_ok)
+		warn_println("foc: cal theta0: psi_m is not measured (no id_speed): the error uses the default %.3f mWb", 1e3f * m.psi);
+	if (!(m.psi > 0.0f) || (m.np == 0u)) {
+		err_println("foc: cal theta0: psi_m or n_p is not valid");
+		return;
+	}
+	const float vs = (float)v[0];
+	if ((vs > 0.0f) && ((vs > _cfg.v_max) || (vs >= _cfg.w_trip))) {
+		warn_println("foc: cal theta0: %.2f rev/s is above v_max %.2f or w_trip %.2f rev/s (foc_set)", vs, _cfg.v_max, _cfg.w_trip);
+		return;
+	}
+	memset(&_cal, 0, sizeof(_cal));
+	_cal.v = vs;
+	_cal.passes = (uint32_t)v[1];
+	_cal.psi = m.psi;
+	_cal.np = m.np;
+	_cal.th_start = _cal.th = m.theta0;
+	info_println("foc: cal theta0: start, theta0 %.2f deg el., %" PRIu32 " passes at most, the end at |error| <= %.2f deg el. Each pass: +v, -v (settle %.1f s, mean %.1f s each)",
+		360.0f * m.theta0, _cal.passes, CAL_TOL_DEG, CAL_SETTLE_S, CAL_MEAS_S);
+	_cal_start_pass();
 }
 
 static void _core0_run(void) {
@@ -908,6 +1200,8 @@ static void _core0_run(void) {
 		__dmb();
 		if (_log_on)
 			_print_win(_win_read);
+		if ((_cal.st >= CAL_RAMP) && (_cal.st <= CAL_STOP))
+			_cal_win(_win_read % FOC_WIN_RING);
 		_win_read += 1u;
 	}
 }
@@ -1022,7 +1316,12 @@ static int32_t _rev_to_counts(double rev) {
 bool smol_foc_command(const char* cmd, const char* args) {
 	if (!strcmp(cmd, "foc_start")) {
 		// foc_start: settle, baseline, then position hold
-		_start();
+		if (!_cal_busy())
+			_start();
+	}
+	else if (!strcmp(cmd, "foc_cal_theta0")) {
+		// foc_cal_theta0 [rev/s] [passes]: theta0 from the d-axis voltage error at +v and -v (see _cal_win). The servo must be off.
+		_cal_cmd(args);
 	}
 	else if (!strcmp(cmd, "foc_iq")) {
 		// foc_iq <mA>: torque mode. The detent and ripple feedforward is added (det_ff, rip_ff), the friction feedforward is not.
