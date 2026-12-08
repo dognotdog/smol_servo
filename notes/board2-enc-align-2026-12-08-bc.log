@@ -1,0 +1,424 @@
+### 10:44:06 board 2 test, firmware fw_8e97d3e.uf2
+port 1: enabled 0, VBUS 0.00 V, 1 mA
+port 2: enabled 1, VBUS 20.00 V, 19 mA
+### 10:44:10 port 2 off
+port 2 off 0
+### 10:44:21 port 1 on
+port 1 on 0
+port 1: enabled 1, VBUS 20.00 V, 19 mA
+port 2: enabled 0, VBUS 0.01 V, 1 mA
+### 10:44:28 console /dev/cu.usbmodem12101
+### 0.3 s: send help
+
+DBG 6.520097 process_line: 
+DBG 6.522663 process_command: 
+WRN 6.525781 unknown command: 
+### 0.8 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 6.957361 process_line: dyn_pstore
+DBG 6.960796 process_command: dyn_pstore
+INF 6.964596 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+DBG 7.123496 bar 7.123493
+DBG 7.125901 t_chip 26.570
+DBG 7.128393 vbus 20.025, vdd 10.085
+### 1.2 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 7.387486 process_line: dyn_param
+DBG 7.390831 process_command: dyn_param
+INF 7.394558 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 208.57 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 7.417292 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 8.123601 bar 8.123600
+DBG 8.126003 t_chip 27.975
+DBG 8.128488 vbus 19.986, vdd 10.123
+### 10:44:30 theta0 to keep 207.45 deg el.
+### 10:44:30 theta0 207.45 deg el. again (dyn_set, model store)
+### 0.3 s: send stop
+sststostopstop
+DBG 8.757817 process_line: stop
+DBG 8.760726 process_command: stop
+DBG 8.763914 loop state request off
+DBG 9.123653 bar 9.123651
+DBG 9.126054 t_chip 27.507
+DBG 9.128553 vbus 19.986, vdd 10.136
+### 1.1 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 9.509641 process_line: drv_dis
+DBG 9.512803 process_command: drv_dis
+INF 9.516494 TMC6200 disabled
+### 1.5 s: send dyn_set theta0_deg 207.45
+ddydyndyn_dyn_sdyn_sedyn_setdyn_set dyn_set tdyn_set thdyn_set thedyn_set thetdyn_set thetadyn_set theta0dyn_set theta0_dyn_set theta0_ddyn_set theta0_dedyn_set theta0_degdyn_set theta0_deg dyn_set theta0_deg 2dyn_set theta0_deg 20dyn_set theta0_deg 207dyn_set theta0_deg 207.dyn_set theta0_deg 207.4dyn_set theta0_deg 207.45dyn_set theta0_deg 207.45
+DBG 9.974423 process_line: dyn_set theta0_deg 207.45
+DBG 9.979163 process_command: dyn_set
+INF 9.982798 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 10.005518 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 10.123736 bar 10.123734
+DBG 10.126314 t_chip 27.038
+DBG 10.128885 vbus 20.005, vdd 10.140
+INF 11.041511 motor model store: /motor_param.bin written, 180 bytes
+### 2.6 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 11.060705 process_line: dyn_param
+DBG 11.064162 process_command: dyn_param
+INF 11.068026 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 11.090911 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 11.123757 bar 11.123755
+DBG 11.126335 t_chip 27.975
+DBG 11.128909 vbus 19.966, vdd 10.158
+### 3.0 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 11.482564 process_line: dyn_pstore
+DBG 11.486085 process_command: dyn_pstore
+INF 11.490005 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+### 10:44:34 theta0 207.45 in use
+### 10:44:34 part B: encoder 1 (quadrature input, no encoder on J11)
+DBG 12.123835 bar 12.123832
+DBG 12.126433 t_chip 27.975
+DBG 12.129017 vbus 19.986, vdd 10.140
+### 0.3 s: send help
+hhehelhelphelp
+DBG 12.319047 process_line: help
+DBG 12.322042 process_command: help
+WRN 12.325556 unknown command: help
+### 0.8 s: send cfg_set encoder 1
+ccfcfgcfg_cfg_scfg_secfg_setcfg_set cfg_set ecfg_set encfg_set enccfg_set encocfg_set encodcfg_set encodecfg_set encodercfg_set encoder cfg_set encoder 1cfg_set encoder 1
+DBG 12.768088 process_line: cfg_set encoder 1
+DBG 12.772224 process_command: cfg_set
+INF 12.775967 config: encoder = 1 (not saved)
+DBG 13.123891 bar 13.123889
+DBG 13.126473 t_chip 27.507
+DBG 13.129068 vbus 20.025, vdd 10.158
+### 1.2 s: send cfg_save
+ccfcfgcfg_cfg_scfg_sacfg_savcfg_savecfg_save
+DBG 13.184103 process_line: cfg_save
+DBG 13.187445 process_command: cfg_save
+INF 13.197575 config: /config.json written, 120 bytes
+### 1.6 s: send cfg
+ccfcfgcfg
+DBG 13.614225 process_line: cfg
+DBG 13.617158 process_command: cfg
+INF 13.620713 config in use:
+{
+  "version": 1,
+  "isense_gain": 20,
+  "bbmclks": 4,
+  "drvstrength": 2,
+  "motor_i_rated_ma": 1900,
+  "encoder": 1
+}
+
+### 10:44:36 reboot (picotool reboot -f)
+The device was asked to reboot into application mode.
+### 10:44:36 picotool exit 0
+### 10:44:39 console /dev/cu.usbmodem12101
+### 0.3 s: send help
+
+DBG 3.423456 process_line: 
+DBG 3.426025 process_command: 
+WRN 3.429147 unknown command: 
+### 0.8 s: send enc
+eenencenc
+DBG 3.853831 process_line: enc
+DBG 3.856659 process_command: enc
+INF 3.859787 enc: source quadrature (config encoder 1)
+INF 3.864729 enc: count 0 now, 0 at the last PWM wrap, 0 illegal transitions, angle of the last loop reading 2 of 16384 (4000 counts per turn, step 4.096, age 88 ns)
+DBG 4.000193 bar 4.000192
+DBG 4.002597 t_chip 27.507
+DBG 4.005088 vbus 20.005, vdd 10.175
+### 1.2 s: send cfg
+ccfcfgcfg
+DBG 4.277717 process_line: cfg
+DBG 4.280545 process_command: cfg
+INF 4.283902 config in use:
+{
+  "version": 1,
+  "isense_gain": 20,
+  "bbmclks": 4,
+  "drvstrength": 2,
+  "motor_i_rated_ma": 1900,
+  "encoder": 1
+}
+
+### 1.6 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 4.714518 process_line: dyn_pstore
+DBG 4.717954 process_command: dyn_pstore
+INF 4.721758 motor model store: file present, theta0 not known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+DBG 5.000212 bar 5.000210
+DBG 5.002626 t_chip 27.507
+DBG 5.005115 vbus 19.986, vdd 10.179
+### 2.1 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 5.149674 process_line: dyn_param
+DBG 5.153047 process_command: dyn_param
+INF 5.156778 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 0.00 deg el., t_adv 108.8 us (timing), current advance -26.5 us, det_h 6
+INF 5.179343 motor dyn: parameters: INL 0.00 0.00 0.00 0.00 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 2.5 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 5.586432 process_line: loop_end_delay 0
+DBG 5.590397 process_command: loop_end_delay
+INF 5.594492 loop end delay set to 0 clocks
+### 2.9 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 5.993613 process_line: drv_en
+DBG 5.996689 process_command: drv_en
+DBG 6.001248 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000e FACTORY_CONF 0x0000000e
+INF 6.015804 TMC6200 enabled, VS 20000 mV
+DBG 6.019967 bar 6.019962
+DBG 6.022374 t_chip 28.443
+DBG 6.024873 vbus 20.025, vdd 10.192
+### 3.7 s: say enc_align with the quadrature input and no encoder on J11 (must fail)
+### 3.7 s: send enc_align
+eenencenc_enc_aenc_alenc_alienc_aligenc_alignenc_align
+DBG 6.805946 process_line: enc_align
+DBG 6.809284 process_command: enc_align
+INF 6.814664 motor dyn: angle alignment, open loop 0.950 A (1.045 V), 13 hold angles over one electrical period (27.69 deg el. apart), up and down, approx. 8.2 s, 3-phase, terminal order A B C, encoder quadrature
+DBG 6.833444 loop state request motor_id
+DBG 7.020036 bar 7.020034
+DBG 7.022438 t_chip 27.975
+DBG 7.024925 vbus 19.926, vdd 10.179
+DBG 8.020121 bar 8.020120
+DBG 8.022521 t_chip 27.975
+DBG 8.024990 vbus 19.946, vdd 10.158
+DBG 9.020156 bar 9.020154
+DBG 9.022547 t_chip 27.507
+DBG 9.025018 vbus 19.946, vdd 10.166
+DBG 10.020179 bar 10.020178
+DBG 10.022747 t_chip 27.507
+DBG 10.025301 vbus 19.926, vdd 10.170
+DBG 11.020213 bar 11.020212
+DBG 11.022783 t_chip 27.975
+DBG 11.025338 vbus 19.907, vdd 10.175
+DBG 12.020214 bar 12.020213
+DBG 12.022777 t_chip 27.507
+DBG 12.025335 vbus 19.926, vdd 10.166
+DBG 13.020236 bar 13.020235
+DBG 13.022803 t_chip 27.975
+DBG 13.025361 vbus 19.946, vdd 10.166
+DBG 14.020255 bar 14.020254
+DBG 14.022820 t_chip 28.443
+DBG 14.025375 vbus 19.926, vdd 10.162
+DBG 15.020284 bar 15.020283
+DBG 15.022851 t_chip 27.975
+DBG 15.025409 vbus 19.907, vdd 10.166
+DBG 15.143607 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -174.90 / 7.14 B -148.71 / -0.87 C -113.11 / -8.66 mA
+INF 15.156644 motor dyn: angle alignment: hold 0.00 deg el.: theta0 0.18 (from below), 0.18 (from above) deg el., friction angle 0.00 deg el.
+INF 15.169192 motor dyn: angle alignment: hold 27.69 deg el.: theta0 332.48 (from below), 332.48 (from above) deg el., friction angle 0.00 deg el.
+INF 15.182138 motor dyn: angle alignment: hold 55.38 deg el.: theta0 304.79 (from below), 304.79 (from above) deg el., friction angle 0.00 deg el.
+INF 15.195075 motor dyn: angle alignment: hold 83.08 deg el.: theta0 277.10 (from below), 277.10 (from above) deg el., friction angle 0.00 deg el.
+INF 15.208010 motor dyn: angle alignment: hold 110.77 deg el.: theta0 249.41 (from below), 249.41 (from above) deg el., friction angle 0.00 deg el.
+INF 15.221030 motor dyn: angle alignment: hold 138.46 deg el.: theta0 221.71 (from below), 221.71 (from above) deg el., friction angle 0.00 deg el.
+INF 15.234050 motor dyn: angle alignment: hold 166.15 deg el.: theta0 194.02 (from below), 194.02 (from above) deg el., friction angle 0.00 deg el.
+INF 15.247069 motor dyn: angle alignment: hold 193.85 deg el.: theta0 166.33 (from below), 166.33 (from above) deg el., friction angle 0.00 deg el.
+INF 15.260090 motor dyn: angle alignment: hold 221.54 deg el.: theta0 138.64 (from below), 138.64 (from above) deg el., friction angle 0.00 deg el.
+INF 15.273108 motor dyn: angle alignment: hold 249.23 deg el.: theta0 110.95 (from below), 110.95 (from above) deg el., friction angle 0.00 deg el.
+INF 15.286127 motor dyn: angle alignment: hold 276.92 deg el.: theta0 83.25 (from below), 83.25 (from above) deg el., friction angle 0.00 deg el.
+INF 15.298975 motor dyn: angle alignment: hold 304.62 deg el.: theta0 55.56 (from below), 55.56 (from above) deg el., friction angle 0.00 deg el.
+INF 15.311822 motor dyn: angle alignment: hold 332.31 deg el.: theta0 27.87 (from below), 27.87 (from above) deg el., friction angle 0.00 deg el.
+INF 15.324670 motor dyn: angle alignment: theta0 23.39 deg el. (before 0.00, not known), largest difference of a window 170.63 deg el., mean friction angle 0.00 deg el., circular mean length 0.000
+ERR 15.341984 motor dyn: angle alignment: the rotor did not follow the field (window difference 170.6 deg el., limit 36.0). A higher current (enc_align <mA>), a free rotor, or the phase sequence (a wrong sequence moves the rotor against the field: id_spin) can be the cause. theta0 not changed.
+DBG 15.367784 loop state request off
+WRN 15.371137 motor dyn: sequence cancelled in angle alignment
+### 12.9 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 15.975442 process_line: loop_end_delay
+DBG 15.979320 process_command: loop_end_delay
+INF 15.983480 loop end delay 0 clocks, loop end after the wrap: min 21.433 mean 24.676 max 26.627 us (166201 loops)
+INF 15.993790 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 16.001764 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 16.020791 bar 16.020786
+DBG 16.023371 t_chip 27.975
+DBG 16.025938 vbus 19.966, vdd 10.175
+### 13.3 s: send enc
+eenencenc
+DBG 16.387469 process_line: enc
+DBG 16.390372 process_command: enc
+INF 16.393590 enc: source quadrature (config encoder 1)
+INF 16.398614 enc: count 0 now, 0 at the last PWM wrap, 0 illegal transitions, angle of the last loop reading 2 of 16384 (4000 counts per turn, step 4.096, age 88 ns)
+### 13.7 s: say foc_start with the quadrature input and no encoder (the alignment must fail, no FOC start)
+### 13.8 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 16.888417 process_line: loop_end_delay 0
+DBG 16.892459 process_command: loop_end_delay
+INF 16.896627 loop end delay set to 0 clocks
+DBG 17.020889 bar 17.020887
+DBG 17.023469 t_chip 27.975
+DBG 17.026042 vbus 20.025, vdd 10.188
+### 14.2 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 17.300962 process_line: foc_start
+DBG 17.304385 process_command: foc_start
+INF 17.308224 foc: quadrature encoder, theta0 not known after the boot: angle alignment first, then foc_start
+INF 17.318329 motor dyn: angle alignment, open loop 0.950 A (1.045 V), 13 hold angles over one electrical period (27.69 deg el. apart), up and down, approx. 8.2 s, 3-phase, terminal order A B C, encoder quadrature
+DBG 17.337203 loop state request motor_id
+DBG 18.020938 bar 18.020937
+DBG 18.023518 t_chip 27.975
+DBG 18.026097 vbus 19.926, vdd 10.170
+DBG 19.021080 bar 19.021078
+DBG 19.023646 t_chip 27.975
+DBG 19.026210 vbus 19.966, vdd 10.188
+DBG 20.021181 bar 20.021180
+DBG 20.023749 t_chip 27.975
+DBG 20.026308 vbus 19.926, vdd 10.200
+DBG 21.021208 bar 21.021207
+DBG 21.023775 t_chip 27.975
+DBG 21.026331 vbus 19.926, vdd 10.200
+DBG 22.021251 bar 22.021249
+DBG 22.023817 t_chip 27.975
+DBG 22.026376 vbus 19.946, vdd 10.183
+DBG 23.021258 bar 23.021256
+DBG 23.023825 t_chip 27.975
+DBG 23.026382 vbus 19.907, vdd 10.192
+DBG 24.021355 bar 24.021354
+DBG 24.023922 t_chip 27.975
+DBG 24.026477 vbus 19.946, vdd 10.183
+DBG 25.021402 bar 25.021401
+DBG 25.023969 t_chip 27.975
+DBG 25.026526 vbus 19.946, vdd 10.196
+DBG 25.647333 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -118.01 / 69.40 B -80.95 / 66.36 C -39.88 / 65.77 mA
+INF 25.660254 motor dyn: angle alignment: hold 0.00 deg el.: theta0 0.18 (from below), 0.18 (from above) deg el., friction angle 0.00 deg el.
+INF 25.672793 motor dyn: angle alignment: hold 27.69 deg el.: theta0 332.48 (from below), 332.48 (from above) deg el., friction angle 0.00 deg el.
+INF 25.685734 motor dyn: angle alignment: hold 55.38 deg el.: theta0 304.79 (from below), 304.79 (from above) deg el., friction angle 0.00 deg el.
+INF 25.698670 motor dyn: angle alignment: hold 83.08 deg el.: theta0 277.10 (from below), 277.10 (from above) deg el., friction angle 0.00 deg el.
+INF 25.711603 motor dyn: angle alignment: hold 110.77 deg el.: theta0 249.41 (from below), 249.41 (from above) deg el., friction angle 0.00 deg el.
+INF 25.724624 motor dyn: angle alignment: hold 138.46 deg el.: theta0 221.71 (from below), 221.71 (from above) deg el., friction angle 0.00 deg el.
+INF 25.737644 motor dyn: angle alignment: hold 166.15 deg el.: theta0 194.02 (from below), 194.02 (from above) deg el., friction angle 0.00 deg el.
+INF 25.750665 motor dyn: angle alignment: hold 193.85 deg el.: theta0 166.33 (from below), 166.33 (from above) deg el., friction angle 0.00 deg el.
+INF 25.763685 motor dyn: angle alignment: hold 221.54 deg el.: theta0 138.64 (from below), 138.64 (from above) deg el., friction angle 0.00 deg el.
+INF 25.776705 motor dyn: angle alignment: hold 249.23 deg el.: theta0 110.95 (from below), 110.95 (from above) deg el., friction angle 0.00 deg el.
+INF 25.789726 motor dyn: angle alignment: hold 276.92 deg el.: theta0 83.25 (from below), 83.25 (from above) deg el., friction angle 0.00 deg el.
+INF 25.802575 motor dyn: angle alignment: hold 304.62 deg el.: theta0 55.56 (from below), 55.56 (from above) deg el., friction angle 0.00 deg el.
+INF 25.815424 motor dyn: angle alignment: hold 332.31 deg el.: theta0 27.87 (from below), 27.87 (from above) deg el., friction angle 0.00 deg el.
+INF 25.828270 motor dyn: angle alignment: theta0 23.39 deg el. (before 0.00, not known), largest difference of a window 170.63 deg el., mean friction angle 0.00 deg el., circular mean length 0.000
+ERR 25.845584 motor dyn: angle alignment: the rotor did not follow the field (window difference 170.6 deg el., limit 36.0). A higher current (enc_align <mA>), a free rotor, or the phase sequence (a wrong sequence moves the rotor against the field: id_spin) can be the cause. theta0 not changed.
+DBG 25.871384 loop state request off
+WRN 25.874739 motor dyn: sequence cancelled in angle alignment
+ERR 25.880357 foc: the angle alignment gave no theta0: the servo does not start
+DBG 26.021524 bar 26.021523
+DBG 26.024102 t_chip 27.975
+DBG 26.026668 vbus 20.005, vdd 10.213
+### 23.8 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 26.920313 process_line: foc_status
+DBG 26.923841 process_command: foc_status
+INF 26.927795 foc: not running
+DBG 27.021655 bar 27.021653
+DBG 27.024241 t_chip 27.975
+DBG 27.026828 vbus 20.005, vdd 10.209
+### 24.2 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 27.352232 process_line: loop_end_delay
+DBG 27.356114 process_command: loop_end_delay
+INF 27.360269 loop end delay 0 clocks, loop end after the wrap: min 21.433 mean 24.676 max 26.660 us (166201 loops)
+INF 27.370574 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 27.378544 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+### 24.7 s: send enc
+eenencenc
+DBG 27.765377 process_line: enc
+DBG 27.768278 process_command: enc
+INF 27.771485 enc: source quadrature (config encoder 1)
+INF 27.776509 enc: count 0 now, 0 at the last PWM wrap, 0 illegal transitions, angle of the last loop reading 2 of 16384 (4000 counts per turn, step 4.096, age 88 ns)
+DBG 28.021675 bar 28.021674
+DBG 28.024252 t_chip 28.443
+DBG 28.026824 vbus 20.005, vdd 10.209
+### 25.1 s: send stop
+sststostopstop
+DBG 28.196099 process_line: stop
+DBG 28.199093 process_command: stop
+DBG 28.202358 loop state request off
+### 25.9 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 28.949615 process_line: drv_dis
+DBG 28.952865 process_command: drv_dis
+INF 28.956620 TMC6200 disabled
+DBG 29.021778 bar 29.021777
+DBG 29.024359 t_chip 28.443
+DBG 29.026951 vbus 20.005, vdd 10.205
+### 26.3 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 29.384158 process_line: dyn_pstore
+DBG 29.387694 process_command: dyn_pstore
+INF 29.391583 motor model store: file present, theta0 not known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+### 26.7 s: send cfg_set encoder 0
+ccfcfgcfg_cfg_scfg_secfg_setcfg_set cfg_set ecfg_set encfg_set enccfg_set encocfg_set encodcfg_set encodecfg_set encodercfg_set encoder cfg_set encoder 0cfg_set encoder 0
+DBG 29.826442 process_line: cfg_set encoder 0
+DBG 29.830577 process_command: cfg_set
+INF 29.834392 config: encoder = 0 (not saved)
+DBG 30.021857 bar 30.021856
+DBG 30.024441 t_chip 28.443
+DBG 30.027039 vbus 19.986, vdd 10.205
+### 27.1 s: send cfg_save
+ccfcfgcfg_cfg_scfg_sacfg_savcfg_savecfg_save
+DBG 30.244840 process_line: cfg_save
+DBG 30.248182 process_command: cfg_save
+INF 30.259069 config: /config.json written, 120 bytes
+### 27.6 s: send cfg
+ccfcfgcfg
+DBG 30.665582 process_line: cfg
+DBG 30.668510 process_command: cfg
+INF 30.672055 config in use:
+{
+  "version": 1,
+  "isense_gain": 20,
+  "bbmclks": 4,
+  "drvstrength": 2,
+  "motor_i_rated_ma": 1900,
+  "encoder": 0
+}
+
+DBG 31.021860 bar 31.021858
+DBG 31.024441 t_chip 28.443
+DBG 31.027070 vbus 20.005, vdd 10.218
+### 10:45:07 part B exit 0
+### 10:45:07 reboot (picotool reboot -f)
+The device was asked to reboot into application mode.
+### 10:45:07 picotool exit 0
+### 10:45:10 console /dev/cu.usbmodem12101
+### 10:45:10 part C: encoder 0 again
+### 0.3 s: send help
+
+DBG 3.442038 process_line: 
+DBG 3.444606 process_command: 
+WRN 3.447721 unknown command: 
+### 0.8 s: send enc
+eenencenc
+DBG 3.870586 process_line: enc
+DBG 3.873423 process_command: enc
+INF 3.876551 enc: source AS5047D (config encoder 0)
+INF 3.881223 enc: AS5047D detected, last ANGLEUNC frames 0x193d 0x193d
+DBG 4.000326 bar 4.000325
+DBG 4.002727 t_chip 27.975
+DBG 4.005247 vbus 19.986, vdd 10.200
+### 1.2 s: send cfg
+ccfcfgcfg
+DBG 4.300732 process_line: cfg
+DBG 4.303550 process_command: cfg
+INF 4.306892 config in use:
+{
+  "version": 1,
+  "isense_gain": 20,
+  "bbmclks": 4,
+  "drvstrength": 2,
+  "motor_i_rated_ma": 1900,
+  "encoder": 0
+}
+
+### 1.6 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 4.740486 process_line: dyn_pstore
+DBG 4.743918 process_command: dyn_pstore
+INF 4.747717 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+DBG 5.000384 bar 5.000381
+DBG 5.002795 t_chip 27.975
+DBG 5.005283 vbus 19.986, vdd 10.222
+### 2.1 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 5.167938 process_line: dyn_param
+DBG 5.171299 process_command: dyn_param
+INF 5.175040 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 5.197775 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+### 10:45:13 hub state of the start: port 1 off, port 2 on
+port 1 off 0
+port 2 on 0
+port 1: enabled 0, VBUS 0.02 V, 0 mA
+port 2: enabled 1, VBUS 20.00 V, 18 mA
+### 10:45:26 end (0)

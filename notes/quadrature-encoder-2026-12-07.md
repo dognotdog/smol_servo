@@ -109,7 +109,8 @@ Not tested: board 3 with the motor. `ctl_bench` with `encoder 1`.
 
 1. A 5 V supply for the encoder on board 3 (see the earlier answer: LDO from VDD on J11-20).
 2. The alignment on board 3 with the 23HS45: current (default 50 % of `motor_i_rated_ma`), spread and friction angle. Compare with `foc_cal_theta0` after the alignment.
-3. `ctl_bench` with `encoder 1`.
+3. `ctl_bench` with `encoder 1`. The FOC loop time with the quadrature reading (board 2 has no encoder on J11, thus no FOC run with `encoder 1`).
+4. The quadrature count with a real encoder (board 2 test: count 0, no edges).
 
 ## 10. Angle alignment (`enc_align`)
 
@@ -201,3 +202,43 @@ Effect of `id_cal` (2026-12-08). The first runs of scenarios 09 and 10 had no `i
 - Alignment: less than 0.1 deg el. (it uses no current measurement).
 - Scenario 10: the FOC J estimate went down from 54 to approx. 15 g cm^2 (also with a fixed theta0 and no alignment, and to 34 with the AS5047D model, which then stopped with a speed fault at the −2 rev move). With the low J estimate, the quadrature hold oscillated over one count at some angles (e_x rms 3.6 angle counts). With `foc_set j_adapt 0` the oscillation did not occur.
 - With `id_cal`: J estimate 47..62 g cm^2 in 4 runs (AS5047D, quadrature with theta0 61.15, 60.18 and with the alignment), e_x rms 0.03..0.11 angle counts, no fault.
+
+## 11. Board 2 test (2026-12-08)
+
+Request: "test with board 2". Board 2: 42BLF01 (3-phase, np 4, det_h 6), AS5047D, no encoder on J11. Firmware: commit 8e97d3e. Hub port 1 only (board 1 off during the test, on again after it). Runner: `enc-align-board2/run.sh` (sequences `seq_a.txt`, `seq_b1.txt`, `seq_b2.txt`, `seq_c.txt`). Logs: `board2-enc-align-2026-12-08.log` (flash, part A), `board2-enc-align-2026-12-08-bc.log` (theta0 restore, parts B and C).
+
+### 11.1 Part A: `encoder 0` (AS5047D)
+
+Stored theta0 before the test: 207.45 deg el. (`foc_cal_theta0`, 2026-12-07). 13 holds (2 det_h + 1), 27.69 deg el. apart, 8.2 s for each alignment.
+
+| Step | theta0 (deg el.) | Largest window difference (deg el.) | Mean friction angle (deg el.) |
+|---|---|---|---|
+| `enc_align 600` | 207.37, rejected (limit 36), theta0 not changed | 46.56 | 22.12 |
+| `enc_align 1500` | 206.46 | 19.88 | 4.93 |
+| `enc_align` (950 mA, default) | 208.56 | 28.37 | 9.16 |
+| `enc_align` (950 mA) again | 208.57 | 28.64 | 9.21 |
+
+- Difference to `foc_cal_theta0` (207.45): −0.99 deg el. at 1500 mA, +1.11 deg el. at 950 mA (0.25..0.28 deg mechanical). Repeatability at 950 mA: 0.01 deg el. Board 2 has no ground truth: `foc_cal_theta0` is a second method, not the true value.
+- At 950 mA, 5 of the 13 holds (27.69, 83.08, 138.46, 276.92, 332.31 deg el.) have a friction angle of 18..23 deg el. The others have 1..3 deg el. The 42BLF01 has a large detent (det_h 6, approx. 197 mA) and friction (approx. 3.8 mN m = 89 mA). At those holds the rotor stops at different detent positions from below and from above. The mean of below and above is still near the other holds.
+- At 600 mA the window difference was 46.56 deg el. The spread check stopped the alignment without a change. This is the planned protection.
+- `foc_start` with 207.45 and with 208.57: hold, `foc_move 1`, `foc_move -1`. e_x rms 0.79..1.02 counts, J estimate 41.7..42.3 g cm^2 in both runs.
+- Loop end with the FOC: max 42.56 / 42.57 us (before this change: 42.13..42.4 us, notes theta0-ved-board1-2026-12-07.md 7.5). No overrun.
+
+### 11.2 Part B: `encoder 1` (quadrature input, no encoder)
+
+- `cfg_set encoder 1`, `cfg_save`, `picotool reboot -f`. `enc`: source quadrature, count 0, 0 illegal transitions, angle 2 of 16384 (the center of count 0: 8192/4000 = 2.05), age 88 ns.
+- Model store at boot: "theta0 not known" (the quadrature rule), theta0 0, no file write during part B.
+- The timing gives t_adv 108.8 us and current advance −26.5 us (AS5047D: 279.2 us and 143.9 us): the encoder age is 88 ns, not 170 us.
+- `enc_align`: the count stays 0, thus the windows are 170.6 deg el. apart. Error "the rotor did not follow the field", theta0 not changed.
+- `foc_start`: "quadrature encoder, theta0 not known after the boot: angle alignment first", the same alignment error, then "the angle alignment gave no theta0: the servo does not start". The FOC did not start.
+- Loop end during the alignment with the quadrature reading: max 26.63 / 26.66 us.
+
+### 11.3 Part C: `encoder 0` again
+
+- `cfg_set encoder 0`, `cfg_save`, reboot. `enc`: AS5047D detected. Model store: theta0 known, 207.45 deg el.
+
+### 11.4 Runner error in the first run
+
+The first runner read the stored theta0 from the wrong `dyn_param` line. The theta0 restore at the end of part A sent a command line with a full log line. The console did not run it and did not reply to the next commands (input line too long). The stored theta0 was then 208.57 deg el. (the last alignment) for approx. 1 min. The second run set 207.45 again (model store written, "theta0 207.45" after the reboots). The runner now takes the theta0 as an argument.
+
+The probe UART logs were empty (no boot lines), thus the boot lines of the encoder selection are not in the logs.

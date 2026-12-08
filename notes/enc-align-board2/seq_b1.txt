@@ -1,0 +1,3 @@
+cfg_set encoder 1
+cfg_save
+cfg

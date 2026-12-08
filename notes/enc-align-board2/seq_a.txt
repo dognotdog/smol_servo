@@ -1,0 +1,62 @@
+enc
+cfg
+dyn_pstore
+dyn_param
+loop_end_delay 0
+drv_en
+sleep:0.3
+say:foc_start with the stored theta0
+foc_start
+wait:foc: start:5
+sleep:2.5
+foc_status
+foc_move 1
+sleep:2
+foc_status
+foc_move -1
+sleep:2.5
+foc_status
+loop_end_delay
+stop
+wait:foc: stopped:3
+sleep:0.5
+say:enc_align 600 mA
+enc_align 600
+wait:motor dyn: sequence (done|cancelled):30
+sleep:1.5
+loop_end_delay
+say:enc_align 1500 mA
+enc_align 1500
+wait:motor dyn: sequence (done|cancelled):30
+sleep:1.5
+say:enc_align default (950 mA)
+enc_align
+wait:motor dyn: sequence (done|cancelled):30
+sleep:1.5
+say:enc_align default again
+enc_align
+wait:motor dyn: sequence (done|cancelled):30
+sleep:1.5
+loop_end_delay
+say:foc_start with the aligned theta0
+loop_end_delay 0
+foc_start
+wait:foc: start:5
+sleep:2.5
+foc_status
+foc_move 1
+sleep:2
+foc_status
+foc_move -1
+sleep:2.5
+foc_status
+loop_end_delay
+stop
+wait:foc: stopped:3
+sleep:0.5
+drv_dis
+say:restore the stored theta0
+dyn_set theta0_deg THETA0
+wait:motor model store: /motor_param.bin written:10
+dyn_param
+dyn_pstore

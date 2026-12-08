@@ -1,0 +1,28 @@
+enc
+cfg
+dyn_pstore
+dyn_param
+loop_end_delay 0
+drv_en
+sleep:0.3
+say:enc_align with the quadrature input and no encoder on J11 (must fail)
+enc_align
+wait:motor dyn: sequence (done|cancelled):30
+sleep:0.5
+loop_end_delay
+enc
+say:foc_start with the quadrature input and no encoder (the alignment must fail, no FOC start)
+loop_end_delay 0
+foc_start
+wait:the angle alignment gave no theta0|foc: start:30
+sleep:1
+foc_status
+loop_end_delay
+enc
+stop
+sleep:0.3
+drv_dis
+dyn_pstore
+cfg_set encoder 0
+cfg_save
+cfg
