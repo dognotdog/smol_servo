@@ -54,11 +54,16 @@ static bool _check_motor_i_rated_ma(int32_t value) {
 	return (value == 0) || ((value >= 100) && (value <= 5000));
 }
 
+static bool _check_encoder(int32_t value) {
+	return (value == 0) || (value == 1);
+}
+
 static const config_int_key_t _int_keys[] = {
 	{"isense_gain", offsetof(smol_config_t, isense_gain), _check_isense_gain, "5, 10 or 20"},
 	{"bbmclks", offsetof(smol_config_t, bbmclks), _check_bbmclks, "0..15"},
 	{"drvstrength", offsetof(smol_config_t, drvstrength), _check_drvstrength, "0..3"},
 	{"motor_i_rated_ma", offsetof(smol_config_t, motor_i_rated_ma), _check_motor_i_rated_ma, "0 (not set) or 100..5000"},
+	{"encoder", offsetof(smol_config_t, encoder), _check_encoder, "0 (AS5047D) or 1 (quadrature, J11), applies after a reboot"},
 };
 
 #define NUM_INT_KEYS (sizeof(_int_keys) / sizeof(_int_keys[0]))
@@ -70,6 +75,7 @@ static smol_config_t _defaults(void) {
 		.bbmclks = TMC_BBMCLKS,
 		.drvstrength = TMC_DRVSTRENGTH,
 		.motor_i_rated_ma = 0,
+		.encoder = 0,
 	};
 	return cfg;
 }

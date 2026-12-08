@@ -99,6 +99,13 @@ typedef enum {
 // configuration (core 0, foc_set). The motor parameters come from smol_motor_dyn_get_param() at foc_start.
 // LQG tuning of the shared controller (smol_ctl.h): the defaults of smol_ctl.h
 static smol_ctl_cfg_t _lqg = SMOL_CTL_CFG_DEFAULT;
+
+void smol_foc_enc_defaults(void) {
+	if (smol_enc_type() == SMOL_ENC_QUAD) {
+		_lqg.kf_x = smol_enc_step_counts() / sqrtf(12.0f);
+		_lqg.kf_xs = 0.0f;
+	}
+}
 static struct {
 	// limits: i_q (A), trajectory speed (rev/s) and acceleration (rev/s^2), jerk of the speed ramp (rev/s^3, 0: no limit), following error (rev), speed trip (rev/s)
 	float i_max;
@@ -724,7 +731,10 @@ static int _prepare(void) {
 	smol_motor_param_t m;
 	bool psi_ok = false;
 	if (smol_motor_dyn_get_param(&m, &psi_ok) != 0) {
-		err_println("foc: theta0 is not known: run id_spin (spin test) and id_speed (speed levels) first, or dyn_set theta0_deg");
+		if (smol_enc_type() == SMOL_ENC_QUAD)
+			err_println("foc: theta0 is not known: the quadrature encoder needs an angle alignment after each boot (enc_align; foc_start does it when theta0 is not known)");
+		else
+			err_println("foc: theta0 is not known: run id_spin (spin test) and id_speed (speed levels) first, or dyn_set theta0_deg");
 		return -1;
 	}
 	if (!(m.j > 0.0f)) {
@@ -790,6 +800,9 @@ static int _prepare(void) {
 	return 0;
 }
 
+// foc_start with the quadrature encoder and no theta0 of this boot: the angle alignment runs first, then core 0 starts the servo (smol_foc_core0_run)
+static bool _align_then_start = false;
+
 static int _start(void) {
 	if (_prepare() != 0)
 		return -1;
@@ -849,6 +862,13 @@ static void _core0_run(void);
 static void _cal_run(void);
 
 void smol_foc_core0_run(void) {
+	if (_align_then_start && !smol_motor_dyn_sequence_active() && (smol_servo_loop_state() == SMOL_LOOP_OFF)) {
+		_align_then_start = false;
+		if (smol_motor_dyn_theta0_valid())
+			_start();
+		else
+			err_println("foc: the angle alignment gave no theta0: the servo does not start");
+	}
 	_core0_run();
 	_cal_run();
 	smol_motion_core0_run();
@@ -1186,6 +1206,9 @@ static void _core0_run(void) {
 		}
 	}
 	if (smol_servo_loop_state() != SMOL_LOOP_CONTROL) {
+		// _start() requested CONTROL and core 1 did not take it yet: wait (core 0 can run before the next loop)
+		if (smol_servo_loop_request_pending())
+			return;
 		// stop, or the loop left CONTROL (TMC6200 disabled, overcurrent fault)
 		info_println("foc: stopped (loop state %s)", smol_servo_loop_state_name(smol_servo_loop_state()));
 		_running = false;
@@ -1315,8 +1338,15 @@ static int32_t _rev_to_counts(double rev) {
 
 bool smol_foc_command(const char* cmd, const char* args) {
 	if (!strcmp(cmd, "foc_start")) {
-		// foc_start: settle, baseline, then position hold
-		if (!_cal_busy())
+		// foc_start: settle, baseline, then position hold. Quadrature encoder without theta0 of this boot: the angle alignment (enc_align) first.
+		if (_cal_busy() || _align_then_start) {
+		}
+		else if ((smol_enc_type() == SMOL_ENC_QUAD) && !smol_motor_dyn_theta0_valid()) {
+			info_println("foc: quadrature encoder, theta0 not known after the boot: angle alignment first, then foc_start");
+			if (smol_motor_dyn_align_start(0.0f) == 0)
+				_align_then_start = true;
+		}
+		else
 			_start();
 	}
 	else if (!strcmp(cmd, "foc_cal_theta0")) {

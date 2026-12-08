@@ -27,6 +27,9 @@ void smol_foc_step(const float amps[SMOL_SERVO_PHASES][2], const smol_isense_sel
 
 // core 0: in each main loop: faults, stop, log and trace printing. Also the motion queue (smol_motion_core0_run).
 void smol_foc_core0_run(void);
+// core 0, at boot after smol_enc_select(): the Kalman encoder noise defaults of the encoder source. AS5047D: kf_x 3 counts, kf_xs 90 us (SMOL_CTL_CFG_DEFAULT).
+// Quadrature: kf_x = step / sqrt(12) (quantization, 1.18 counts at 4000 counts per turn), kf_xs 0 (no sample-and-hold: the count is latched at t = 0). foc_set changes them later.
+void smol_foc_enc_defaults(void);
 // core 0: true from foc_start until the servo stops (fault, stop)
 bool smol_foc_is_running(void);
 // reference position (counts: xi + xf, the frame of smol_ctl_s.est_i) for tests (sim plant_pos)

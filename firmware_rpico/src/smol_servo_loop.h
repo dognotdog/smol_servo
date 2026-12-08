@@ -90,6 +90,8 @@ const char* smol_servo_loop_state_name(smol_loop_state_t state);
 // returns SMOL_LOOP_NUM_STATES for an unknown name
 smol_loop_state_t smol_servo_loop_state_from_name(const char* name);
 smol_loop_state_t smol_servo_loop_state(void);
+// true from smol_servo_loop_request_state() until core 1 takes the request at its next loop. smol_servo_loop_state() gives the old state until then.
+bool smol_servo_loop_request_pending(void);
 /**
  * true in the states where the bridge switches (MOTOR_ID, CONTROL, PWM_TEST).
  * Flash writes are not allowed then: a flash erase or program on core 0 delays the peripheral accesses of core 1 by up to approx. 3 µs (notes/servo-loop-design.md 3.4).
@@ -129,7 +131,8 @@ void smol_servo_loop_print_end_delay(void);
 
 /**
  * Loop timing (notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks). One source for smol_motor_dyn.c and smol_foc.c.
- * - enc_age_ns: age at t = 0 of the encoder reading that the loop uses (smol_mag_get_reading_ages_ns [1]: SPI transport plus the AS5047D core delay plus the mean ANGLEUNC sample age, 170.49 us).
+ * - enc_age_ns: age at t = 0 of the encoder reading that the loop uses (smol_mag_get_reading_ages_ns [1]). AS5047D: SPI transport plus the AS5047D core delay plus the mean ANGLEUNC sample age, 170.49 us.
+ *   Quadrature encoder (config encoder 1): the PIO delay model of smol_qenc.h, SMOL_QENC_AGE_NS (88 ns), the count is latched at t = 0.
  * - i_age_ns[p]: age at t = 0 of the current of terminal (ADC channel) p, the mean of its 2 samples. Terminal p is sampled in bridge PWM period p of the last loop,
  *   sample 0 HOLD_DELAY after counter 0, sample 1 HOLD_DELAY after TOP: age = LOOP - p PWM - PWM / 4 - HOLD_DELAY (6485, 3985, 1485 clocks).
  *   If only one sample is valid (smol_isense_sel.h), the current of the terminal is PWM / 4 older (sample 0) or newer (sample 1) in that loop. The current loops add this with smol_isense_skew.

@@ -96,6 +96,7 @@ typedef struct {
 	double mag_sample_us;		// ANGLEUNC sample period, us (default 90.013, 0: a new sample at each read). Not 90.0: that is 3.6 reads of 25 us, the pattern
 							// repeats every 9 loops, and the mean sample age is 40..50 us, from mag_sample_phase_us. A real sensor is not synchronized to the loop
 	double mag_sample_phase_us;	// time of the first ANGLEUNC sample in the sim time, us
+	double enc_quad;		// 1: quadrature encoder model (SMOL_QENC_CPR counts per turn, latched at the loop wrap, smol_qenc_word) instead of the AS5047D model. mag_offset_deg applies.
 	double omega0;			// initial speed, rad/s
 	// winding temperature (off if th_c is 0): C dT/dt = sum R i^2 - T / R_th, T is the rise above the start
 	double th_c;			// heat capacity, J/K

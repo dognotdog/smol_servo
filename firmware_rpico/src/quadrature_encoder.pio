@@ -1,0 +1,65 @@
+.pio_version 1 // RP2350: mov rxfifo[], isr
+.program quadrature_encoder
+.origin 0
+.fifo txput        ; RX FIFO storage as registers: the SM writes, the system reads
+
+; Quadrature decoder (from rpico-mpg quadrature_encoder.pio). Changes for the servo:
+; - The state machine writes the signed count (Y) to RX FIFO register 0 with mov rxfifo[0] (FJOIN_RX_PUT),
+;   not with push. The system reads the newest count at any time from RXF0_PUTGET0, without a pop.
+;   A DMA channel copies it to RAM at each bridge PWM wrap (smol_qenc.c).
+; - An illegal transition (A and B change between two reads) decrements X and writes X to RX FIFO
+;   register 1. The error count is -X. The count Y does not change at an illegal transition.
+;
+; Registers: Y count, X error counter (0, -1, -2, ...), OSR the last pin state (low 2 bits),
+; ISR the jump index (last_state << 2 | current_state), then the value for rxfifo[].
+;
+; Cycles per pass (clk_sys at clkdiv 1, 150 MHz: 6.67 ns per cycle), from one 'in pins' to the next:
+;   no change, state 11: 6. Other no change: 7. Backward: 8 (state 11 -> 10: 7). Forward: 10. Illegal: 11.
+; Cycles from the 'in pins' that sees an edge to the end of the rxfifo[0] write:
+;   forward 9, backward 7 (11 -> 10: 6). See smol_qenc.h for the delay model.
+
+    jmp update      ; 00 -> 00 : no change
+    jmp decrement   ; 00 -> 01 : backward
+    jmp increment   ; 00 -> 10 : forward
+    jmp error       ; 00 -> 11 : illegal
+
+    jmp increment   ; 01 -> 00 : forward
+    jmp update      ; 01 -> 01 : no change
+    jmp error       ; 01 -> 10 : illegal
+    jmp decrement   ; 01 -> 11 : backward
+
+    jmp decrement   ; 10 -> 00 : backward
+    jmp error       ; 10 -> 01 : illegal
+    jmp update      ; 10 -> 10 : no change
+    jmp increment   ; 10 -> 11 : forward
+
+    jmp error       ; 11 -> 00 : illegal
+    jmp increment   ; 11 -> 01 : forward
+decrement:
+    ; the jump target is the next address: a pure "decrement Y"
+    jmp y--, update ; 11 -> 10 : backward
+
+.wrap_target
+public update:      ; 11 -> 11 : no change (table entry 15 falls through here)
+    mov isr, y
+    mov rxfifo[0], isr
+
+    out isr, 2      ; ISR = last pin state (low 2 bits of OSR)
+    in pins, 2      ; ISR = last_state << 2 | current_state
+    mov osr, isr    ; keep for the next pass
+    mov pc, isr     ; computed jump into the table at address 0
+
+increment:          ; no increment instruction: invert, decrement, invert
+    mov y, ~y
+    jmp y--, increment_cont
+increment_cont:
+    mov y, ~y
+.wrap
+
+error:
+    jmp x--, error_cont
+; the init starts here with X = 0: rxfifo[1] and rxfifo[0] get their start values
+public error_cont:
+    mov isr, x
+    mov rxfifo[1], isr
+    jmp update

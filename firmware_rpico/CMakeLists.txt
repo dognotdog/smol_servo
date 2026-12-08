@@ -90,6 +90,7 @@ if (TARGET tinyusb_device)
         src/smol_servo_adc.c
         src/smol_servo_drv.c
         src/smol_servo_mag.c
+        src/smol_qenc.c
         src/smol_servo_loop.c
         src/smol_mag_period.c
         src/smol_motor_id.c
@@ -121,6 +122,9 @@ if (TARGET tinyusb_device)
         ${lwjson_SOURCE_DIR}/lwjson/src/lwjson/lwjson_stream.c
         )
 
+    # quadrature encoder decoder (smol_qenc.c)
+    pico_generate_pio_header(smol_servo_rpico ${CMAKE_CURRENT_LIST_DIR}/src/quadrature_encoder.pio)
+
     target_include_directories(smol_servo_rpico PUBLIC
         ${littlefs_SOURCE_DIR}
         ${lwjson_SOURCE_DIR}/lwjson/src/include
@@ -138,6 +142,7 @@ if (TARGET tinyusb_device)
         hardware_adc
         hardware_dma
         hardware_pwm
+        hardware_pio
         hardware_exception
         )
 

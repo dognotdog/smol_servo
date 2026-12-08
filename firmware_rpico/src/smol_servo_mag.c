@@ -1,6 +1,12 @@
 #include "smol_servo.h"
 
 #include "as5047d.h"
+#include "smol_qenc.h"
+#include "smol_config.h"
+#include "pico_debug.h"
+
+#include <inttypes.h>
+#include <string.h>
 
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
@@ -62,13 +68,49 @@ static uint32_t _angle_delays_ns[2] = {MAG_SENSOR_DELAY_NS + 50490, MAG_SENSOR_D
 
 static bool _mag_is_present = false;
 
+// encoder source: core 0 sets it before the core 1 init (smol_enc_select), then it does not change
+static smol_enc_t _enc = SMOL_ENC_AS5047D;
+static bool _qenc_ok = false;
+
+void smol_enc_select(void) {
+	_enc = (smol_config()->encoder == 1) ? SMOL_ENC_QUAD : SMOL_ENC_AS5047D;
+}
+
+smol_enc_t smol_enc_type(void) {
+	return _enc;
+}
+
+const char* smol_enc_name(void) {
+	return (_enc == SMOL_ENC_QUAD) ? "quadrature" : "AS5047D";
+}
+
+float smol_enc_step_counts(void) {
+	return (_enc == SMOL_ENC_QUAD) ? SMOL_QENC_STEP_COUNTS : 1.0f;
+}
+
+bool smol_enc_uses_inl(void) {
+	return _enc != SMOL_ENC_QUAD;
+}
+
 void __not_in_flash_func(smol_mag_get_reading_values)(uint32_t values[2]) {
+	if (_enc == SMOL_ENC_QUAD) {
+		// one reading per loop, latched at t = 0. Without the PIO (init failed): error flag, the loop keeps the last angle.
+		const uint32_t w = _qenc_ok ? smol_qenc_reading() : 0xc000u;
+		values[0] = w;
+		values[1] = w;
+		return;
+	}
 	for (size_t i = 0; i < 2; ++i) {
 		values[i] = _rx_loop_buf[_angle_indices[i]];
 	}
 }
 
 void __not_in_flash_func(smol_mag_get_reading_ages_ns)(int32_t ages[2]) {
+	if (_enc == SMOL_ENC_QUAD) {
+		ages[0] = SMOL_QENC_AGE_NS;
+		ages[1] = SMOL_QENC_AGE_NS;
+		return;
+	}
 	for (size_t i = 0; i < 2; ++i) {
 		ages[i] = _angle_delays_ns[i];
 	}
@@ -141,6 +183,12 @@ static void _mag_dma_init(void) {
 }
 
 void smol_mag_init(void) {
+	if (_enc == SMOL_ENC_QUAD) {
+		// the AS5047D SPI and its DMA stay off: the MAG pins keep their reset state
+		_qenc_ok = (0 == smol_qenc_init(ENC_A_PIN));
+		info_println("encoder: quadrature (config encoder 1), AS5047D not used, init %s", _qenc_ok ? "ok" : "FAILED");
+		return;
+	}
     as5047d_spi_init(MAG_SPI, MAG_MOSI_PIN, MAG_NSS_PIN, MAG_SLCK_PIN, MAG_MISO_PIN);
 
 	_mag_is_present = 0 == as5047d_detect();
@@ -151,4 +199,28 @@ void smol_mag_init(void) {
 }
 
 void smol_mag_start(void) {
+}
+
+bool smol_enc_command(const char* cmd, const char* args) {
+	(void)args;
+	if (strcmp(cmd, "enc"))
+		return false;
+	const int32_t cfg = smol_config()->encoder;
+	info_println("enc: source %s (config encoder %" PRId32 "%s)", smol_enc_name(), cfg,
+		(((cfg == 1) ? SMOL_ENC_QUAD : SMOL_ENC_AS5047D) != _enc) ? ", applies after a reboot" : "");
+	if (_enc == SMOL_ENC_QUAD) {
+		if (!_qenc_ok) {
+			warn_println("enc: quadrature encoder init failed");
+			return true;
+		}
+		const int32_t n = smol_qenc_count_now();
+		info_println("enc: count %" PRId32 " now, %" PRId32 " at the last PWM wrap, %" PRIu32 " illegal transitions, angle of the last loop reading %" PRIu32 " of 16384 (%u counts per turn, step %.3f, age %d ns)",
+			n, smol_qenc_count_latched(), smol_qenc_errors(), smol_qenc_last_angle(), (unsigned)SMOL_QENC_CPR, (double)SMOL_QENC_STEP_COUNTS, (int)SMOL_QENC_AGE_NS);
+	}
+	else {
+		uint32_t v[2];
+		smol_mag_get_reading_values(v);
+		info_println("enc: AS5047D %s, last ANGLEUNC frames 0x%04" PRIx32 " 0x%04" PRIx32, _mag_is_present ? "detected" : "NOT detected", v[0], v[1]);
+	}
+	return true;
 }

@@ -83,6 +83,12 @@ pico_board_cmake_set_default(PICO_FLASH_SIZE_BYTES, (2 * 1024 * 1024))
 #define MAG_SLCK_PIN 38 // J7-06
 #define MAG_MOSI_PIN 39 // J7-08
 
+// Quadrature encoder input (config "encoder" 1, smol_qenc.h). J11 pins: 1 kOhm series to the GPIO, 680 Ohm to GND at the pin.
+// ENC_B_PIN must be ENC_A_PIN + 1 (the PIO reads both with one 'in pins, 2'). ENCI (index) is not used.
+#define ENC_I_PIN 3 // J11-3
+#define ENC_A_PIN 4 // J11-5
+#define ENC_B_PIN 5 // J11-7
+
 // AP2020 LED
 #define LED_SPI spi1
 #define LED_SCLK_PIN 10

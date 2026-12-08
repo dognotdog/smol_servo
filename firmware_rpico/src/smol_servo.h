@@ -91,6 +91,27 @@ void smol_adc_get_isense_counts(uint16_t counts[3][2]);
 void smol_mag_get_reading_values(uint32_t values[2]);
 void smol_mag_get_reading_ages_ns(int32_t ages[2]);
 
+/**
+ * Encoder source (config key "encoder", smol_config.h). Core 0 selects it from the config before the core 1 init (smol_enc_select). It does not change until the next boot.
+ * - SMOL_ENC_AS5047D: the AS5047D on MAG_SPI (14 bits per turn, absolute).
+ * - SMOL_ENC_QUAD: the quadrature encoder on ENC_A_PIN, ENC_B_PIN (smol_qenc.h, SMOL_QENC_CPR counts per turn, no index). The AS5047D SPI is not used.
+ * Both give the readings in the AS5047D frame format (smol_mag_get_reading_values): 16384 angle counts per turn, bit 14 error, bit 15 even parity.
+ */
+typedef enum {
+	SMOL_ENC_AS5047D = 0,
+	SMOL_ENC_QUAD = 1,
+} smol_enc_t;
+// core 0, before the core 1 init: latch the encoder source from the config
+void smol_enc_select(void);
+smol_enc_t smol_enc_type(void);
+const char* smol_enc_name(void);
+// the quantization step of one reading in angle counts (16384 per turn): 1 (AS5047D), 16384 / SMOL_QENC_CPR (quadrature)
+float smol_enc_step_counts(void);
+// false for the quadrature encoder: an optical disc has no INL that the firmware corrects (smol_motor_dyn.c sets the INL to 0)
+bool smol_enc_uses_inl(void);
+// console: "enc" prints the encoder source and its state. Returns false for another command.
+bool smol_enc_command(const char* cmd, const char* args);
+
 float smol_sin(float x);
 
 // debugging / watchdog

@@ -210,6 +210,10 @@ void smol_mag_period_core0_run(void) {
 bool smol_mag_period_command(const char* cmd, const char* args) {
 	if (strcmp(cmd, "mag_period"))
 		return false;
+	if (smol_enc_type() != SMOL_ENC_AS5047D) {
+		warn_println("mag_period: only for the AS5047D (encoder %s): the quadrature count has no sample period", smol_enc_name());
+		return true;
+	}
 	// mag_period [loops]: record the ANGLEUNC reads (default and max 16384 loops, 0.82 s), then the fit
 	unsigned long v = MP_DEF_LOOPS;
 	if (args && args[0]) {

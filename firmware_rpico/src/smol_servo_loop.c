@@ -850,6 +850,11 @@ smol_loop_state_t __not_in_flash_func(smol_servo_loop_state)(void) {
 	return _state;
 }
 
+bool smol_servo_loop_request_pending(void) {
+	// _req_taken is written only by core 1 (non-volatile there). Read it once here through a volatile access.
+	return _req_state != *(volatile smol_loop_state_t*)&_req_taken;
+}
+
 int smol_servo_loop_request_state(smol_loop_state_t state) {
 	const char* name = smol_servo_loop_state_name(state);
 	if (!_loop_started) {

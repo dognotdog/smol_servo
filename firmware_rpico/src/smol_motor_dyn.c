@@ -80,7 +80,7 @@
 #define DYN_JP_FB_REL (0.05)
 // J pulse noise model. Encoder noise: second differences theta(k + 2L) - 2 theta(k + L) + theta(k) (L = DYN_JW_LOOPS) at rest in the hold after each direction
 // (the noise of the speed change of one window pair), after DYN_JN_SKIP loops, in blocks of DYN_JN_BLK loops (the scatter of the blocks gives the sd of the noise variance).
-// Hold length (s). The noise variance is at least DYN_JN_QMIN counts^2 (quantization of 3 readings, 6 / 12).
+// Hold length (s). The noise variance is at least DYN_JN_QMIN counts^2 (quantization of 3 readings, 6 / 12), times the square of the encoder step (smol_enc_step_counts: 4.096 counts for the quadrature encoder).
 // HAC sd (Newey-West, Bartlett weights): correlated residuals of the window pairs up to DYN_JW_HAC_L pairs apart.
 // Largest bias correction: the encoder noise part of sum (dw^2) at most DYN_JN_CORR_MAX, else the speed change per window is too small against the noise.
 #define DYN_JP_HOLD_S (0.25f)
@@ -135,6 +135,27 @@ _Static_assert(SMOL_SERVO_LOOP_PERIOD_CLOCKS == SMOL_SERVO_PWM_PER_LOOP * SMOL_S
 #define DYN_COAST_N (4000u)
 #define DYN_COAST_INVALID (-1e9f)
 /*
+ * Angle alignment (enc_align, ST_ALIGN): theta0 without an index (quadrature encoder after a boot), or as a check (AS5047D).
+ * Open-loop voltage vector (the spin drive, amplitude i R) at fixed field angles. The rotor d axis goes to the field angle.
+ * N = 2 det_h + 1 hold angles th_k = k / N rev el., k = 0..N-1, over one full electrical period. Up pass: the field steps from hold to hold in the + direction
+ * (each hold from below), down pass: in the - direction (each hold from above). At each hold: a settle time, then a measure window (mean encoder angle).
+ * The mean of below and above removes the friction lag. N equal steps over one electrical period put each error harmonic h < N (per electrical period) at N phases
+ * that sum to zero: the mean removes the detent (det_h, 2 det_h) and the angle error of the open-loop voltage (bridge switch timing: harmonics 1, 2, ...).
+ * The steps of 1 / N rev el. also spread the encoder quantization. theta0 = np theta_enc - th (circular mean of the 2 N windows).
+ * The rotor moves by at most approx. half an electrical period (1 / (2 np) turn) at the amplitude ramp, then by one electrical period and one step.
+ */
+#define DYN_AL_HOLDS_MAX (17u)
+#define DYN_AL_SEG_MAX (6u * DYN_AL_HOLDS_MAX + 3u)
+#define DYN_AL_RAMP_S (0.2f)
+#define DYN_AL_MOVE_S (0.1f)
+#define DYN_AL_SETTLE_S (0.1f)
+#define DYN_AL_MEAS_S (0.1f)
+#define DYN_AL_END_S (0.1f)
+// default current amplitude: this part of the limit (the rated motor current, else DYN_SPIN_I_MAX_DEF)
+#define DYN_AL_I_REL (0.5f)
+// largest difference of one window result to the mean (rev el.): more means the rotor did not follow the field
+#define DYN_AL_SPREAD_MAX (0.1)
+/*
  * Loop timing: smol_servo_loop_timing() (smol_servo_loop.h, notes/timing-review.md). t = 0: the bridge PWM wrap of the loop (now_clocks).
  * Current frame: the encoder age minus the mean age of the 3 terminal currents (143.9 us). Output frame: the encoder age plus the output time (279.0 us). The encoder age has the 45 us mean ANGLEUNC sample age (smol_servo.h).
  * The current skew of the terminals (A -43.2, B -26.6, C -9.9 us) is a first-order correction in _current_loop (_k.ske, smol_servo_loop_skew_matrix, dyn_set skew).
@@ -143,6 +164,7 @@ _Static_assert(SMOL_SERVO_LOOP_PERIOD_CLOCKS == SMOL_SERVO_PWM_PER_LOOP * SMOL_S
 typedef enum {
 	DYN_SPIN = 0,
 	DYN_RUN,
+	DYN_ALIGN,
 } dyn_mode_t;
 
 /**
@@ -358,6 +380,17 @@ static struct {
 	float spin_w;
 	uint32_t spin_turns;
 	uint32_t spin_b[9];
+	// angle alignment: segments (end loop, field angle and amplitude at the start and the end, measure window or -1), hold angles (rev el.), current, voltage
+	uint32_t al_nseg;
+	uint32_t al_b[DYN_AL_SEG_MAX];
+	float al_th0[DYN_AL_SEG_MAX], al_th1[DYN_AL_SEG_MAX];
+	float al_a0[DYN_AL_SEG_MAX], al_a1[DYN_AL_SEG_MAX];
+	int8_t al_win[DYN_AL_SEG_MAX];
+	uint32_t al_nh;
+	float al_th[DYN_AL_HOLDS_MAX];
+	float al_i;
+	float al_v;
+	uint32_t al_meas;
 	// run
 	uint32_t nseg;
 	bool ramps;
@@ -502,6 +535,10 @@ static struct {
 	// encoder angle (unwrapped counts) at the first and the last valid reading of the forward part at constant speed: the direction check
 	bool spin_a0_set, spin_a1_set;
 	int32_t spin_a0, spin_a1;
+	// angle alignment: segment, sums of the unwrapped encoder angle and the valid readings of each measure window
+	uint32_t al_seg;
+	int64_t al_sum[2u * DYN_AL_HOLDS_MAX];
+	uint32_t al_n[2u * DYN_AL_HOLDS_MAX];
 	// current and speed loop
 	float xd, xq, xw;
 	float w_ref;
@@ -1042,6 +1079,31 @@ static smol_motor_id_step_t __not_in_flash_func(_spin_step)(uint32_t m, float i1
 	return SMOL_MOTOR_ID_RUN;
 }
 
+static smol_motor_id_step_t __not_in_flash_func(_align_step)(uint32_t m, smol_bridge_out_t* out) {
+	uint32_t k = _d.al_seg;
+	while ((k < _c.al_nseg) && (m >= _c.al_b[k]))
+		k += 1u;
+	_d.al_seg = k;
+	if (k >= _c.al_nseg) {
+		_out_uv(out, 0.0f, 0.0f, 0.0f);
+		return SMOL_MOTOR_ID_DONE;
+	}
+	const uint32_t m0 = (k == 0u) ? 0u : _c.al_b[k - 1u];
+	const float f = (float)(m - m0) / (float)(_c.al_b[k] - m0);
+	const float th = _c.al_th0[k] + f * (_c.al_th1[k] - _c.al_th0[k]);
+	const float amp = _c.al_a0[k] + f * (_c.al_a1[k] - _c.al_a0[k]);
+	const int32_t w = _c.al_win[k];
+	if ((w >= 0) && _d.valid) {
+		_d.al_sum[w] += (int64_t)_d.ang;
+		_d.al_n[w] += 1u;
+	}
+	float s, c;
+	_sincos(th, &s, &c);
+	const float v = amp * _c.al_v;
+	_out_uv(out, v * c, v * s, 0.0f);
+	return SMOL_MOTOR_ID_RUN;
+}
+
 // coast reference (id_coast_ref): during coasts, half bridge 0 (terminal A) on, the others off. No current can flow while the EMF keeps the floating
 // terminals inside the rails, and the shared terminal B is then V_A + the EMF of winding A-B (an EMF and encoder delay check on the scope, notes/timing-review.md 12).
 // 0 (default): all half bridges off, the floating terminals go to VBUS. 1: A at 50 % duty. 2: A low (static). 3: A high (static).
@@ -1517,6 +1579,8 @@ smol_motor_id_step_t __not_in_flash_func(smol_motor_dyn_step)(const float amps[S
 	const uint32_t m = n - _d.settle_end;
 	if (_c.mode == DYN_SPIN)
 		return _spin_step(m, i1, i2, out);
+	if (_c.mode == DYN_ALIGN)
+		return _align_step(m, out);
 	if (_c.trace) {
 		for (size_t p = 0; p < SMOL_SERVO_PHASES; ++p) {
 			_tr_amps[p][0] = amps[p][0] - _d.base[p][0];
@@ -1536,8 +1600,10 @@ static struct {
 	// psi_m is from the speed levels
 	bool psi_valid;
 	bool spin_valid;
-	// theta0 is from the spin test or from dyn_set (the FOC servo needs it)
+	// theta0 is from the spin test, the angle alignment or dyn_set (the FOC servo needs it)
 	bool theta0_valid;
+	// angle alignments since the boot (enc_align)
+	uint32_t align_n;
 	// detent from the spin test: needed torque current y(phi) = a sin(h phi) + b cos(h phi), h = 4, 8, phi = np theta_m - det_th0 (theta_m from the INL-corrected encoder angle)
 	float det_a[2];
 	float det_b[2];
@@ -1585,9 +1651,10 @@ typedef enum {
 	ST_TMAP,
 	ST_SPEED_L,
 	ST_SPEED_LQ,
+	ST_ALIGN,
 } dyn_stage_t;
 
-static const char* const _stage_names[] = {"spin test", "speed levels", "speed ramps", "coast forward", "coast back", "J pulses", "torque map", "speed levels with L", "L_q ramps"};
+static const char* const _stage_names[] = {"spin test", "speed levels", "speed ramps", "coast forward", "coast back", "J pulses", "torque map", "speed levels with L", "L_q ramps", "angle alignment"};
 
 static struct {
 	bool active;
@@ -1600,6 +1667,8 @@ static struct {
 	float spin_i;
 	float spin_w;
 	uint32_t spin_turns;
+	// angle alignment current amplitude (A), 0: the default (DYN_AL_I_REL of the limit)
+	float al_i;
 	// coast settings
 	float coast_w;
 	uint32_t coast_reps;
@@ -1941,7 +2010,8 @@ static bool _need_j(const char* what) {
 static bool _need_theta0(const char* what) {
 	if (_res.theta0_valid)
 		return true;
-	err_println("motor dyn: %s: theta0 is not known: run id_spin (spin test) first, or dyn_set theta0_deg", what);
+	err_println("motor dyn: %s: theta0 is not known: run %s first, or dyn_set theta0_deg", what,
+		(smol_enc_type() == SMOL_ENC_QUAD) ? "enc_align (angle alignment, after each boot) or id_spin" : "id_spin (spin test)");
 	return false;
 }
 
@@ -2003,6 +2073,73 @@ static int _prepare_spin(float i_amp, float w, uint32_t turns) {
 		return -1;
 	info_println("motor dyn: spin, open loop %.3f A (%.3f V), %.3f rev/s, %" PRIu32 " turns each direction, approx. %.1f s, %s, VBUS %.2f V",
 		i_amp, _c.spin_v, w, turns, (float)b[8] / (float)f, _motor_str(), _p.vbus);
+	return 0;
+}
+
+static void _al_add(float t_s, float th0, float th1, float a0, float a1, int32_t win) {
+	if (_c.al_nseg >= DYN_AL_SEG_MAX)
+		return;
+	const uint32_t k = _c.al_nseg;
+	const uint32_t loops = (uint32_t)(t_s * DYN_FLOOP + 0.5f);
+	_c.al_b[k] = ((k == 0u) ? 0u : _c.al_b[k - 1u]) + ((loops > 0u) ? loops : 1u);
+	_c.al_th0[k] = th0;
+	_c.al_th1[k] = th1;
+	_c.al_a0[k] = a0;
+	_c.al_a1[k] = a1;
+	_c.al_win[k] = (int8_t)win;
+	_c.al_nseg = k + 1u;
+}
+
+static int _prepare_align(float i_amp) {
+	const float i_lim = smol_config_motor_i_rated(DYN_SPIN_I_MAX_DEF);
+	if (!(i_amp > 0.0f))
+		i_amp = DYN_AL_I_REL * i_lim;
+	if ((i_amp < 0.05f) || (i_amp > i_lim)) {
+		err_println("motor dyn: angle alignment %.3f A not possible (0.05..%.2f A%s)", i_amp, i_lim,
+			(smol_config()->motor_i_rated_ma > 0) ? " (rated motor current)" : " (cfg_set motor_i_rated_ma not set)");
+		return -1;
+	}
+	if (_prepare_common(DYN_ALIGN) != 0)
+		return -1;
+	_c.al_i = i_amp;
+	_c.al_v = i_amp * _p.r;
+	_c.al_meas = (uint32_t)(DYN_AL_MEAS_S * DYN_FLOOP + 0.5f);
+	// N = 2 det_h + 1: all harmonics up to 2 det_h cancel (at least 5 holds: the bridge error harmonics 1..4 for det_h 0..1)
+	uint32_t nh = 2u * _p.det_h + 1u;
+	nh = (nh < 5u) ? 5u : nh;
+	if (nh > DYN_AL_HOLDS_MAX) {
+		warn_println("motor dyn: angle alignment: det_h %" PRIu32 " needs %" PRIu32 " holds, the limit is %u: the detent harmonic 2 det_h does not cancel", _p.det_h, nh, (unsigned)DYN_AL_HOLDS_MAX);
+		nh = DYN_AL_HOLDS_MAX;
+	}
+	_c.al_nh = nh;
+	const float d = 1.0f / (float)nh;
+	for (uint32_t k = 0; k < nh; ++k)
+		_c.al_th[k] = (float)k * d;
+	// up pass: each hold from below (window 2 k)
+	_al_add(DYN_AL_RAMP_S, -d, -d, 0.0f, 1.0f, -1);
+	for (uint32_t k = 0; k < nh; ++k) {
+		const float th = _c.al_th[k];
+		_al_add(DYN_AL_MOVE_S, th - d, th, 1.0f, 1.0f, -1);
+		_al_add(DYN_AL_SETTLE_S, th, th, 1.0f, 1.0f, -1);
+		_al_add(DYN_AL_MEAS_S, th, th, 1.0f, 1.0f, (int32_t)(2u * k));
+	}
+	// one step past the last hold (1 rev el. = hold 0 again), then the down pass: each hold from above (window 2 k + 1)
+	_al_add(DYN_AL_MOVE_S, _c.al_th[nh - 1u], 1.0f, 1.0f, 1.0f, -1);
+	for (uint32_t j = nh; j-- > 0u;) {
+		const float th = _c.al_th[j];
+		_al_add(DYN_AL_MOVE_S, th + d, th, 1.0f, 1.0f, -1);
+		_al_add(DYN_AL_SETTLE_S, th, th, 1.0f, 1.0f, -1);
+		_al_add(DYN_AL_MEAS_S, th, th, 1.0f, 1.0f, (int32_t)(2u * j + 1u));
+	}
+	_al_add(DYN_AL_END_S, 0.0f, 0.0f, 1.0f, 0.0f, -1);
+	if (_c.al_nseg != 6u * nh + 3u) {
+		err_println("motor dyn: angle alignment: segment table error (%" PRIu32 " segments)", _c.al_nseg);
+		return -1;
+	}
+	if (!_pd_ok(_k.kp * _c.al_v * i_amp, "angle alignment"))
+		return -1;
+	info_println("motor dyn: angle alignment, open loop %.3f A (%.3f V), %" PRIu32 " hold angles over one electrical period (%.2f deg el. apart), up and down, approx. %.1f s, %s, encoder %s",
+		i_amp, _c.al_v, nh, 360.0 * (double)d, (float)_c.al_b[_c.al_nseg - 1u] / DYN_FLOOP, _motor_str(), smol_enc_name());
 	return 0;
 }
 
@@ -2655,6 +2792,14 @@ static bool _eval_spin(void) {
 			}
 		}
 	}
+	// quadrature encoder (smol_enc_uses_inl false): an optical disc, no INL correction. The fit is only a diagnostic (printed below), the INL stays 0.
+	const bool inl_used = smol_enc_uses_inl();
+	float inl_fit[SMOL_INL_N];
+	for (int i = 0; i < SMOL_INL_N; ++i) {
+		inl_fit[i] = inl[i];
+		if (!inl_used)
+			inl[i] = 0.0f;
+	}
 	// pass 2: harmonics of the mean torque current (detent) on the angle without the INL
 	const int dh = (int)_p.det_h;
 	// the sub-harmonics dh / 2 and 3 dh / 2 only for an even dh >= 6 (dh 4: dh / 2 is the ripple harmonic 2)
@@ -2721,9 +2866,10 @@ static bool _eval_spin(void) {
 		info_println("motor dyn: spin: detent (%d per el. period) in %" PRIu32 " electrical periods: mean %.2f mA, sd %.2f mA, min %.2f, max %.2f mA", dh, np_used, 1e3 * mean,
 			1e3 * sqrt(fmax(asq / np_used - mean * mean, 0.0)), 1e3 * amin, 1e3 * amax);
 	}
-	info_println("motor dyn: spin: encoder INL 1/turn %.2f counts at %.1f deg, 2/turn %.2f counts at %.1f deg, 4/turn %.2f counts at %.1f deg (a sin(h phi + phase)), 3/turn (not used) %.2f counts",
-		hypot(inl[0], inl[1]), atan2(inl[0], inl[1]) * 180.0 / M_PI, hypot(inl[2], inl[3]), atan2(inl[2], inl[3]) * 180.0 / M_PI,
-		hypot(inl[4], inl[5]), atan2(inl[4], inl[5]) * 180.0 / M_PI, fabs(k_inl) * hypot(la[3], lb[3]));
+	info_println("motor dyn: spin: encoder INL 1/turn %.2f counts at %.1f deg, 2/turn %.2f counts at %.1f deg, 4/turn %.2f counts at %.1f deg (a sin(h phi + phase)), 3/turn (not used) %.2f counts%s",
+		hypot(inl_fit[0], inl_fit[1]), atan2(inl_fit[0], inl_fit[1]) * 180.0 / M_PI, hypot(inl_fit[2], inl_fit[3]), atan2(inl_fit[2], inl_fit[3]) * 180.0 / M_PI,
+		hypot(inl_fit[4], inl_fit[5]), atan2(inl_fit[4], inl_fit[5]) * 180.0 / M_PI, fabs(k_inl) * hypot(la[3], lb[3]),
+		inl_used ? "" : " (fit only, not used: quadrature encoder, INL 0)");
 	double th0_rev = th0 / (2.0 * M_PI);
 	if (th0_rev < 0.0)
 		th0_rev += 1.0;
@@ -3154,6 +3300,11 @@ typedef struct {
  * J pulse noise model: the encoder noise at rest (_d.jn_*). v: variance of the second difference over DYN_JW_LOOPS loops (counts^2, at least DYN_JN_QMIN),
  * sd: sd of v from the scatter of the blocks, nb: number of blocks with at least half the block length, n: number of samples. false: fewer than 2 blocks.
  */
+static double _jn_qmin(void) {
+	const double q = (double)smol_enc_step_counts();
+	return DYN_JN_QMIN * q * q;
+}
+
 static bool _jn_noise(double* v, double* sd, uint32_t* nb, uint32_t* n) {
 	double s = 0.0, q = 0.0;
 	uint64_t st = 0;
@@ -3171,13 +3322,13 @@ static bool _jn_noise(double* v, double* sd, uint32_t* nb, uint32_t* n) {
 	*nb = k;
 	*n = ct;
 	if (k < 2u) {
-		*v = DYN_JN_QMIN;
-		*sd = DYN_JN_QMIN;
+		*v = _jn_qmin();
+		*sd = _jn_qmin();
 		return false;
 	}
 	const double mb = s / (double)k;
 	const double vb = fmax(0.0, (q - (double)k * mb * mb) / (double)(k - 1u));
-	*v = fmax((double)st / (double)ct, DYN_JN_QMIN);
+	*v = fmax((double)st / (double)ct, _jn_qmin());
 	*sd = sqrt(vb / (double)k);
 	return true;
 }
@@ -3879,6 +4030,71 @@ static void _kf_print(void) {
 		1e3f * _d.kf_x[2], 1e3f * _sqrt(_d.kf_p[5]), 1e3f * _d.kf_x[0], 1e3f * _sqrt(_d.kf_p[0]), 1e3f * _d.kf_x[1], 1e3f * _sqrt(_d.kf_p[3]), line);
 }
 
+static double _wrap_half(double x) {
+	x -= floor(x + 0.5);
+	return x;
+}
+
+/**
+ * Angle alignment result: theta0 = np theta_enc - th of each measure window (theta_enc from the mean unwrapped angle, INL removed), the circular mean.
+ * The detent feedforward (det_th0) follows the rotor: for the quadrature encoder without a theta0 of this boot (the encoder zero is the PIO start),
+ * det_th0 moves with theta0 (the stored det_th0 is relative to theta0 = 0, see _pstore_pack). Else theta0 is a correction in the same encoder frame (as foc_cal_theta0): det_th0 stays.
+ */
+static bool _eval_align(void) {
+	const uint32_t nh = _c.al_nh;
+	const uint32_t nw = 2u * nh;
+	const double np = (double)_p.np;
+	double t0[2u * DYN_AL_HOLDS_MAX];
+	double cs = 0.0, sn = 0.0;
+	for (uint32_t w = 0; w < nw; ++w) {
+		if (_d.al_n[w] < _c.al_meas / 2u) {
+			err_println("motor dyn: angle alignment: window %" PRIu32 " has %" PRIu32 " valid encoder readings of %" PRIu32 ": no result", w, _d.al_n[w], _c.al_meas);
+			return false;
+		}
+		const double pm = (double)_d.al_sum[w] / (double)_d.al_n[w];
+		const int64_t ri = (int64_t)floor(pm);
+		const uint32_t raw = (uint32_t)(((ri % (int64_t)DYN_CPT) + (int64_t)DYN_CPT) % (int64_t)DYN_CPT);
+		const double pc = pm - _inl_d(raw);
+		const double e = np * pc / (double)DYN_CPT - (double)_c.al_th[w / 2u];
+		t0[w] = e - floor(e);
+		cs += cos(2.0 * M_PI * t0[w]);
+		sn += sin(2.0 * M_PI * t0[w]);
+	}
+	double mean = atan2(sn, cs) / (2.0 * M_PI);
+	mean -= floor(mean);
+	double dmax = 0.0;
+	for (uint32_t w = 0; w < nw; ++w) {
+		const double d = fabs(_wrap_half(t0[w] - mean));
+		dmax = (d > dmax) ? d : dmax;
+	}
+	double fric = 0.0;
+	for (uint32_t k = 0; k < nh; ++k) {
+		// from below the rotor lags (a smaller angle), from above it leads: half the difference is the friction angle
+		const double fk = 0.5 * _wrap_half(t0[2u * k + 1u] - t0[2u * k]);
+		fric += fk / (double)nh;
+		info_println("motor dyn: angle alignment: hold %.2f deg el.: theta0 %.2f (from below), %.2f (from above) deg el., friction angle %.2f deg el.",
+			360.0 * (double)_c.al_th[k], 360.0 * t0[2u * k], 360.0 * t0[2u * k + 1u], 360.0 * fk);
+	}
+	const bool quad_new = (smol_enc_type() == SMOL_ENC_QUAD) && !_res.theta0_valid;
+	info_println("motor dyn: angle alignment: theta0 %.2f deg el. (before %.2f, %s), largest difference of a window %.2f deg el., mean friction angle %.2f deg el., circular mean length %.3f",
+		360.0 * mean, 360.0 * (double)_p.theta0, _res.theta0_valid ? "known" : "not known", 360.0 * dmax, 360.0 * fric, sqrt(cs * cs + sn * sn) / (double)nw);
+	if (dmax > DYN_AL_SPREAD_MAX) {
+		err_println("motor dyn: angle alignment: the rotor did not follow the field (window difference %.1f deg el., limit %.1f). A higher current (enc_align <mA>), a free rotor, "
+			"or the phase sequence (a wrong sequence moves the rotor against the field: id_spin) can be the cause. theta0 not changed.", 360.0 * dmax, 360.0 * DYN_AL_SPREAD_MAX);
+		return false;
+	}
+	if (quad_new) {
+		double dt = 2.0 * M_PI * (mean - (double)_p.theta0) + (double)_res.det_th0;
+		dt -= 2.0 * M_PI * floor(dt / (2.0 * M_PI));
+		_res.det_th0 = (float)dt;
+	}
+	const float t = (float)mean;
+	_p.theta0 = (t >= 1.0f) ? 0.0f : t;
+	_res.theta0_valid = true;
+	_res.align_n += 1u;
+	return true;
+}
+
 void smol_motor_dyn_evaluate(void) {
 	__dmb();
 	bool ok = false;
@@ -3897,6 +4113,8 @@ void smol_motor_dyn_evaluate(void) {
 	}
 	else if (_c.mode == DYN_SPIN)
 		ok = _eval_spin();
+	else if (_c.mode == DYN_ALIGN)
+		ok = _eval_align();
 	else
 		ok = _c.lq ? _eval_lq() : _c.tmap ? _eval_tmap() : (_c.pulse ? _eval_jpulse() : (_c.coast ? _eval_coast() : (_c.ramps ? _eval_ramps() : _eval_speed())));
 	if (_seq.active)
@@ -3918,6 +4136,7 @@ static int _start_stage(dyn_stage_t st) {
 		case ST_TMAP: r = _prepare_tmap(); break;
 		case ST_COAST_F: r = _prepare_coast(_seq.coast_w); break;
 		case ST_COAST_B: r = _prepare_coast(-_seq.coast_w); break;  // -0.0f: backward at the EMF speed limit
+		case ST_ALIGN: r = _prepare_align(_seq.al_i); break;
 	}
 	if (r != 0)
 		return r;
@@ -4005,6 +4224,14 @@ static void _pstore_pack(smol_pstore_rec_t* r) {
 		r->dsub_b[h] = _res.dsub_b[h];
 	}
 	r->det_th0 = _res.det_th0;
+	if (smol_enc_type() == SMOL_ENC_QUAD) {
+		// quadrature encoder (no index): theta0 is not valid after a boot (the encoder zero is the PIO start). The record has theta0 0 (not known) and
+		// det_th0 relative to theta0. Thus the angle alignment of each boot does not change the record (no file write), and the next alignment moves det_th0 again.
+		if (_res.theta0_valid)
+			r->det_th0 = (float)((double)_res.det_th0 - 2.0 * M_PI * (double)_p.theta0);
+		r->theta0 = 0.0f;
+		r->flags &= ~SMOL_PSTORE_THETA0;
+	}
 	r->det_h_res = _res.det_h;
 	r->spin_fric = _res.spin_fric;
 }
@@ -4043,8 +4270,9 @@ static void _pstore_apply(const smol_pstore_rec_t* r) {
 	_p.psi = r->psi;
 	// a theta0 near 1 rev can round to 1.0f (float of a value in [0, 1)): the same angle as 0
 	_p.theta0 = (r->theta0 >= 1.0f) ? 0.0f : r->theta0;
+	// quadrature encoder: no INL correction (a stored INL is from an AS5047D run)
 	for (int i = 0; i < SMOL_INL_N; ++i)
-		_p.inl[i] = r->inl[i];
+		_p.inl[i] = smol_enc_uses_inl() ? r->inl[i] : 0.0f;
 	_p.t_adv = r->t_adv;
 	_p.tau_c = r->tau_c;
 	_p.b = r->b;
@@ -4066,6 +4294,13 @@ static void _pstore_apply(const smol_pstore_rec_t* r) {
 		_res.dsub_b[h] = r->dsub_b[h];
 	}
 	_res.det_th0 = r->det_th0;
+	if (smol_enc_type() == SMOL_ENC_QUAD) {
+		// quadrature encoder: theta0 needs the angle alignment of this boot (enc_align, or foc_start does it). det_th0 relative to theta0 (see _pstore_pack).
+		if (_res.theta0_valid)
+			_res.det_th0 = (float)((double)r->det_th0 - 2.0 * M_PI * (double)r->theta0);
+		_p.theta0 = 0.0f;
+		_res.theta0_valid = false;
+	}
 	_res.det_h = r->det_h_res;
 	_res.spin_fric = r->spin_fric;
 }
@@ -4238,6 +4473,16 @@ int smol_motor_dyn_set_theta0(float theta0_rev) {
 	return 0;
 }
 
+bool smol_motor_dyn_theta0_valid(void) {
+	return _res.theta0_valid;
+}
+
+int smol_motor_dyn_align_start(float i_amp) {
+	_seq.al_i = i_amp;
+	static const dyn_stage_t l[] = {ST_ALIGN};
+	return _seq_start(l, 1);
+}
+
 int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured) {
 	if (!_res.theta0_valid)
 		return -1;
@@ -4377,7 +4622,16 @@ static bool _band_args(const char* args, float b[2], double* x, int nx, const ch
 }
 
 bool smol_motor_dyn_command(const char* cmd, const char* args) {
-	if (!strcmp(cmd, "id_spin")) {
+	if (!strcmp(cmd, "enc_align")) {
+		// enc_align [current mA]: angle alignment, theta0 from fixed field angles (needed after each boot with the quadrature encoder). Default: half the rated motor current.
+		double v[1] = {0.0};
+		if ((_args_f(args, v, 1) < 0) || !(v[0] >= 0.0)) {
+			warn_println("usage: enc_align [current mA, 0: %.0f %% of the rated motor current]", 100.0 * (double)DYN_AL_I_REL);
+			return true;
+		}
+		smol_motor_dyn_align_start((float)(1e-3 * v[0]));
+	}
+	else if (!strcmp(cmd, "id_spin")) {
 		// id_spin [current mA] [speed mrev/s] [turns], default 500 200 1: spin test. Limit of the commanded current: config motor_i_rated_ma, else DYN_SPIN_I_MAX_DEF
 		double v[3] = {1e3 * _seq.spin_i, 1e3 * _seq.spin_w, (double)_seq.spin_turns};
 		if (_args_f(args, v, 3) < 0) {

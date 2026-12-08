@@ -218,6 +218,8 @@ int sim_command(char* line) {
 		_wait_idle(*args ? atof(args) : 600000.0);
 	}
 	else if (0 == strcmp(cmd, "start")) {
+		// encoder noise defaults of the FOC filter (firmware: main() after smol_enc_select)
+		smol_foc_enc_defaults();
 		smol_servo_loop_start();
 	}
 	else if (0 == strcmp(cmd, "drv_en")) {

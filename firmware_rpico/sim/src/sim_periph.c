@@ -10,6 +10,7 @@
 #include "smol_servo_parameters.h"
 #include "smol_servo_loop.h"
 #include "smol_config.h"
+#include "smol_qenc.h"
 #include "smol_fs.h"
 #include "pico_debug.h"
 
@@ -189,9 +190,26 @@ static uint32_t _mag_reading(const sim_plant_state_t* s, double now_ns, double l
 	return last_v;
 }
 
+// quadrature encoder model (enc_quad 1): the count of the shaft angle at the loop wrap (minus the PIO delay model), the firmware conversion smol_qenc_word
+static smol_qenc_state_t _qenc_st;
+
+static uint32_t _qenc_reading(const sim_plant_state_t* s, double age_s) {
+	const double th = s->theta_m - s->omega_m * age_s;
+	const double c = floor((th / (2.0 * M_PI) + sim_cfg.mag_offset_deg / 360.0) * (double)SMOL_QENC_CPR);
+	const int64_t ci = (int64_t)c;
+	return smol_qenc_word(&_qenc_st, (uint32_t)(uint64_t)ci, 0u);
+}
+
 void smol_mag_get_reading_values(uint32_t values[2]) {
 	sim_plant_state_t s;
 	sim_plant_state(&s);
+	if (sim_cfg.enc_quad != 0.0) {
+		const double since_wrap_ns = (double)(uint32_t)((uint32_t)sim_now - smol_servo_loop_wrap_clocks()) * (1e9 / SIM_CLK_HZ);
+		const uint32_t w = _qenc_reading(&s, 1e-9 * (since_wrap_ns + (double)SMOL_QENC_AGE_NS));
+		values[0] = w;
+		values[1] = w;
+		return;
+	}
 	// time since the loop wrap (the wrap time stamp of smol_servo_loop.c, sysclk)
 	const double since_wrap_ns = (double)(uint32_t)((uint32_t)sim_now - smol_servo_loop_wrap_clocks()) * (1e9 / SIM_CLK_HZ);
 	const double now_ns = (double)sim_now * (1e9 / SIM_CLK_HZ);
@@ -201,8 +219,32 @@ void smol_mag_get_reading_values(uint32_t values[2]) {
 }
 
 void smol_mag_get_reading_ages_ns(int32_t ages[2]) {
+	if (sim_cfg.enc_quad != 0.0) {
+		ages[0] = SMOL_QENC_AGE_NS;
+		ages[1] = SMOL_QENC_AGE_NS;
+		return;
+	}
 	ages[0] = (int32_t)SIM_MAG_LATCH0_NS + SIM_MAG_FW_AGE_NS;
 	ages[1] = (int32_t)SIM_MAG_LATCH1_NS + SIM_MAG_FW_AGE_NS;
+}
+
+/**
+ * Encoder source (smol_servo_mag.c): the AS5047D model, or the quadrature encoder model with enc_quad 1.
+ */
+smol_enc_t smol_enc_type(void) {
+	return (sim_cfg.enc_quad != 0.0) ? SMOL_ENC_QUAD : SMOL_ENC_AS5047D;
+}
+
+const char* smol_enc_name(void) {
+	return (sim_cfg.enc_quad != 0.0) ? "quadrature (sim)" : "AS5047D";
+}
+
+float smol_enc_step_counts(void) {
+	return (sim_cfg.enc_quad != 0.0) ? SMOL_QENC_STEP_COUNTS : 1.0f;
+}
+
+bool smol_enc_uses_inl(void) {
+	return sim_cfg.enc_quad == 0.0;
 }
 
 /**
@@ -213,6 +255,7 @@ static smol_config_t _config = {
 	.bbmclks = TMC_BBMCLKS,
 	.drvstrength = TMC_DRVSTRENGTH,
 	.motor_i_rated_ma = 2000,
+	.encoder = 0,
 };
 
 const smol_config_t* smol_config(void) {

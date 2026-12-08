@@ -115,6 +115,7 @@ static const sim_param_t _params[] = {
 	P(mag_delay_us, "AS5047D core delay (datasheet 90..110 us): the latched angle is the angle of this much earlier, us. The SPI transport (latch 25.49 us before the loop wrap) is always in the model"),
 	P(mag_sample_us, "ANGLEUNC sample period (default 90.013 us: the firmware value 90 us, not synchronized to the 25 us reads; measured: board 1 90.24, board 2 88.18 us): the latch reads the last sample, us (0: a new sample at each read)"),
 	P(mag_sample_phase_us, "time of the first ANGLEUNC sample in the sim time, us"),
+	P(enc_quad, "1: quadrature encoder model (4000 counts per turn, no noise, no INL, latched at the loop wrap) instead of the AS5047D model, set before start"),
 	P(omega0, "initial speed, rad/s"),
 	P(th_c, "winding heat capacity, J/K (0: no thermal model)"),
 	P(th_r, "winding thermal resistance to the ambient, K/W"),

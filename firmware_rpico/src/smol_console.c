@@ -227,6 +227,9 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 	}
 	else if (smol_mag_period_command(cmd, args)) {
 	}
+	else if (smol_enc_command(cmd, args)) {
+		// enc: the encoder source (AS5047D or quadrature) and its state
+	}
 	else if (smol_motor_dyn_command(cmd, args)) {
 		// stage 2 (smol_motor_dyn.h): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn, dyn_param, dyn_set
 	}

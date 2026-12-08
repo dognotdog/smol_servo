@@ -1,0 +1,34 @@
+#@name FOC servo with the quadrature encoder model (17HS16)
+#@about enc_quad 1 (4000 counts per turn), encoder offset 1.234 deg mechanical (61.7 deg el.). No theta0 after the start: foc_start runs the angle alignment first, then the servo. Position moves, speed mode. J from dyn_set (sim only). Current sense calibration (id_cal) first. Approx. 17 s simulated.
+#@config board.cfg stepper_17hs16.cfg
+# CLI: ./build/smol_sim -c configs/board.cfg -c configs/stepper_17hs16.cfg -s locked=0 -s mag_offset_deg=1.234 -s enc_quad=1 scenarios/10_foc_quad_17hs16.scn
+start
+wait_idle
+drv_en
+# current sense offset table: without it the dq currents have speed-dependent errors and the J values are wrong.
+# 20 loops per cc, no warmup (the sim sense model has no thermal drift): 2.7 s simulated (default: 22.3 s, same theta0 and J results)
+id_cal 25 1225 20 0
+wait_idle 10000
+dyn_set phases 2
+dyn_set shared 1
+dyn_set np 50
+dyn_set det_h 4
+dyn_set r 1.3
+dyn_set l_mh 2.44
+dyn_set psi_mwb 4.5
+dyn_set j_gcm2 54
+foc_start
+wait 8000
+foc_status
+foc_move 1
+wait 1500
+foc_status
+foc_move -2
+wait 2000
+foc_status
+foc_speed 3
+wait 1500
+foc_status
+foc_speed 0
+wait 1000
+foc_status

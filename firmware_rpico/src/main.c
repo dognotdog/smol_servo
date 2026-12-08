@@ -24,6 +24,7 @@
 #include "smol_config.h"
 #include "smol_motor_jstore.h"
 #include "smol_motor_dyn.h"
+#include "smol_foc.h"
 #include "smol_console.h"
 #include "pico_debug.h"
 
@@ -266,12 +267,19 @@ int main(int argc, char const *argv[])
 	// current sense offset table (needs the gain from the config)
 	if (smol_fs_is_mounted()) {
 		smol_config_load();
+		// encoder source before the stored motor model: the quadrature encoder has no stored theta0 (smol_motor_dyn.c)
+		smol_enc_select();
 		smol_isense_cal_load();
 		// stored J results of the calibration (start J of id_dyn)
 		smol_motor_jstore_load();
 		// stored motor model (theta0, R, L, psi_m, INL, J, friction, detent): foc_start without a new calibration
 		smol_motor_dyn_pstore_load();
 	}
+
+	// encoder source from the config (AS5047D or quadrature): before the core 1 init (smol_mag_init), then fixed until the next boot (again here: without a mounted FS the defaults).
+	// The FOC Kalman filter gets the encoder noise defaults of that source.
+	smol_enc_select();
+	smol_foc_enc_defaults();
 
 	multicore_reset_core1();
 	multicore_launch_core1(_core1_init);

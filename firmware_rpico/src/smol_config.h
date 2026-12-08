@@ -12,7 +12,8 @@
  *   "isense_gain": 20,
  *   "bbmclks": 4,
  *   "drvstrength": 2,
- *   "motor_i_rated_ma": 2000
+ *   "motor_i_rated_ma": 2000,
+ *   "encoder": 0
  * }
  *
  * Rules:
@@ -36,6 +37,9 @@ typedef struct {
 	// rated current of the motor, mA. 0: not set, else 100..5000. The firmware uses it as the amplitude of the current vector (the peak current of each phase). The common terminal then carries up to sqrt(2) times this value.
 	// Users: the limit of the commanded id_spin current, and the terminal abort limit of the dyn tests (smol_motor_dyn.c). The FOC abort limit (FOC_ABORT_A) does not use it.
 	int32_t motor_i_rated_ma;
+	// encoder source (smol_servo.h, smol_enc_t): 0 the AS5047D (SPI), 1 the quadrature encoder on J11 (smol_qenc.h, AS5047D not used).
+	// main() reads it once before the core 1 init: a change applies after a reboot (cfg_save, then reset).
+	int32_t encoder;
 } smol_config_t;
 
 const smol_config_t* smol_config(void);

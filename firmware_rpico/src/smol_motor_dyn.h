@@ -5,6 +5,7 @@
  * The tests run in the loop state MOTOR_ID (smol_motor_id.c selects this module with smol_motor_id_select_dyn()).
  * Modes:
  *  - SPIN (spin test): open-loop voltage vector at a slow constant speed, one or more turns forward and back. Result: the electrical offset theta0 of the encoder, the encoder INL, the detent torque, the friction.
+ *  - ALIGN (angle alignment, enc_align): open-loop field at 2 det_h + 1 angles over one electrical period, up and down (each angle from both directions). Result: theta0 (motion approx. 1.5 / np turn at most).
  *  - RUN (J pulses, speed levels, speed ramps, coasts): current loop (dq) and speed loop on the encoder angle.
  *    Speed levels: psi_m, the angle error (theta0, delay t_d), the friction from the measured current (tau_ci, B_i, with the current sense error at speed).
  *    Speed ramps: J (from the current friction, thus the current sense error cancels).
@@ -33,7 +34,7 @@ void smol_motor_dyn_cancel(void);
 // core 0 at boot, after smol_fs_init() and smol_motor_jstore_load(): read /motor_param.bin and use the stored motor model (smol_motor_pstore.h). Returns 0 when the model is read or when there is no file.
 int smol_motor_dyn_pstore_load(void);
 /**
- * Console commands (also the sim): id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn (spin, J pulses, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set, dyn_jstore, dyn_pstore.
+ * Console commands (also the sim): enc_align, id_spin, id_jpulse, id_speed, id_ramps, id_coast, id_dyn (spin, J pulses, speed, ramps, coasts), dyn_dump, dyn_spin_dump, dyn_param, dyn_set, dyn_jstore, dyn_pstore.
  * Returns false if cmd is not a dyn command.
  */
 bool smol_motor_dyn_command(const char* cmd, const char* args);
@@ -47,3 +48,10 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured);
  * The model store writes the file later (no test runs, the loop is off, no FOC calibration runs). Returns -1 while a dyn test runs.
  */
 int smol_motor_dyn_set_theta0(float theta0_rev);
+// core 0: theta0 is known (spin test, angle alignment or dyn_set). With the quadrature encoder it is not known after a boot until an angle alignment.
+bool smol_motor_dyn_theta0_valid(void);
+/**
+ * Core 0: start the angle alignment (enc_align): open-loop field at fixed angles, theta0 from the rest angles (see DYN_AL_* in smol_motor_dyn.c).
+ * i_amp: current amplitude (A), 0: half the limit (rated motor current). The loop must be OFF. Returns 0 if the sequence started.
+ */
+int smol_motor_dyn_align_start(float i_amp);
