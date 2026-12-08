@@ -1,0 +1,147 @@
+port 1: enabled 0, VBUS 0.00 V, 1 mA
+port 2: enabled 1, VBUS 20.00 V, 17 mA
+### 19:21:16 board 1 console /dev/cu.usbmodem12201: J pulses, 4 settings
+### 0.3 s: send help
+hhehelhelphelp
+DBG 2827.702155 process_line: help
+DBG 2827.705345 process_command: help
+WRN 2827.709020 unknown command: help
+DBG 2827.861108 bar 2827.861107
+DBG 2827.864033 t_chip 27.975
+DBG 2827.866805 vbus 20.025, vdd 10.235
+### 0.8 s: send dyn_jstore
+ddydyndyn_dyn_jdyn_jsdyn_jstdyn_jstodyn_jstordyn_jstoredyn_jstore
+DBG 2828.151458 process_line: dyn_jstore
+DBG 2828.155160 process_command: dyn_jstore
+INF 2828.159196 motor J store: J pulses: J 45.29 g cm^2, sd 1.03 g cm^2, k_t 0.1750 N m/A, np 50, 2-phase, 1 results since the last clear
+INF 2828.171423 motor J store: ramps: J 41.51 g cm^2, sd 5.16 g cm^2, k_t 0.1990 N m/A, np 50, 2-phase, 7 results since the last clear
+INF 2828.183351 motor dyn: J in use 41.51 g cm^2 (sd 5.16), from: stored ramps result
+### 1.2 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 2828.578264 process_line: dyn_param
+DBG 2828.581881 process_command: dyn_param
+INF 2828.585835 motor dyn: parameters: 2-phase, shared terminal B (phases 2, seq 0, shared B), np 50, R 1.550 Ohm (R_dt 0.430), L 2.700 mH, psi_m 3.9794 mWb (k_t 0.1990 N m/A), theta0 243.22 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 4
+INF 2828.608677 motor dyn: parameters: INL -1.30 -5.35 -6.87 3.73 0.53 3.24 counts, tau_c 11.128 mN m, B 0.1364 mN m s (coast), tau_ci 16.382 mN m, B_i 0.1360 mN m s (current), J 4.151e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 2828.861198 bar 2828.861198
+DBG 2828.864127 t_chip 28.911
+DBG 2828.866878 vbus 20.065, vdd 10.243
+### 19:21:18 J pulses setting: default (id_jpulse )
+DBG 2829.861420 bar 2829.861419
+DBG 2829.864353 t_chip 27.975
+DBG 2829.867100 vbus 20.045, vdd 10.252
+### 0.4 s: send help
+hhehelhelphelp
+DBG 2829.937002 process_line: help
+DBG 2829.940179 process_command: help
+WRN 2829.943821 unknown command: help
+### 0.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 2830.367394 process_line: drv_en
+DBG 2830.370760 process_command: drv_en
+DBG 2830.375534 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000f FACTORY_CONF 0x0000000f
+INF 2830.390342 TMC6200 enabled, VS 20000 mV
+DBG 2830.861620 bar 2830.861620
+DBG 2830.864547 t_chip 28.443
+DBG 2830.867310 vbus 20.085, vdd 10.256
+### 1.5 s: send id_jpulse 
+iidid_id_jid_jpid_jpuid_jpulid_jpulsid_jpulseid_jpulse id_jpulse 
+DBG 2831.111529 process_line: id_jpulse 
+DBG 2831.115228 process_command: id_jpulse
+INF 2831.121183 motor dyn: J pulses (try 1): 1.02 <-> 4.09 rev/s, up 95.3 mA, down 0.0 mA, 8 cycles each direction, no speed loop, k_t 0.1990 N m/A
+DBG 2831.134321 loop state request motor_id
+DBG 2831.761442 motor dyn: settle 2251 loops, current baseline (sample 0 / sample 1) A -247.91 / -21.08 B -302.36 / -97.31 C -238.62 / -48.24 mA
+INF 2831.774327 motor dyn: J pulses: encoder noise at rest: second difference over 40 loops 0.50 counts^2 (sd 0.50, 0 blocks, 0 samples, too few: the value is the quantization limit with a sd of 100 %), 0.29 counts rms for white noise; noise of dw 0.136 rad/s per window pair
+INF 2831.798507 motor dyn: J pulses: the up current did not accelerate the rotor to the speed in time (more friction than current): next try with up 143.0 mA, down 0.0 mA, 8 cycles
+DBG 2831.814423 loop state request off
+INF 2831.818542 motor dyn: J pulses (try 2): 1.02 <-> 4.08 rev/s, up 143.0 mA, down 0.0 mA, 8 cycles each direction, no speed loop, k_t 0.1990 N m/A
+DBG 2831.831738 loop state request motor_id
+DBG 2831.861720 bar 2831.861719
+DBG 2831.864644 t_chip 28.443
+DBG 2831.867395 vbus 20.045, vdd 10.239
+DBG 2832.861792 bar 2832.861792
+DBG 2832.864711 t_chip 27.975
+DBG 2832.867445 vbus 20.025, vdd 10.235
+DBG 2832.902897 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -244.05 / -14.26 B -249.35 / -45.64 C -199.79 / -10.72 mA
+INF 2832.915813 motor dyn: J pulses: encoder noise at rest: second difference over 40 loops 36.52 counts^2 (sd 5.67, 20 blocks, 7840 samples), 2.47 counts rms for white noise; noise of dw 1.159 rad/s per window pair
+INF 2833.128137 motor dyn: J pulses: J 5.496e-06 kg m^2 (54.96 g cm^2), sd 2.00 g cm^2; forward 52.42 (sd 2.44), back 57.80 (sd 2.33) g cm^2; 181 window pairs, rms of the residual 19.28 mA, mean time up 19.7 ms, down 8.5 ms
+INF 2833.147853 motor dyn: J pulses: noise model: without the encoder noise correction J 49.81 g cm^2; the noise is 9.0 % of sum dw^2 (forward 9.0 %, back 8.9 %); sd of J: 0.88 from the noise variance, 1.80 with correlated residuals (HAC, 16 pairs), 1.64 for independent residuals (g cm^2)
+INF 2833.173225 motor dyn: J pulses: friction tau_c 16.720 mN m, B 0.1722 mN m s: friction current 89.6 mA at 1.02 rev/s, 106.2 mA at 4.08 rev/s. Position torque (detent model error and ripple), per electrical period: 1: 1.7, 2: 15.3, 4: 11.5, 8: 47.6 mA (det_h 4); 1 per turn 1.68 mA
+WRN 2833.198196 motor dyn: J pulses: the rms of the residual (19.3 mA) is more than 10 % of i_up - i_dn: a torque that is not in the fit (it adds noise to J, the sd includes it)
+INF 2833.213853 motor dyn: J pulses: parameter set: J 5.496e-06 kg m^2, sd 3.35 g cm^2 (statistical 2.00, (forward - back) / 2 2.69) (k_t 0.1990 N m/A: J scales with a new psi_m)
+INF 2833.229649 motor J store: J pulses result stored: J 54.96 g cm^2, sd 3.35 g cm^2 (the file write follows when the loop is off)
+DBG 2833.241321 loop state request off
+INF 2833.244856 motor dyn: sequence done
+INF 2833.254244 motor J store: /motor_j.bin written, 76 bytes
+DBG 2833.861882 bar 2833.861881
+DBG 2833.864829 t_chip 28.443
+DBG 2833.867638 vbus 20.085, vdd 10.252
+INF 2834.266796 motor model store: /motor_param.bin written, 180 bytes
+### 4.7 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 2834.325342 process_line: drv_dis
+DBG 2834.328794 process_command: drv_dis
+INF 2834.332811 TMC6200 disabled
+DBG 2834.861917 bar 2834.861916
+DBG 2834.864851 t_chip 28.443
+DBG 2834.867657 vbus 20.104, vdd 10.248
+### exit 0
+### 19:21:24 J pulses setting: up400 (id_jpulse 1 4 400 0)
+### 0.3 s: send help
+hhehelhelphelp
+DBG 2835.489529 process_line: help
+DBG 2835.492709 process_command: help
+WRN 2835.496354 unknown command: help
+DBG 2835.861976 bar 2835.861976
+DBG 2835.864905 t_chip 28.443
+DBG 2835.867673 vbus 20.065, vdd 10.239
+### 0.8 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 2835.922447 process_line: drv_en
+DBG 2835.925801 process_command: drv_en
+DBG 2835.930567 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000f FACTORY_CONF 0x0000000f
+INF 2835.945374 TMC6200 enabled, VS 20000 mV
+### 1.5 s: send id_jpulse 1 4 400 0
+iidid_id_jid_jpid_jpuid_jpulid_jpulsid_jpulseid_jpulse id_jpulse 1id_jpulse 1 id_jpulse 1 4id_jpulse 1 4 id_jpulse 1 4 4id_jpulse 1 4 40id_jpulse 1 4 400id_jpulse 1 4 400 id_jpulse 1 4 400 0id_jpulse 1 4 400 0
+DBG 2836.690137 process_line: id_jpulse 1 4 400 0
+DBG 2836.694645 process_command: id_jpulse
+INF 2836.699325 motor dyn: J pulses (try 1): 1.00 <-> 4.00 rev/s, up 400.0 mA, down 0.0 mA, 8 cycles each direction, no speed loop, k_t 0.1990 N m/A
+DBG 2836.712550 loop state request motor_id
+DBG 2836.862011 bar 2836.862010
+DBG 2836.864939 t_chip 27.975
+DBG 2836.867692 vbus 20.025, vdd 10.248
+DBG 2837.591613 motor dyn: settle 2200 loops, current baseline (sample 0 / sample 1) A -241.80 / -14.41 B -279.48 / -76.39 C -228.20 / -38.05 mA
+INF 2837.604549 motor dyn: J pulses: encoder noise at rest: second difference over 40 loops 21.76 counts^2 (sd 1.69, 20 blocks, 7840 samples), 1.90 counts rms for white noise; noise of dw 0.895 rad/s per window pair
+INF 2837.754169 motor dyn: J pulses: J 5.536e-06 kg m^2 (55.36 g cm^2), sd 0.77 g cm^2; forward 55.41 (sd 1.01), back 55.31 (sd 1.03) g cm^2; 126 window pairs, rms of the residual 20.98 mA, mean time up 4.1 ms, down 12.4 ms
+INF 2837.773896 motor dyn: J pulses: noise model: without the encoder noise correction J 54.48 g cm^2; the noise is 1.5 % of sum dw^2 (forward 1.6 %, back 1.5 %); sd of J: 0.07 from the noise variance, 0.77 with correlated residuals (HAC, 16 pairs), 1.12 for independent residuals (g cm^2)
+INF 2837.799267 motor dyn: J pulses: friction tau_c 17.223 mN m, B 0.1620 mN m s: friction current 91.7 mA at 1.00 rev/s, 107.0 mA at 4.00 rev/s. Position torque (detent model error and ripple), per electrical period: 1: 10.5, 2: 10.9, 4: 48.9, 8: 9.2 mA (det_h 4); 1 per turn 2.69 mA
+INF 2837.824252 motor dyn: J pulses: parameter set: J 5.536e-06 kg m^2, sd 0.77 g cm^2 (statistical 0.77, (forward - back) / 2 0.05) (k_t 0.1990 N m/A: J scales with a new psi_m)
+INF 2837.840038 motor J store: J pulses result stored: J 55.36 g cm^2, sd 0.77 g cm^2 (the file write follows when the loop is off)
+DBG 2837.851710 loop state request off
+INF 2837.855248 motor dyn: sequence done
+### 3.5 s: serial lost: read failed: [Errno 6] Device not configured
+### exit 2
+### run up400 failed, stop
+### 19:21:46 after the serial loss: drv_dis, J store check
+### 0.3 s: send help
+hhehelhelphelp
+DBG 2857.367713 process_line: help
+DBG 2857.370902 process_command: help
+WRN 2857.374625 unknown command: help
+### 0.8 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 2857.801905 process_line: drv_dis
+DBG 2857.805347 process_command: drv_dis
+INF 2857.809241 TMC6200 disabled
+DBG 2857.887823 bar 2857.887823
+DBG 2857.890748 t_chip 28.443
+DBG 2857.893513 vbus 20.065, vdd 10.248
+### 1.2 s: send dyn_jstore
+ddydyndyn_dyn_jdyn_jsdyn_jstdyn_jstodyn_jstordyn_jstoredyn_jstore
+DBG 2858.234121 process_line: dyn_jstore
+DBG 2858.237851 process_command: dyn_jstore
+INF 2858.241886 motor J store: J pulses: J 55.36 g cm^2, sd 0.77 g cm^2, k_t 0.1990 N m/A, np 50, 2-phase, 3 results since the last clear
+INF 2858.254121 motor J store: ramps: J 41.51 g cm^2, sd 5.16 g cm^2, k_t 0.1990 N m/A, np 50, 2-phase, 7 results since the last clear
+INF 2858.266045 motor dyn: J in use 55.36 g cm^2 (sd 0.77), from: J pulses
+DBG 2858.887918 bar 2858.887918
+DBG 2858.890836 t_chip 28.443
+DBG 2858.893583 vbus 20.065, vdd 10.235

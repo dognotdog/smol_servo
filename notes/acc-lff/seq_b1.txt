@@ -1,0 +1,161 @@
+foc_set v_max 7
+foc_set a_max 1500
+foc_set w_trip 10
+drv_en
+sleep:0.3
+foc_start
+loop_end_delay 0
+sleep:1.5
+foc_status
+mot_enable
+sleep:0.3
+mot_set v_max 7
+mot_set a_max 2100
+mot_set j_max 3000000
+sleep:0.3
+say:fast C 1
+nowait:mot_push +40000000 1000000000 0 0 0 0
+nowait:mot_push c 1861209 1395907 1500000000 0 0
+nowait:mot_push c 50000000 76395907 1500000000 0 0
+nowait:mot_push c 4218750 92216219 6000000000 0 0
+nowait:mot_push c 70000000 512216219 6000000000 0 0
+nowait:mot_push c 5625000 529091219 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 4 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:fast C 2
+nowait:mot_push +40000000 1000000000 529091219 0 0 0
+nowait:mot_push c 5625000 545966219 6000000000 0 0
+nowait:mot_push c 50000000 845966219 6000000000 0 0
+nowait:mot_push c 4218750 861786532 1500000000 0 0
+nowait:mot_push c 70000000 966786532 1500000000 0 0
+nowait:mot_push c 1861209 968182439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 4 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:fast C 3
+nowait:mot_push +40000000 1000000000 968182439 0 0 0
+nowait:mot_push c 2812500 972401189 3000000000 0 0
+nowait:mot_push c 50000000 1122401189 3000000000 0 0
+nowait:mot_push c 2812500 1135057439 6000000000 0 0
+nowait:mot_push c 70000000 1555057439 6000000000 0 0
+nowait:mot_push c 5625000 1571932439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 4 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:fast C 4
+nowait:mot_push +40000000 1000000000 1571932439 0 0 0
+nowait:mot_push c 5625000 1588807439 6000000000 0 0
+nowait:mot_push c 50000000 1888807439 6000000000 0 0
+nowait:mot_push c 2812500 1901463689 3000000000 0 0
+nowait:mot_push c 70000000 2111463689 3000000000 0 0
+nowait:mot_push c 2812500 2115682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 4 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:fast C 5
+nowait:mot_push +40000000 1000000000 2115682439 0 0 0
+nowait:mot_push c 4687500 2127401189 5000000000 0 0
+nowait:mot_push c 50000000 2377401189 5000000000 0 0
+nowait:mot_push c 9375000 2377401189 -5000000000 0 0
+nowait:mot_push c 70000000 2027401189 -5000000000 0 0
+nowait:mot_push c 4687500 2015682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 4 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:slow C 1
+nowait:mot_push +40000000 1000000000 2015682439 0 0 0
+nowait:mot_push c 9375000 2022713689 1500000000 0 0
+nowait:mot_push c 50000000 2097713689 1500000000 0 0
+nowait:mot_push c 28125000 2203182439 6000000000 0 0
+nowait:mot_push c 70000000 2623182439 6000000000 0 0
+nowait:mot_push c 37500000 2735682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 7 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:slow C 2
+nowait:mot_push +40000000 1000000000 2735682439 0 0 0
+nowait:mot_push c 37500000 2848182439 6000000000 0 0
+nowait:mot_push c 50000000 3148182439 6000000000 0 0
+nowait:mot_push c 28125000 3253651189 1500000000 0 0
+nowait:mot_push c 70000000 3358651189 1500000000 0 0
+nowait:mot_push c 9375000 3365682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 7 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:slow C 3
+nowait:mot_push +40000000 1000000000 3365682439 0 0 0
+nowait:mot_push c 18750000 3393807439 3000000000 0 0
+nowait:mot_push c 50000000 3543807439 3000000000 0 0
+nowait:mot_push c 18750000 3628182439 6000000000 0 0
+nowait:mot_push c 70000000 4048182439 6000000000 0 0
+nowait:mot_push c 37500000 4160682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 7 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:slow C 4
+nowait:mot_push +40000000 1000000000 4160682439 0 0 0
+nowait:mot_push c 37500000 4273182439 6000000000 0 0
+nowait:mot_push c 50000000 4573182439 6000000000 0 0
+nowait:mot_push c 18750000 4657557439 3000000000 0 0
+nowait:mot_push c 70000000 4867557439 3000000000 0 0
+nowait:mot_push c 18750000 4895682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 7 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+say:slow C 5
+nowait:mot_push +40000000 1000000000 4895682439 0 0 0
+nowait:mot_push c 31250000 4973807439 5000000000 0 0
+nowait:mot_push c 50000000 5223807439 5000000000 0 0
+nowait:mot_push c 62500000 5223807439 -5000000000 0 0
+nowait:mot_push c 70000000 4873807439 -5000000000 0 0
+nowait:mot_push c 31250000 4795682439 0 0 0
+wait:mot: push ok queued=6:3
+sleep:0.25
+nowait:foc_trace 7 now
+sleep:1.0
+foc_dump
+wait:foc: trace 1535 :40
+sleep:0.5
+loop_end_delay
+sleep:0.3
+mot_disable
+sleep:0.3
+foc_status
+sleep:0.5
