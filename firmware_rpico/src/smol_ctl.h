@@ -93,7 +93,7 @@ typedef struct {
 	bool pwm_rip;
 	// inductive voltage feedforward (notes/stage2-lqg-plan.md 1.28, 1.33): the voltage reference of the planned current i_ff (acceleration, detent, ripple and friction feedforward)
 	// from the current model of the LQR: v_q += l_ff ((f_p + 1 - a) (i_ff[k+1] - i_ff[k]) + (i_ff[k+2] - i_ff[k+1])) / b. i_ff[k+1], i_ff[k+2]: the plan of the next 2 loops (preview).
-	// Without it the LQR law has the voltage reference R i_ref only, thus the current lags a ramp of i_ref (time constant approx. L / (R + f_i)). 0: off. Each change has a limit of 2000 A/s.
+	// Without it the LQR law has the voltage reference R i_ref only, thus the current lags a ramp of i_ref (time constant approx. L / (R + f_i)). 0: off. Default 1 (notes/acc-lff-2026-12-07.md). Each change has a limit of 2000 A/s.
 	float l_ff;
 	// online offset estimate of the current sense (notes/stage2-lqg-plan.md 1.44): the differential channel offsets as a vector o (A) in the fixed frame (i1, i2).
 	// The real current has no fixed-frame DC part that the voltage does not give: DC(u) = R DC(i). The EMF, L di/dt, the dead time and the load current turn with the angle (mean 0).
@@ -153,7 +153,7 @@ typedef struct {
 	.i_delay = true, \
 	.skew = true, \
 	.pwm_rip = true, \
-	.l_ff = 0.0f, \
+	.l_ff = 1.0f, \
 	.off_est = false, \
 	.off_tau = 2.0f, \
 	.off_wmin = 5.0f, \

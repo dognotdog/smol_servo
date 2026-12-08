@@ -87,6 +87,10 @@ static void _process_command(char* cmd, size_t cmd_len, char* args, size_t args_
 		smol_main_prof_print();
 		smol_usb_time_print_gaps();
 	}
+	else if (0 == strcmp("usb_err", cmd)) {
+		// usb_err: print the USB bus error counters and the last bus events (smol_usb_time.c), usb_err clear: then set them to 0
+		smol_usb_time_err_print(0 == strcmp("clear", args));
+	}
 	else if (0 == strcmp("usb_rx", cmd)) {
 		// usb_rx: print the arrival of the last console OUT packet (USB IRQ stamp, smol_usb_time.c)
 		smol_usb_time_print_rx();
