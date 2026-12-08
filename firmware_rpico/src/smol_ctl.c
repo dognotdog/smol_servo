@@ -114,6 +114,15 @@ static inline float __not_in_flash_func(_clampf)(float x, float lim) {
 	return x;
 }
 
+// x in -lo .. hi
+static __force_inline float _clamp2(float x, float lo, float hi) {
+	if (x > hi)
+		return hi;
+	if (x < -lo)
+		return -lo;
+	return x;
+}
+
 static float __not_in_flash_func(_inl)(uint32_t raw14) {
 	float s1, c1;
 	_sincos(raw14 << 18, &s1, &c1);
@@ -260,6 +269,7 @@ void __not_in_flash_func(smol_ctl_kf_init)(void) {
 	_s.p_a[1] = _k.p_a0;
 	_s.p_i = _k.p_i0;
 	_s.p_cnt = 0u;
+	_s.p_lim_n = 0u;
 }
 
 /**
@@ -1026,6 +1036,16 @@ static float __no_inline_not_in_flash_func(_pulse)(float i_dem, float i_known, f
 void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc, float ex, float w_ref, float i_det, const float pv[4], smol_bridge_out_t* out, smol_ctl_res_t* r) {
 	const smol_ctl_gain_t* const g = &_g;
 	const float wm = _s.w;
+	// limits of i_dem: i_max, and the motor power kp R i^2 + kt wm i at most P: i_hi = (D - b) / (2 kp R) > 0, i_lo = (D + b) / (2 kp R) (the magnitude of the negative limit),
+	// b = kt wm, D = sqrt(b^2 + 4 kp R P). Braking (wm i < 0) gives mechanical power back, thus a larger limit than in the motor direction.
+	float i_hi = _k.i_max, i_lo = _k.i_max;
+	const float pc4 = _k.p_c4;
+	if (pc4 > 0.0f) {
+		const float b = _k.kt * wm;
+		const float d = _sqrt(b * b + pc4);
+		i_hi = __builtin_fminf((d - b) * _k.p_h, i_hi);
+		i_lo = __builtin_fminf((d + b) * _k.p_h, i_lo);
+	}
 	// known load current: the detent and ripple feedforward, and the friction on the reference speed (not in the current law)
 	float i_known = i_det;
 	float i_fr = 0.0f, i_a = 0.0f;
@@ -1039,7 +1059,7 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	float i_dem;
 	float vq;
 	if (cur_only) {
-		i_dem = _clampf(i_set, _k.i_max);
+		i_dem = _clamp2(i_set, i_lo, i_hi);
 		vq = g->lc_g * i_dem - g->lc_f[0] * _s.kq - g->lc_f[1] * (_s.p_q + _s.ve) - _s.ve;
 	}
 	else {
@@ -1059,10 +1079,10 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 				_s.i_h *= _k.h_dec;
 			i_ref += _s.i_h;
 		}
-		i_dem = _clampf(i_ref - jr * (g->lq_f[2] * (-_k.c2r * ex) + g->lq_f[3] * (wm - w_ref)) * g->lq_gi, _k.i_max);
+		i_dem = _clamp2(i_ref - jr * (g->lq_f[2] * (-_k.c2r * ex) + g->lq_f[3] * (wm - w_ref)) * g->lq_gi, i_lo, i_hi);
 #if SMOL_CTL_PULSE
 		if (_k.pls)
-			i_dem = _pulse(i_dem, i_known, acc, w_ref, ex);
+			i_dem = _clamp2(_pulse(i_dem, i_known, acc, w_ref, ex), i_lo, i_hi);
 #endif
 		// inductive voltage feedforward: the voltage reference of the planned current i_ff (acceleration, detent, friction) from the plan of the next 2 loops.
 		// The LQR model i+ = a i + b (p + v_e), p+ = u: along the plan, p_ref[k] = (i_ff[k+1] - a i_ff[k]) / b and u_ref[k] = p_ref[k+1] (v_e apart).
@@ -1137,6 +1157,8 @@ void __not_in_flash_func(smol_ctl_control)(bool cur_only, float i_set, float acc
 	_s.ph_d[0] = _s.p_d;
 	_s.ph_q[0] = _s.p_q;
 	r->i_dem = i_dem;
+	if (((i_dem >= i_hi) && (i_hi < _k.i_max)) || ((i_dem <= -i_lo) && (i_lo < _k.i_max)))
+		_s.p_lim_n += 1u;
 	r->um = um;
 	r->sat = sat;
 	r->i_a = i_a;
@@ -1337,6 +1359,16 @@ void smol_ctl_bench(uint32_t n, uint32_t c_min[3], float c_mean[3]) {
 }
 #endif
 
+bool smol_ctl_set_p_max(float p_w) {
+	if (!(_k.p_h > 0.0f)) {
+		_k.p_c4 = 0.0f;
+		return false;
+	}
+	// 4 kp R P = 2 P / p_h
+	_k.p_c4 = (p_w > 0.0f) ? 2.0f * p_w / _k.p_h : 0.0f;
+	return true;
+}
+
 void smol_ctl_reset(void) {
 	memset(&_s, 0, sizeof(_s));
 }
@@ -1395,6 +1427,9 @@ int smol_ctl_prepare(const smol_motor_param_t* mp, const smol_ctl_cfg_t* c, floa
 	_k.c2r = CTL_TWO_PI / (float)CTL_CPT;
 	_k.r2c = (float)CTL_CPT / CTL_TWO_PI;
 	_k.r = m.r;
+	// motor power limit: off until smol_ctl_set_p_max
+	_k.p_c4 = 0.0f;
+	_k.p_h = (m.r > 0.0f) ? 1.0f / (2.0f * (_k.three ? 1.5f : 1.0f) * m.r) : 0.0f;
 	{
 		// output advance 1.5 loops from the state. A dyn_set t_adv_us (not the timing value) shifts only the output: t_out + (t_adv - timing).
 		smol_loop_timing_t lt;

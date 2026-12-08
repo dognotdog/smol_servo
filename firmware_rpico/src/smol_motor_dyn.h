@@ -50,6 +50,14 @@ int smol_motor_dyn_get_param(smol_motor_param_t* m, bool* psi_measured);
 int smol_motor_dyn_set_theta0(float theta0_rev);
 // core 0: theta0 is known (spin test, angle alignment or dyn_set). With the quadrature encoder it is not known after a boot until an angle alignment.
 bool smol_motor_dyn_theta0_valid(void);
+// board power (W, without the motor power) for the motor power limit
+#define SMOL_MOTOR_DYN_BOARD_W (0.5f)
+/**
+ * Motor power limit (W) from the USB PD contract in effect: contract voltage times contract current, minus the board power SMOL_MOTOR_DYN_BOARD_W.
+ * The motor power is kp R i^2 + kt w i (copper loss and mechanical power, kp 1.5 for 3 phases, 1 for 2 phases). The bridge loss is not in the model.
+ * The motor tests and the FOC servo limit the current demand in each loop to this power. 0: no contract (no limit known).
+ */
+float smol_motor_dyn_p_avail(void);
 /**
  * Core 0: start the angle alignment (enc_align): open-loop field at fixed angles, theta0 from the rest angles (see DYN_AL_* in smol_motor_dyn.c).
  * i_amp: current amplitude (A), 0: half the limit (rated motor current). The loop must be OFF. Returns 0 if the sequence started.

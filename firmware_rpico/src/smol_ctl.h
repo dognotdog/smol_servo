@@ -250,6 +250,10 @@ typedef struct {
 	smol_isense_rip_t rip;
 	// current demand limit (A): the user sets it after smol_ctl_prepare
 	float i_max;
+	// motor power limit (smol_ctl_set_p_max): the motor power kp R i_dem^2 + kt w i_dem (copper loss and mechanical power, kp 1.5 for 3-phase, 1 for 2-phase) is at most P.
+	// p_c4 = 4 kp R P (W Ohm, 0: no power limit), p_h = 1 / (2 kp R) (1/Ohm, 0: R not known). Core 0 can change p_c4 in the run (one float).
+	float p_c4;
+	float p_h;
 	// friction feedforward: A, A per rad/s, speed of the full Coulomb part (rad/s). drag_wsi = 1 / drag_ws (no division in the loop).
 	bool drag_on;
 	float drag_c, drag_b, drag_ws;
@@ -385,6 +389,8 @@ typedef struct {
 	float p_a[2];
 	float p_i;
 	uint32_t p_cnt;
+	// loops with i_dem at the motor power limit (less than i_max)
+	uint32_t p_lim_n;
 } smol_ctl_state_t;
 
 extern smol_ctl_k_t smol_ctl_k;
@@ -414,6 +420,8 @@ typedef struct {
 void smol_ctl_sin_init(void);
 // parameters and LQG gains from the motor parameters m and the tuning c at VBUS vb (V). Prints with the prefix tag. Returns -1 if the design has no solution. Not smol_ctl_k.i_max.
 int smol_ctl_prepare(const smol_motor_param_t* m, const smol_ctl_cfg_t* c, float vb, const char* tag);
+// motor power limit p_w (W, <= 0: no power limit) after smol_ctl_prepare. Core 0 can call it in the run. Returns false if R is not known (then no power limit).
+bool smol_ctl_set_p_max(float p_w);
 // state to zero
 void smol_ctl_reset(void);
 // the J estimate and its sd (g cm^2), from the core 1 values (read without a lock: approximate)

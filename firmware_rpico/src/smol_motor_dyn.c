@@ -92,8 +92,6 @@
 #define DYN_JN_CORR_MAX (0.5)
 #define DYN_DET_SD_MAX (0.1)
 // input current limit: this part of the USB PD contract current, and the bridge efficiency for the input current of a motor power (P / (eff VBUS))
-#define DYN_PD_USE (0.8f)
-#define DYN_BRIDGE_EFF (0.85f)
 #define DYN_DT (1.0f / DYN_FLOOP)
 // PWM period (s): the time between the 3 output periods of one loop
 #define DYN_T_PWM (DYN_DT / (float)SMOL_SERVO_PWM_PER_LOOP)
@@ -260,8 +258,10 @@ static struct {
 	float abort_a;
 	float kp_i, ki_i;
 	float kp_w, ki_w;
-	// current limit of the speed loop (A): i_max, less if the PD contract current does not allow kp |u|limit i_max
+	// current limit of the speed loop and the J pulses (A): i_max
 	float i_run;
+	// motor power limit (see smol_ctl_k_t p_c4, p_h): 4 kp R P (0: no limit), 1 / (2 kp R)
+	float p_c4, p_h;
 	float kt;
 	float pll_k1, pll_k2;
 	float k_w;
@@ -573,6 +573,8 @@ static struct {
 	uint32_t jn_fill, jn_blk, jn_bn;
 	int64_t jn_s2[DYN_JN_NBLK];
 	uint32_t jn_cnt[DYN_JN_NBLK];
+	// loops with the q current demand at the motor power limit (less than i_run)
+	uint32_t p_lim;
 } _d;
 
 static float _sin_tab[DYN_SIN_N + 1u];
@@ -620,6 +622,36 @@ static inline float __not_in_flash_func(_sqrt)(float x) {
 
 static inline float __not_in_flash_func(_absf)(float x) {
 	return (x < 0.0f) ? -x : x;
+}
+
+// limits of the q current demand (A): i_run, and the motor power kp R i^2 + kt wm i at most P at the speed wm (rad/s mech., see smol_ctl_control).
+// hi: the positive limit, lo: the magnitude of the negative limit.
+static __force_inline void _i_lims(float wm, float* hi, float* lo) {
+	*hi = _k.i_run;
+	*lo = _k.i_run;
+	if (_k.p_c4 > 0.0f) {
+		const float b = _k.kt * wm;
+		const float d = _sqrt(b * b + _k.p_c4);
+		*hi = __builtin_fminf((d - b) * _k.p_h, *hi);
+		*lo = __builtin_fminf((d + b) * _k.p_h, *lo);
+	}
+}
+
+// iq_ref in -lo .. hi. Counts the loops at the motor power limit (_d.p_lim). Returns true at a limit.
+static __force_inline bool _i_clamp(float* iq_ref, float hi, float lo) {
+	if (*iq_ref > hi) {
+		*iq_ref = hi;
+		if (hi < _k.i_run)
+			_d.p_lim += 1u;
+		return true;
+	}
+	if (*iq_ref < -lo) {
+		*iq_ref = -lo;
+		if (lo < _k.i_run)
+			_d.p_lim += 1u;
+		return true;
+	}
+	return false;
 }
 
 // encoder INL at the raw angle, counts
@@ -1199,11 +1231,9 @@ static smol_motor_id_step_t __not_in_flash_func(_run_step)(float i1, float i2, s
 	const float e = DYN_TWO_PI * _d.w_ref - wm;
 	const float y_ff = _det_y(_k.t_out);
 	float iq_ref = _k.kp_w * e + _d.xw + _p.j * DYN_TWO_PI * acc_ref / _k.kt + y_ff;
-	if (iq_ref > _k.i_run)
-		iq_ref = _k.i_run;
-	else if (iq_ref < -_k.i_run)
-		iq_ref = -_k.i_run;
-	else
+	float i_hi, i_lo;
+	_i_lims(wm, &i_hi, &i_lo);
+	if (!_i_clamp(&iq_ref, i_hi, i_lo))
 		_d.xw += _k.ki_w * e;
 	const float we = (float)_p.np * wm;
 	float u1, u2;
@@ -1387,10 +1417,9 @@ static smol_motor_id_step_t __not_in_flash_func(_pulse_step)(float i1, float i2,
 		sg = &_seg[_d.seg];
 	}
 	float iq_ref = sg->iq_cmd + _det_y(_k.t_out);
-	if (iq_ref > _k.i_run)
-		iq_ref = _k.i_run;
-	else if (iq_ref < -_k.i_run)
-		iq_ref = -_k.i_run;
+	float i_hi, i_lo;
+	_i_lims(wm, &i_hi, &i_lo);
+	(void)_i_clamp(&iq_ref, i_hi, i_lo);
 	float u1, u2;
 	dyn_dq_t dq;
 	const float we = (float)_p.np * wm;
@@ -1773,22 +1802,22 @@ static const char* _motor_str(void) {
 }
 
 // common part of all tests: derived values, clear the core 1 state
-// input current (A) that the motor tests can use: DYN_PD_USE of the PD contract current. 0: no contract current (no limit known).
-static float _pd_i_lim(void) {
-	return DYN_PD_USE * 1e-3f * (float)smol_usb_pd_contract_ma();
+float smol_motor_dyn_p_avail(void) {
+	const uint32_t mv = smol_usb_pd_contract_mv();
+	const uint32_t ma = smol_usb_pd_contract_ma();
+	if ((mv == 0u) || (ma == 0u))
+		return 0.0f;
+	const float p = (1e-3f * (float)mv) * (1e-3f * (float)ma) - SMOL_MOTOR_DYN_BOARD_W;
+	// a contract below the board power: no motor power (a small positive value keeps the limit on)
+	return (p > 1e-3f) ? p : 1e-3f;
 }
 
-// input current (A) of a motor power p_w (W)
-static float _bus_a(float p_w) {
-	return p_w / (DYN_BRIDGE_EFF * _p.vbus);
-}
-
-// true if a motor power p_w (W) is in the PD input current limit, else an error message
+// true if a motor power p_w (W) is in the motor power limit of the PD contract, else an error message
 static bool _pd_ok(float p_w, const char* what) {
-	const float lim = _pd_i_lim();
-	if ((lim > 0.0f) && (_bus_a(p_w) > lim)) {
-		err_println("motor dyn: %s: motor power approx. %.2f W, input current approx. %.3f A: more than %.0f %% of the PD contract (%" PRIu32 " mA at %.2f V)", what, p_w, _bus_a(p_w), 100.0f * DYN_PD_USE,
-			smol_usb_pd_contract_ma(), _p.vbus);
+	const float p = smol_motor_dyn_p_avail();
+	if ((p > 0.0f) && (p_w > p)) {
+		err_println("motor dyn: %s: motor power approx. %.2f W: more than the motor power limit %.2f W (PD contract %" PRIu32 " mV %" PRIu32 " mA, minus %.2f W board power)", what, p_w, p,
+			smol_usb_pd_contract_mv(), smol_usb_pd_contract_ma(), SMOL_MOTOR_DYN_BOARD_W);
 		return false;
 	}
 	return true;
@@ -1930,19 +1959,19 @@ static int _prepare_common(dyn_mode_t mode) {
 		const float lsb = ADC_REF_VOLTAGE / 4095.0f / (smol_drv_isense_gain() * ISENSE_R);
 		_k.kf_r_min = lsb * lsb * (1.0f / 12.0f);
 	}
-	// speed loop current limit: the largest motor power is kp |u|limit i (u and i in phase)
+	// current limit of the speed loop and the J pulses: i_max. The motor power limit of the PD contract applies in each loop (_i_lims).
 	_k.i_run = _p.i_max;
 	{
-		const float lim = _pd_i_lim();
-		if (lim > 0.0f) {
-			const float i_pd = lim * DYN_BRIDGE_EFF * vb / (_k.kp * _k.ulim);
-			if (i_pd < _k.i_run) {
-				_k.i_run = i_pd;
-				warn_println("motor dyn: current limit %.3f A (i_max %.3f A): input current at most %.3f A (%.0f %% of the PD contract %" PRIu32 " mA)", _k.i_run, _p.i_max, lim, 100.0f * DYN_PD_USE, smol_usb_pd_contract_ma());
-			}
+		const float p = smol_motor_dyn_p_avail();
+		_k.p_h = (_p.r > 0.0f) ? 1.0f / (2.0f * _k.kp * _p.r) : 0.0f;
+		_k.p_c4 = ((p > 0.0f) && (_k.p_h > 0.0f)) ? 2.0f * p / _k.p_h : 0.0f;
+		if (mode == DYN_RUN) {
+			if (_k.p_c4 > 0.0f)
+				info_println("motor dyn: current limit %.3f A, motor power limit %.2f W (PD contract %" PRIu32 " mV %" PRIu32 " mA, minus %.2f W board power)", _k.i_run, p,
+					smol_usb_pd_contract_mv(), smol_usb_pd_contract_ma(), SMOL_MOTOR_DYN_BOARD_W);
+			else
+				warn_println("motor dyn: current limit %.3f A, no motor power limit (%s)", _k.i_run, (p > 0.0f) ? "R not known" : "no PD contract current");
 		}
-		else if (mode == DYN_RUN)
-			warn_println("motor dyn: no PD contract current: no input current limit");
 	}
 	const float ww = DYN_TWO_PI * _p.f_w;
 	_k.kp_w = _p.j * ww / _k.kt;
@@ -4117,6 +4146,9 @@ void smol_motor_dyn_evaluate(void) {
 		ok = _eval_align();
 	else
 		ok = _c.lq ? _eval_lq() : _c.tmap ? _eval_tmap() : (_c.pulse ? _eval_jpulse() : (_c.coast ? _eval_coast() : (_c.ramps ? _eval_ramps() : _eval_speed())));
+	if (_d.p_lim > 0u)
+		warn_println("motor dyn: %" PRIu32 " loops with the current demand at the motor power limit %.2f W: the results of these loops have less current than the test command", _d.p_lim,
+			0.5 * (double)_k.p_c4 * (double)_k.p_h);
 	if (_seq.active)
 		_seq.have_result = ok;
 }

@@ -1,0 +1,50 @@
+enc
+cfg
+dyn_pstore
+dyn_param
+say:FOC run 1: default limits
+loop_end_delay 0
+drv_en
+sleep:0.3
+foc_start
+wait:foc: start:5
+sleep:2.5
+foc_status
+foc_move 1
+sleep:2
+foc_status
+foc_move -1
+sleep:2.5
+foc_status
+loop_end_delay
+stop
+wait:foc: stopped:3
+sleep:0.5
+say:FOC run 2: a_max 500 rev/s^2, v_max 5 rev/s
+foc_set a_max 500
+foc_set v_max 5
+loop_end_delay 0
+foc_start
+wait:foc: start:5
+sleep:2.5
+foc_status
+foc_move 3
+sleep:2
+foc_status
+foc_move -3
+sleep:2
+foc_status
+foc_speed 4
+sleep:1.5
+foc_status
+foc_speed 0
+sleep:1
+foc_status
+loop_end_delay
+stop
+wait:foc: stopped:3
+sleep:0.5
+foc_set a_max 50
+foc_set v_max 2.5
+drv_dis
+dyn_pstore

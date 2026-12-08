@@ -132,27 +132,56 @@ static struct {
 	.win_loops = 2000u,
 };
 
-// largest current demand amplitude of the FOC servo, A (foc_set i_max and the config value)
-#define FOC_I_MAX_CAP (2.5f)
 // true after foc_set i_max: _cfg.i_max applies, not the config motor_i_rated_ma (RAM only, a reboot clears it)
 static bool _i_max_set = false;
 
 /**
  * The current demand limit of the FOC servo (amplitude of the current vector, the peak current of each phase), A:
- * foc_set i_max if set, else the config motor_i_rated_ma (at most FOC_I_MAX_CAP), else the default _cfg.i_max. src: the source, for the log.
+ * foc_set i_max if set, else the config motor_i_rated_ma, else the default _cfg.i_max. The config motor_i_rated_ma is also the upper limit of foc_set i_max.
+ * src: the source, for the log. The motor power limit of the PD contract applies too (_p_max_pd).
  */
 static float _i_max_eff(const char** src) {
+	const float rated = smol_config_motor_i_rated(0.0f);
 	if (_i_max_set) {
+		if ((rated > 0.0f) && (_cfg.i_max > rated)) {
+			*src = "foc_set, limit config motor_i_rated_ma";
+			return rated;
+		}
 		*src = "foc_set";
 		return _cfg.i_max;
 	}
-	const float rated = smol_config_motor_i_rated(0.0f);
 	if (rated > 0.0f) {
-		*src = (rated > FOC_I_MAX_CAP) ? "config motor_i_rated_ma, cap" : "config motor_i_rated_ma";
-		return fminf(rated, FOC_I_MAX_CAP);
+		*src = "config motor_i_rated_ma";
+		return rated;
 	}
 	*src = "default, config motor_i_rated_ma not set";
 	return _cfg.i_max;
+}
+
+// the motor power limit of the running servo: the PD contract (mV, mA) of the last limit
+static struct {
+	uint32_t mv;
+	uint32_t ma;
+} _ipd;
+
+/**
+ * The motor power limit from the PD contract in effect (smol_motor_dyn_p_avail: contract power minus the board power), to smol_ctl_set_p_max.
+ * Core 1 limits the current demand in each loop so that the motor power kp R i^2 + kt w i stays in this limit (smol_ctl_control).
+ * at_start: the log line of foc_start, else the warning of a contract change.
+ */
+static void _p_max_pd(bool at_start) {
+	_ipd.mv = smol_usb_pd_contract_mv();
+	_ipd.ma = smol_usb_pd_contract_ma();
+	const float p = smol_motor_dyn_p_avail();
+	const bool r_ok = smol_ctl_set_p_max(p);
+	if (!r_ok)
+		warn_println("foc: model R not known: no motor power limit");
+	else if (!(p > 0.0f))
+		warn_println("foc: no PD contract current: no motor power limit");
+	else if (at_start)
+		info_println("foc: motor power limit %.2f W (PD contract %" PRIu32 " mV %" PRIu32 " mA, minus %.2f W board power)", p, _ipd.mv, _ipd.ma, SMOL_MOTOR_DYN_BOARD_W);
+	else
+		warn_println("foc: PD contract now %" PRIu32 " mV %" PRIu32 " mA: motor power limit %.2f W", _ipd.mv, _ipd.ma, p);
 }
 
 // derived values for core 1 (core 0 writes them before the CONTROL request). The controller parameters: smol_ctl_k.
@@ -715,7 +744,7 @@ static void _print_cfg(void) {
 		_lqg.lqr_i, _lqg.lqr_x, _lqg.lqr_w, _lqg.lqr_u, _lqg.kf_v, _lqg.kf_t, _lqg.kf_l, _lqg.kf_e, _lqg.kf_i, _lqg.kf_b, _lqg.kf_x, _lqg.kf_xs, _lqg.kf_j, _lqg.j_sd);
 	const char* i_src = "";
 	const float i_max = _i_max_eff(&i_src);
-	info_println("foc: config: i_max %.2f A (%s), v_max %.2f rev/s, a_max %.1f rev/s^2, jerk %.0f rev/s^3, cdiff %d, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_gate %.2f rev/s, emf_a %d, l_ff %.2f, off_est %d (tau %.2f s, from %.1f Hz el., gate %d, src %d), j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
+	info_println("foc: config: i_max %.2f A (%s, the motor power limit of the PD contract applies too), v_max %.2f rev/s, a_max %.1f rev/s^2, jerk %.0f rev/s^3, cdiff %d, follow %.3f rev, w_trip %.1f rev/s, det_ff %d, rip_ff %d, drag_ff %d, j_adapt %d, j_gate %.2f rev/s, emf_a %d, l_ff %.2f, off_est %d (tau %.2f s, from %.1f Hz el., gate %d, src %d), j_cal %d, j_an %.0f rev/s^2, j_wth %.2f rev/s, j_ww %.2f rev/s, j_lo %.1f, stick %d (k %.2f, y %.1f counts, hold_ki %.2f A/s per count, hold_tau %.1f ms, hold_tol %.2f counts), pulse %d (k %.2f, tol %.2f counts, settle %.1f ms), i_delay %d, skew %d, pwm_rip %d, window %.0f ms",
 		i_max, i_src, _cfg.v_max, _cfg.a_max, _cfg.jerk, (int)_cfg.cdiff, _cfg.follow, _cfg.w_trip, (int)_lqg.det_ff, (int)_lqg.rip_ff, (int)_lqg.drag_ff, (int)_lqg.j_adapt, (double)_lqg.j_gate, (int)_lqg.emf_a, (double)_lqg.l_ff, (int)_lqg.off_est, (double)_lqg.off_tau, (double)_lqg.off_wmin, _lqg.off_gate, _lqg.off_src, (int)_lqg.j_cal, (double)_lqg.j_an, (double)_lqg.j_wth, (double)_lqg.j_ww, (double)_lqg.j_lo, (int)_lqg.stick, (double)_lqg.stick_k, (double)_lqg.stick_y, (double)_lqg.hold_ki, (double)_lqg.hold_tau, (double)_lqg.hold_tol, (int)_lqg.pulse, (double)_lqg.pulse_k, (double)_lqg.pulse_tol, (double)_lqg.pulse_ms, (int)_lqg.i_delay, (int)_lqg.skew, (int)_lqg.pwm_rip, 1e3f * (float)_cfg.win_loops / FOC_FLOOP);
 }
 
@@ -769,6 +798,8 @@ static int _prepare(void) {
 		return -1;
 	const char* i_src = "";
 	_ck.i_max = _i_max_eff(&i_src);
+	info_println("foc: current limit %.2f A (%s)", _ck.i_max, i_src);
+	_p_max_pd(true);
 	_k.v_max = _cfg.v_max * (float)FOC_CPT / FOC_FLOOP;
 	_k.a_max = _cfg.a_max * (float)FOC_CPT / (FOC_FLOOP * FOC_FLOOP);
 	_k.jerk = (_cfg.jerk > 0.0f) ? (_cfg.jerk * (float)FOC_CPT / (FOC_FLOOP * FOC_FLOOP * FOC_FLOOP)) : (2.0f * _k.a_max);
@@ -1205,6 +1236,13 @@ static void _core0_run(void) {
 			return;
 		}
 	}
+	// a new PD contract (a new contract, or a Source with less free power): the motor power limit follows it
+	{
+		const uint32_t ma = smol_usb_pd_contract_ma();
+		const uint32_t mv = smol_usb_pd_contract_mv();
+		if ((ma != 0u) && (mv != 0u) && ((ma != _ipd.ma) || (mv != _ipd.mv)))
+			_p_max_pd(false);
+	}
 	if (smol_servo_loop_state() != SMOL_LOOP_CONTROL) {
 		// _start() requested CONTROL and core 1 did not take it yet: wait (core 0 can run before the next loop)
 		if (smol_servo_loop_request_pending())
@@ -1283,7 +1321,7 @@ static int _set_cfg(const char* args) {
 	else if (!strcmp(name, "kf_xs") && (v >= 0.0) && (v <= 1000.0)) _lqg.kf_xs = (float)v;
 	else if (!strcmp(name, "kf_j")) _lqg.kf_j = (float)v;
 	else if (!strcmp(name, "j_sd") && (v <= 3.0)) _lqg.j_sd = (float)v;
-	else if (!strcmp(name, "i_max") && (v > 0.0) && (v <= FOC_I_MAX_CAP)) {
+	else if (!strcmp(name, "i_max") && (v > 0.0)) {
 		_cfg.i_max = (float)v;
 		_i_max_set = true;
 	}
@@ -1405,6 +1443,8 @@ bool smol_foc_command(const char* cmd, const char* args) {
 			info_println("foc: offset estimate: o1 %+.1f o2 %+.1f mA (fixed frame), terminals %+.1f %+.1f %+.1f mA", 1e3 * (double)_cs.o1, 1e3 * (double)_cs.o2, 1e3 * (double)_cs.oc[0], 1e3 * (double)_cs.oc[1], 1e3 * (double)_cs.oc[2]);
 		if (_ck.stick)
 			info_println("foc: stick state: %s, %" PRIu32 " entries, %.2f s in the stick state, hold integrator %.1f mA", _cs.stk ? "stick" : "slip", _cs.stk_n, (double)_cs.stk_l / FOC_FLOOP, 1e3 * (double)_cs.i_h);
+		if (_ck.p_c4 > 0.0f)
+			info_println("foc: motor power limit %.2f W: %" PRIu32 " loops with the current demand at the limit", 0.5 * (double)_ck.p_c4 * (double)_ck.p_h, _cs.p_lim_n);
 		if (_ck.pls)
 			info_println("foc: pulse correction: %" PRIu32 " pulses, step model %.4f (-) %.4f (+) counts per loop^2 (start %.4f), height %.0f mA (start %.0f), last width %.2f loops",
 				_cs.p_cnt, (double)_cs.p_a[0], (double)_cs.p_a[1], (double)_ck.p_a0, 1e3 * (double)_cs.p_i, 1e3 * (double)_ck.p_i0, (double)_cs.p_n);

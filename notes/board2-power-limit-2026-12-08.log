@@ -1,0 +1,400 @@
+### 11:56:18 board 2 test, firmware fw_plim.uf2
+port 0: enabled 1, VBUS 5.27 V, 1 mA
+port 1: enabled 0, VBUS 0.00 V, 1 mA
+port 2: enabled 1, VBUS 20.00 V, 18 mA
+port 3: enabled 1, VBUS 20.00 V, 16 mA
+port 4: enabled 1, VBUS 0.00 V, 0 mA
+port 5: enabled 1, VBUS 0.00 V, 0 mA
+port 6: enabled 1, VBUS 0.00 V, 1 mA
+port 7: enabled 0, VBUS 20.10 V, -184 mA
+### 11:56:22 port 2 off
+port 2 off 0
+### 11:56:31 port 3 off
+port 3 off 0
+### 11:56:42 port 1 on
+port 1 on 0
+port 0: enabled 1, VBUS 5.27 V, 1 mA
+port 1: enabled 1, VBUS 20.00 V, 18 mA
+port 2: enabled 0, VBUS 0.00 V, 0 mA
+port 3: enabled 0, VBUS 0.01 V, 1 mA
+port 4: enabled 1, VBUS 0.00 V, 1 mA
+port 5: enabled 1, VBUS 0.00 V, 0 mA
+port 6: enabled 1, VBUS 0.00 V, 1 mA
+port 7: enabled 0, VBUS 20.11 V, -160 mA
+### 11:56:48 console /dev/cu.usbmodem12101
+### 11:56:48 flash
+The device was asked to reboot into BOOTSEL mode so the command can be executed.
+
+Family ID 'rp2350-arm-s' can be downloaded in absolute space:
+  00000000->02000000
+Loading into Flash:   [                              ]  0%Loading into Flash:   [                              ]  1%Loading into Flash:   [                              ]  2%Loading into Flash:   [                              ]  3%Loading into Flash:   [=                             ]  4%Loading into Flash:   [=                             ]  5%Loading into Flash:   [=                             ]  6%Loading into Flash:   [==                            ]  7%Loading into Flash:   [==                            ]  8%Loading into Flash:   [==                            ]  9%Loading into Flash:   [===                           ]  10%Loading into Flash:   [===                           ]  12%Loading into Flash:   [===                           ]  13%Loading into Flash:   [====                          ]  14%Loading into Flash:   [====                          ]  15%Loading into Flash:   [====                          ]  16%Loading into Flash:   [=====                         ]  17%Loading into Flash:   [=====                         ]  18%Loading into Flash:   [=====                         ]  19%Loading into Flash:   [======                        ]  20%Loading into Flash:   [======                        ]  21%Loading into Flash:   [======                        ]  23%Loading into Flash:   [=======                       ]  24%Loading into Flash:   [=======                       ]  25%Loading into Flash:   [=======                       ]  26%Loading into Flash:   [========                      ]  27%Loading into Flash:   [========                      ]  28%Loading into Flash:   [========                      ]  29%Loading into Flash:   [=========                     ]  30%Loading into Flash:   [=========                     ]  31%Loading into Flash:   [=========                     ]  32%Loading into Flash:   [==========                    ]  34%Loading into Flash:   [==========                    ]  35%Loading into Flash:   [==========                    ]  36%Loading into Flash:   [===========                   ]  37%Loading into Flash:   [===========                   ]  38%Loading into Flash:   [===========                   ]  39%Loading into Flash:   [============                  ]  40%Loading into Flash:   [============                  ]  41%Loading into Flash:   [============                  ]  42%Loading into Flash:   [============                  ]  43%Loading into Flash:   [=============                 ]  45%Loading into Flash:   [=============                 ]  46%Loading into Flash:   [==============                ]  47%Loading into Flash:   [==============                ]  48%Loading into Flash:   [==============                ]  49%Loading into Flash:   [===============               ]  50%Loading into Flash:   [===============               ]  51%Loading into Flash:   [===============               ]  52%Loading into Flash:   [===============               ]  53%Loading into Flash:   [================              ]  54%Loading into Flash:   [================              ]  56%Loading into Flash:   [=================             ]  57%Loading into Flash:   [=================             ]  58%Loading into Flash:   [=================             ]  59%Loading into Flash:   [==================            ]  60%Loading into Flash:   [==================            ]  61%Loading into Flash:   [==================            ]  62%Loading into Flash:   [==================            ]  63%Loading into Flash:   [===================           ]  64%Loading into Flash:   [===================           ]  65%Loading into Flash:   [====================          ]  67%Loading into Flash:   [====================          ]  68%Loading into Flash:   [====================          ]  69%Loading into Flash:   [=====================         ]  70%Loading into Flash:   [=====================         ]  71%Loading into Flash:   [=====================         ]  72%Loading into Flash:   [=====================         ]  73%Loading into Flash:   [======================        ]  74%Loading into Flash:   [======================        ]  75%Loading into Flash:   [======================        ]  76%Loading into Flash:   [=======================       ]  78%Loading into Flash:   [=======================       ]  79%Loading into Flash:   [========================      ]  80%Loading into Flash:   [========================      ]  81%Loading into Flash:   [========================      ]  82%Loading into Flash:   [========================      ]  83%Loading into Flash:   [=========================     ]  84%Loading into Flash:   [=========================     ]  85%Loading into Flash:   [=========================     ]  86%Loading into Flash:   [==========================    ]  87%Loading into Flash:   [==========================    ]  89%Loading into Flash:   [===========================   ]  90%Loading into Flash:   [===========================   ]  91%Loading into Flash:   [===========================   ]  92%Loading into Flash:   [===========================   ]  93%Loading into Flash:   [============================  ]  94%Loading into Flash:   [============================  ]  95%Loading into Flash:   [============================  ]  96%Loading into Flash:   [============================= ]  97%Loading into Flash:   [============================= ]  98%Loading into Flash:   [==============================]  100%
+
+The device was rebooted to start the application.
+### 11:56:54 picotool exit 0
+### 11:56:58 console /dev/cu.usbmodem12101
+### 0.3 s: send help
+
+DBG 3.925696 process_line: 
+DBG 3.928264 process_command: 
+WRN 3.931378 unknown command: 
+DBG 4.000208 bar 4.000205
+DBG 4.002618 t_chip 27.038
+DBG 4.005126 vbus 19.966, vdd 9.511
+### 0.8 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 4.367979 process_line: dyn_pstore
+DBG 4.371449 process_command: dyn_pstore
+INF 4.375258 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+### 1.2 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 4.792069 process_line: dyn_param
+DBG 4.795429 process_command: dyn_param
+INF 4.799171 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 4.821930 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 5.000227 bar 5.000224
+DBG 5.002634 t_chip 27.038
+DBG 5.005122 vbus 20.005, vdd 9.562
+DBG 6.000293 bar 6.000290
+DBG 6.002707 t_chip 27.507
+DBG 6.005196 vbus 19.946, vdd 9.635
+### 0.3 s: send help
+hhehelhelphelp
+DBG 6.128024 process_line: help
+DBG 6.130944 process_command: help
+WRN 6.134339 unknown command: help
+### 0.8 s: send enc
+eenencenc
+DBG 6.552803 process_line: enc
+DBG 6.555627 process_command: enc
+INF 6.558752 enc: source AS5047D (config encoder 0)
+INF 6.563427 enc: AS5047D detected, last ANGLEUNC frames 0x193b 0x193b
+### 1.2 s: send cfg
+ccfcfgcfg
+DBG 6.976042 process_line: cfg
+DBG 6.978860 process_command: cfg
+INF 6.982180 config in use:
+{
+  "version": 1,
+  "isense_gain": 20,
+  "bbmclks": 4,
+  "drvstrength": 2,
+  "motor_i_rated_ma": 1900,
+  "encoder": 0
+}
+
+DBG 7.000317 bar 7.000315
+DBG 7.002729 t_chip 27.038
+DBG 7.005231 vbus 19.986, vdd 9.687
+### 1.6 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 7.405583 process_line: dyn_pstore
+DBG 7.409016 process_command: dyn_pstore
+INF 7.412813 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+### 2.0 s: send dyn_param
+ddydyndyn_dyn_pdyn_padyn_pardyn_paradyn_paramdyn_param
+DBG 7.832179 process_line: dyn_param
+DBG 7.835536 process_command: dyn_param
+INF 7.839276 motor dyn: parameters: 3-phase, terminal order A B C (phases 3, seq 0, shared B), np 4, R 1.100 Ohm (R_dt 0.100), L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us (timing), current advance 143.9 us, det_h 6
+INF 7.862034 motor dyn: parameters: INL -16.47 -22.09 9.79 0.78 0.00 0.00 counts, tau_c 4.019 mN m, B 0.0142 mN m s (coast), tau_ci 3.944 mN m, B_i 0.0098 mN m s (current), J 4.168e-06 kg m^2 (stored ramps result), i_max 1.00 A, f_i 400 Hz, f_w 30 Hz, id_run 0.000 A, skew on, PWM ripple correction on, current estimate sample mean (kf 0)
+DBG 8.000361 bar 8.000358
+DBG 8.002769 t_chip 27.507
+DBG 8.005269 vbus 20.025, vdd 9.755
+### 2.5 s: say FOC run 1: default limits
+### 2.5 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 8.320003 process_line: loop_end_delay 0
+DBG 8.323982 process_command: loop_end_delay
+INF 8.328078 loop end delay set to 0 clocks
+### 2.9 s: send drv_en
+ddrdrvdrv_drv_edrv_endrv_en
+DBG 8.734290 process_line: drv_en
+DBG 8.737368 process_command: drv_en
+DBG 8.741922 TMC6200 enabled GCONF 0x00000032 GSTAT 0x00000000 IOIN 0x10000040 SHORT_CONF 0x13010606 DRV_CONF 0x00080004 OTP_READ 0x0000000e FACTORY_CONF 0x0000000e
+INF 8.756468 TMC6200 enabled, VS 20000 mV
+DBG 9.000464 bar 9.000462
+DBG 9.002867 t_chip 27.038
+DBG 9.005373 vbus 19.986, vdd 9.815
+### 3.7 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 9.488333 process_line: foc_start
+DBG 9.491676 process_command: foc_start
+INF 9.496420 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 9.519186 foc: LQG: current filter: each valid sample, state [i_d, v_ed, i_q, v_eq, b] at the mean sample time (60.3 us before the state). Process noise per loop: i 33.4 mA, v_e 0.71 mV, b 0.71 mA. Sample noise: the baseline window plus kf_i 0.000 A
+INF 9.541431 foc: LQG: mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 41.7 g cm^2, J estimate on, delta sd 0.01, random walk 0.020 / sqrt(s)
+INF 9.555178 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 16.7 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 9.573336 foc: LQG: delta start sd 0.008 (calibration), limit 1.000
+INF 9.579659 foc: LQG: LQR at J_0 (11, 9 steps) q: f_i 0.930 V/A, f_p 0.0620, f_th 42.09 V/rad, f_w 0.1324 V s/rad, g 2.098 V/A. Current only: f_i 0.342 V/A, f_p 0.0236, g 1.468 V/A
+INF 9.595827 foc: current limit 1.90 A (config motor_i_rated_ma)
+INF 9.601679 foc: motor power limit 89.50 W (PD contract 20000 mV 4500 mA, minus 0.50 W board power)
+INF 9.610683 foc: motor: 3-phase A B C, np 4, R 1.100 Ohm, L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us, J 4.168e-06 kg m^2, tau_ci 3.944 mN m, B_i 0.0098 mN m s
+INF 9.628612 foc: |u| max 11.08 V
+INF 9.631702 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 9.655710 foc: config: i_max 1.90 A (config motor_i_rated_ma, the motor power limit of the PD contract applies too), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 9.710200 loop state request control
+INF 9.713809 foc: start: settle and current baseline, then position hold
+INF 9.820242 foc: running (110.1 ms settle), baseline A -115.8 B -87.4 C -29.2 mA, position hold at 0.3942 rev (encoder)
+INF 9.830994 foc: current sample noise (sd, mA, the current filter weights): A0 100.5 A1 98.8 B0 47.3 B1 39.0 C0 39.0 C1 40.7
+DBG 10.000483 bar 10.000481
+DBG 10.003064 t_chip 27.038
+DBG 10.005641 vbus 19.926, vdd 9.879
+DBG 11.000560 bar 11.000559
+DBG 11.003137 t_chip 27.038
+DBG 11.005711 vbus 19.926, vdd 9.922
+DBG 12.000746 bar 12.000743
+DBG 12.003321 t_chip 27.975
+DBG 12.005883 vbus 19.926, vdd 9.982
+### 6.6 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 12.417234 process_line: foc_status
+DBG 12.420771 process_command: foc_status
+INF 12.424793 foc: 2.71 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.90 max 3.11 counts, w 0.000 rev/s, i_q -14.1 mA (ref -14.7), i_d 2.6 mA, load -18.6 mA, v_e -0.018 V, v_ed 0.027 V, |u| 0.04 V, i1 2.6 i2 -14.1 mA, sat 0, enc bad 0, J 41.7 g cm^2
+INF 12.449916 foc: J estimate: J 41.7 g cm^2, sd 1.4 (start 41.7)
+INF 12.455821 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+### 7.0 s: send foc_move 1
+ffofocfoc_foc_mfoc_mofoc_movfoc_movefoc_move foc_move 1foc_move 1
+DBG 12.843984 process_line: foc_move 1
+DBG 12.847540 process_command: foc_move
+DBG 13.000807 bar 13.000806
+DBG 13.003408 t_chip 27.507
+DBG 13.006008 vbus 19.887, vdd 10.033
+DBG 14.000875 bar 14.000873
+DBG 14.003455 t_chip 27.038
+DBG 14.006025 vbus 19.926, vdd 10.051
+DBG 15.001050 bar 15.001046
+DBG 15.003624 t_chip 27.507
+DBG 15.006193 vbus 19.926, vdd 10.029
+### 9.5 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 15.334107 process_line: foc_status
+DBG 15.337628 process_command: foc_status
+INF 15.341573 foc: 5.61 s position: x 1.0000 rev (target 1.0000, v_ref 0.000 rev/s), e_x mean -0.05 rms 0.91 max 2.50 counts, w -0.000 rev/s, i_q 99.7 mA (ref 99.4), i_d -0.2 mA, load 95.7 mA, v_e -0.043 V, v_ed 0.073 V, |u| 0.17 V, i1 -0.5 i2 99.7 mA, sat 0, enc bad 0, J 41.9 g cm^2
+INF 15.366588 foc: J estimate: J 41.9 g cm^2, sd 2.0 (start 41.7)
+INF 15.372481 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+### 10.0 s: send foc_move -1
+ffofocfoc_foc_mfoc_mofoc_movfoc_movefoc_move foc_move -foc_move -1foc_move -1
+DBG 15.763937 process_line: foc_move -1
+DBG 15.767542 process_command: foc_move
+DBG 16.001116 bar 16.001113
+DBG 16.003716 t_chip 27.507
+DBG 16.006311 vbus 19.946, vdd 10.055
+DBG 17.001137 bar 17.001134
+DBG 17.003719 t_chip 27.038
+DBG 17.006294 vbus 19.926, vdd 10.055
+DBG 18.001168 bar 18.001165
+DBG 18.003745 t_chip 27.975
+DBG 18.006309 vbus 19.926, vdd 10.055
+### 12.9 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 18.709308 process_line: foc_status
+DBG 18.712847 process_command: foc_status
+INF 18.716785 foc: 8.91 s position: x -0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.88 max 2.19 counts, w 0.000 rev/s, i_q -63.5 mA (ref -63.6), i_d 0.1 mA, load -67.4 mA, v_e -0.005 V, v_ed 0.062 V, |u| 0.09 V, i1 0.2 i2 -63.5 mA, sat 0, enc bad 0, J 42.2 g cm^2
+INF 18.741967 foc: J estimate: J 42.2 g cm^2, sd 2.5 (start 41.7)
+INF 18.747861 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+DBG 19.001173 bar 19.001170
+DBG 19.003756 t_chip 27.975
+DBG 19.006331 vbus 19.926, vdd 10.076
+### 13.3 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 19.142330 process_line: loop_end_delay
+DBG 19.146205 process_command: loop_end_delay
+INF 19.150373 loop end delay 0 clocks, loop end after the wrap: min 12.107 mean 42.163 max 42.900 us (188803 loops)
+INF 19.160683 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 19.168654 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+### 13.7 s: send stop
+sststostopstop
+DBG 19.545044 process_line: stop
+DBG 19.548039 process_command: stop
+DBG 19.551318 loop state request off
+INF 19.554983 foc: stopped (loop state off)
+DBG 20.001308 bar 20.001305
+DBG 20.003886 t_chip 27.975
+DBG 20.006461 vbus 20.005, vdd 10.098
+### 14.7 s: say FOC run 2: a_max 500 rev/s^2, v_max 5 rev/s
+### 14.8 s: send foc_set a_max 500
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set afoc_set a_foc_set a_mfoc_set a_mafoc_set a_maxfoc_set a_max foc_set a_max 5foc_set a_max 50foc_set a_max 500foc_set a_max 500
+DBG 20.580299 process_line: foc_set a_max 500
+DBG 20.584440 process_command: foc_set
+INF 20.588240 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 20.612379 foc: config: i_max 1.90 A (config motor_i_rated_ma, the motor power limit of the PD contract applies too), v_max 2.50 rev/s, a_max 500.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 14.9 s: send foc_set v_max 5
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set vfoc_set v_foc_set v_mfoc_set v_mafoc_set v_maxfoc_set v_max foc_set v_max 5foc_set v_max 5
+DBG 20.733164 process_line: foc_set v_max 5
+DBG 20.737129 process_command: foc_set
+INF 20.740901 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 20.765026 foc: config: i_max 1.90 A (config motor_i_rated_ma, the motor power limit of the PD contract applies too), v_max 5.00 rev/s, a_max 500.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 15.1 s: send loop_end_delay 0
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay loop_end_delay 0loop_end_delay 0
+DBG 20.889868 process_line: loop_end_delay 0
+DBG 20.893912 process_command: loop_end_delay
+INF 20.898098 loop end delay set to 0 clocks
+DBG 21.001367 bar 21.001365
+DBG 21.003946 t_chip 27.975
+DBG 21.006529 vbus 20.005, vdd 10.085
+### 15.5 s: send foc_start
+ffofocfoc_foc_sfoc_stfoc_stafoc_starfoc_startfoc_start
+DBG 21.310143 process_line: foc_start
+DBG 21.313570 process_command: foc_start
+INF 21.317683 foc: timing: state 33.7 us after the loop wrap, encoder delay t_enc 204.2 us, current time 60.3 us before the state (i_delay on), skew on, output 75.0 us after the state
+INF 21.340530 foc: LQG: current filter: each valid sample, state [i_d, v_ed, i_q, v_eq, b] at the mean sample time (60.3 us before the state). Process noise per loop: i 33.4 mA, v_e 0.71 mV, b 0.71 mA. Sample noise: the baseline window plus kf_i 0.000 A
+INF 21.362850 foc: LQG: mechanical filter [theta, w, i_l, delta]: t_enc 204.2 us, J_0 41.7 g cm^2, J estimate on, delta sd 0.01, random walk 0.020 / sqrt(s)
+INF 21.376685 foc: LQG: process voltage noise kf_v 0.500 V and the terminal edge jitter 16.7 mV per loop (TMC6200 synchronization, sd 12.0 ns per edge); output time sd 7.7 ns (TMC6200 clock and analog delay)
+INF 21.394923 foc: LQG: delta start sd 0.008 (calibration), limit 1.000
+INF 21.401331 foc: LQG: LQR at J_0 (11, 9 steps) q: f_i 0.930 V/A, f_p 0.0620, f_th 42.09 V/rad, f_w 0.1324 V s/rad, g 2.098 V/A. Current only: f_i 0.342 V/A, f_p 0.0236, g 1.468 V/A
+INF 21.417584 foc: current limit 1.90 A (config motor_i_rated_ma)
+INF 21.423526 foc: motor power limit 89.50 W (PD contract 20000 mV 4500 mA, minus 0.50 W board power)
+INF 21.432618 foc: motor: 3-phase A B C, np 4, R 1.100 Ohm, L 0.750 mH, psi_m 7.0992 mWb (k_t 0.0426 N m/A), theta0 207.45 deg el., t_adv 279.2 us, J 4.168e-06 kg m^2, tau_ci 3.944 mN m, B_i 0.0098 mN m s
+INF 21.450639 foc: |u| max 11.08 V
+INF 21.453816 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 21.477905 foc: config: i_max 1.90 A (config motor_i_rated_ma, the motor power limit of the PD contract applies too), v_max 5.00 rev/s, a_max 500.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 21.532563 loop state request control
+INF 21.536258 foc: start: settle and current baseline, then position hold
+INF 21.645694 foc: running (113.1 ms settle), baseline A -16.3 B -33.5 C 38.5 mA, position hold at 0.3945 rev (encoder)
+INF 21.656370 foc: current sample noise (sd, mA, the current filter weights): A0 97.3 A1 99.0 B0 46.4 B1 38.1 C0 37.7 C1 37.1
+DBG 22.001606 bar 22.001603
+DBG 22.004188 t_chip 27.038
+DBG 22.006766 vbus 19.946, vdd 10.089
+DBG 23.001832 bar 23.001831
+DBG 23.004412 t_chip 27.507
+DBG 23.006985 vbus 19.966, vdd 10.055
+DBG 24.001945 bar 24.001943
+DBG 24.004524 t_chip 28.443
+DBG 24.007098 vbus 19.966, vdd 10.089
+### 18.4 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 24.247846 process_line: foc_status
+DBG 24.251374 process_command: foc_status
+INF 24.255391 foc: 2.71 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean -0.02 rms 0.95 max 3.08 counts, w 0.000 rev/s, i_q -15.9 mA (ref -15.5), i_d -1.1 mA, load -30.5 mA, v_e -0.000 V, v_ed -0.014 V, |u| 0.03 V, i1 -0.9 i2 -15.9 mA, sat 0, enc bad 0, J 41.7 g cm^2
+INF 24.280787 foc: J estimate: J 41.7 g cm^2, sd 1.4 (start 41.7)
+INF 24.286694 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+### 18.9 s: send foc_move 3
+ffofocfoc_foc_mfoc_mofoc_movfoc_movefoc_move foc_move 3foc_move 3
+DBG 24.672355 process_line: foc_move 3
+DBG 24.675883 process_command: foc_move
+DBG 25.002017 bar 25.002015
+DBG 25.004618 t_chip 27.975
+DBG 25.007220 vbus 19.926, vdd 10.085
+DBG 26.002115 bar 26.002112
+DBG 26.004695 t_chip 27.507
+DBG 26.007266 vbus 19.946, vdd 10.081
+DBG 27.002132 bar 27.002128
+DBG 27.004712 t_chip 27.975
+DBG 27.007279 vbus 19.946, vdd 10.098
+### 21.3 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 27.108965 process_line: foc_status
+DBG 27.112485 process_command: foc_status
+INF 27.116427 foc: 5.51 s position: x 3.0000 rev (target 3.0000, v_ref 0.000 rev/s), e_x mean -0.06 rms 0.89 max 2.81 counts, w -0.000 rev/s, i_q 115.2 mA (ref 115.1), i_d 0.9 mA, load 100.1 mA, v_e -0.026 V, v_ed 0.009 V, |u| 0.15 V, i1 -0.5 i2 115.2 mA, sat 0, enc bad 0, J 43.5 g cm^2
+INF 27.141700 foc: J estimate: J 43.5 g cm^2, sd 1.7 (start 41.7)
+INF 27.147601 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+### 21.7 s: send foc_move -3
+ffofocfoc_foc_mfoc_mofoc_movfoc_movefoc_move foc_move -foc_move -3foc_move -3
+DBG 27.531098 process_line: foc_move -3
+DBG 27.534711 process_command: foc_move
+DBG 28.002148 bar 28.002146
+DBG 28.004748 t_chip 28.443
+DBG 28.007339 vbus 19.926, vdd 10.081
+DBG 29.002237 bar 29.002234
+DBG 29.004815 t_chip 27.975
+DBG 29.007383 vbus 19.946, vdd 10.098
+### 24.2 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 29.992758 process_line: foc_status
+DBG 29.996276 process_command: foc_status
+INF 30.000209 foc: 8.41 s position: x 0.0000 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.09 rms 0.87 max 2.84 counts, w 0.001 rev/s, i_q -35.6 mA (ref -35.2), i_d -1.6 mA, load -50.8 mA, v_e -0.013 V, v_ed 0.004 V, |u| 0.03 V, i1 -1.2 i2 -35.6 mA, sat 0, enc bad 0, J 44.5 g cm^2
+INF 30.025404 foc: J estimate: J 44.5 g cm^2, sd 1.7 (start 41.7)
+INF 30.031300 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+DBG 30.039750 bar 30.039748
+DBG 30.042327 t_chip 27.975
+DBG 30.044902 vbus 19.926, vdd 10.063
+### 24.6 s: send foc_speed 4
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 4foc_speed 4
+DBG 30.423003 process_line: foc_speed 4
+DBG 30.426640 process_command: foc_speed
+DBG 31.039791 bar 31.039790
+DBG 31.042392 t_chip 27.975
+DBG 31.044982 vbus 19.946, vdd 10.106
+DBG 32.039929 bar 32.039928
+DBG 32.042509 t_chip 27.507
+DBG 32.045086 vbus 19.966, vdd 10.093
+### 26.6 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 32.359801 process_line: foc_status
+DBG 32.363319 process_command: foc_status
+INF 32.367255 foc: 10.81 s speed: x 7.6324 rev (target 0.0000, v_ref 4.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 3.995 rev/s, i_q 85.1 mA (ref 86.6), i_d -3.8 mA, load -3.8 mA, v_e -0.019 V, v_ed 0.002 V, |u| 0.83 V, i1 -4.5 i2 -18.4 mA, sat 0, enc bad 0, J 45.7 g cm^2
+INF 32.392006 foc: J estimate: J 45.7 g cm^2, sd 1.9 (start 41.7)
+INF 32.397903 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+### 27.0 s: send foc_speed 0
+ffofocfoc_foc_sfoc_spfoc_spefoc_speefoc_speedfoc_speed foc_speed 0foc_speed 0
+DBG 32.786293 process_line: foc_speed 0
+DBG 32.789906 process_command: foc_speed
+DBG 33.040014 bar 33.040013
+DBG 33.042613 t_chip 27.038
+DBG 33.045209 vbus 19.946, vdd 10.115
+DBG 34.040148 bar 34.040145
+DBG 34.042725 t_chip 27.975
+DBG 34.045296 vbus 19.926, vdd 10.119
+### 28.4 s: send foc_status
+ffofocfoc_foc_sfoc_stfoc_stafoc_statfoc_statufoc_statusfoc_status
+DBG 34.217764 process_line: foc_status
+DBG 34.221283 process_command: foc_status
+INF 34.225222 foc: 12.61 s speed: x 9.4510 rev (target 0.0000, v_ref 0.000 rev/s), e_x mean 0.00 rms 0.00 max 0.00 counts, w 0.000 rev/s, i_q -99.6 mA (ref -100.8), i_d -0.3 mA, load 74.8 mA, v_e 0.033 V, v_ed 0.020 V, |u| 0.15 V, i1 -93.6 i2 -34.1 mA, sat 0, enc bad 0, J 46.4 g cm^2
+INF 34.250233 foc: J estimate: J 46.4 g cm^2, sd 1.9 (start 41.7)
+INF 34.256129 foc: motor power limit 89.50 W: 0 loops with the current demand at the limit
+### 28.8 s: send loop_end_delay
+lloloolooploop_loop_eloop_enloop_endloop_end_loop_end_dloop_end_deloop_end_delloop_end_delaloop_end_delayloop_end_delay
+DBG 34.646818 process_line: loop_end_delay
+DBG 34.650690 process_command: loop_end_delay
+INF 34.654856 loop end delay 0 clocks, loop end after the wrap: min 12.107 mean 42.169 max 42.847 us (262445 loops)
+INF 34.665161 ADC IRQ: tail delay 0 clocks, no start and end times (SMOL_ADC_IRQ_STATS 0)
+INF 34.673131 ADC IRQ: period outside 2200..2800 clocks during a flash erase or program: 0 times, max 0 clocks; flash operation at the IRQ: none 0, erase 0, program 0; IRQs with fewer / more than 4 samples: 0 / 0
+DBG 35.040182 bar 35.040180
+DBG 35.042760 t_chip 27.975
+DBG 35.045333 vbus 19.926, vdd 10.115
+### 29.3 s: send stop
+sststostopstop
+DBG 35.055101 process_line: stop
+DBG 35.058094 process_command: stop
+DBG 35.061375 loop state request off
+INF 35.065047 foc: stopped (loop state off)
+### 30.2 s: send foc_set a_max 50
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set afoc_set a_foc_set a_mfoc_set a_mafoc_set a_maxfoc_set a_max foc_set a_max 5foc_set a_max 50foc_set a_max 50
+DBG 36.028586 process_line: foc_set a_max 50
+DBG 36.032625 process_command: foc_set
+INF 36.036417 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 36.060549 foc: config: i_max 1.90 A (config motor_i_rated_ma, the motor power limit of the PD contract applies too), v_max 5.00 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+DBG 36.115506 bar 36.115503
+DBG 36.118093 t_chip 27.975
+DBG 36.120672 vbus 20.025, vdd 10.136
+### 30.4 s: send foc_set v_max 2.5
+ffofocfoc_foc_sfoc_sefoc_setfoc_set foc_set vfoc_set v_foc_set v_mfoc_set v_mafoc_set v_maxfoc_set v_max foc_set v_max 2foc_set v_max 2.foc_set v_max 2.5foc_set v_max 2.5
+DBG 36.184793 process_line: foc_set v_max 2.5
+DBG 36.188927 process_command: foc_set
+INF 36.192722 foc: config: LQR lqr_i 0.500 A, lqr_x 30.0 counts, lqr_w 5.00 rev/s, lqr_u 0.50 V. Kalman kf_v 0.500 V, kf_t 0.100 A, kf_l 0.30 A/sqrt(s), kf_e 0.100 V/sqrt(s), kf_i 0.000 A, kf_b 0.100 A/sqrt(s), kf_x 3.00 counts, kf_xs 90.0 us, kf_j 0.020 /sqrt(s), j_sd 1.00
+INF 36.216858 foc: config: i_max 1.90 A (config motor_i_rated_ma, the motor power limit of the PD contract applies too), v_max 2.50 rev/s, a_max 50.0 rev/s^2, jerk 100000 rev/s^3, cdiff 1, follow 0.250 rev, w_trip 8.0 rev/s, det_ff 1, rip_ff 1, drag_ff 1, j_adapt 1, j_gate 0.50 rev/s, emf_a 0, l_ff 1.00, off_est 0 (tau 2.00 s, from 5.0 Hz el., gate 2, src 4), j_cal 1, j_an 0 rev/s^2, j_wth 0.00 rev/s, j_ww 0.50 rev/s, j_lo 0.0, stick 0 (k 1.00, y 4.0 counts, hold_ki 0.00 A/s per count, hold_tau 5.0 ms, hold_tol 0.50 counts), pulse 0 (k 2.00, tol 0.50 counts, settle 10.0 ms), i_delay 1, skew 1, pwm_rip 1, window 100 ms
+### 30.5 s: send drv_dis
+ddrdrvdrv_drv_ddrv_didrv_disdrv_dis
+DBG 36.322721 process_line: drv_dis
+DBG 36.325979 process_command: drv_dis
+INF 36.329727 TMC6200 disabled
+### 31.0 s: send dyn_pstore
+ddydyndyn_dyn_pdyn_psdyn_pstdyn_pstodyn_pstordyn_pstoredyn_pstore
+DBG 36.758327 process_line: dyn_pstore
+DBG 36.761851 process_command: dyn_pstore
+INF 36.765723 motor model store: file present, theta0 known, spin test result known, psi_m from the speed levels, J 41.68 g cm^2 (stored ramps result)
+DBG 37.115599 bar 37.115597
+DBG 37.118194 t_chip 27.975
+DBG 37.120777 vbus 20.005, vdd 10.115
+### 11:57:32 sequence exit 0
+### 11:57:32 hub state of the start: port 1 off, ports 2 3 on
+port 1 off 0
+port 2 on 0
+port 3 on 0
+port 0: enabled 1, VBUS 5.27 V, -0 mA
+port 1: enabled 0, VBUS 0.01 V, 0 mA
+port 2: enabled 1, VBUS 20.00 V, 19 mA
+port 3: enabled 1, VBUS 20.00 V, 17 mA
+port 4: enabled 1, VBUS 0.00 V, 1 mA
+port 5: enabled 1, VBUS 0.00 V, 1 mA
+port 6: enabled 1, VBUS 0.00 V, 1 mA
+port 7: enabled 0, VBUS 20.11 V, -172 mA
+### 11:57:49 end (0)

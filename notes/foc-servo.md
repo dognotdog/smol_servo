@@ -42,7 +42,7 @@ Sequence after a reset: `drv_en`, `id_spin`, `id_speed`, `foc_start`. Since 2026
 - **Setpoints from core 0:** sequence lock (an odd sequence number means that core 0 writes). The parameters change only while the state is not CONTROL.
 - **Status windows:** core 1 adds the sums of each window (default 100 ms) into a ring of 8 windows. Core 0 prints them with `foc_log`.
 
-Default gains: f_i 1000 Hz, f_w 150 Hz, f_wz 30 Hz, f_x 30 Hz. Default limits: i_max from the config `motor_i_rated_ma` (the peak phase current, at most 2.5 A; `foc_set i_max` overrides it until a reboot; without the config value 1 A), v_max 2.5 rev/s, a_max 50 rev/s², follow 0.25 rev, w_trip 8 rev/s.
+Default gains: f_i 1000 Hz, f_w 150 Hz, f_wz 30 Hz, f_x 30 Hz. Default limits: i_max from the config `motor_i_rated_ma` (the peak phase current; `foc_set i_max` overrides it until a reboot, at most `motor_i_rated_ma`; without the config value 1 A; plus the motor power limit of the PD contract, see power-limit-2026-12-08.md), v_max 2.5 rev/s, a_max 50 rev/s², follow 0.25 rev, w_trip 8 rev/s.
 
 ## 3. Sim results (17HS16 model, encoder noise 1.5 counts)
 

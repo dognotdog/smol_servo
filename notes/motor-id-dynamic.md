@@ -262,6 +262,7 @@ A BLDC with few pole pairs needs a much higher mechanical speed than the stepper
 - Speed ramps: w_hi = 0.8 w_top, w_lo = w_hi / 4. Ramp 500 rev/s^2 x w_hi / 2 rev/s, the acceleration current at most 0.35 i_run with the J start value. 17HS16: 0.5 <-> 2.0 rev/s at approx. 490 rev/s^2 (as before).
 - Coast: limit w_top. `id_coast` speed 0 (default) and `id_dyn`: w_top.
 - Input current: smol_usb_pd_contract_ma() (new, the operating current of the Request, set at PS_RDY). The speed loop current limit i_run = min(i_max, 0.8 I_contract 0.85 VBUS / (kp |u|limit)). Spin: kp u_spin i_spin, heat: kp 1.3 (R + R_dt) i2^2 in 0.8 I_contract, else an error. Sim: parameter pd_i (A, default 3).
+- 2026-12-08: replaced by the motor power limit (power-limit-2026-12-08.md): contract power minus 0.5 W, per loop on the current demand, no 0.8 and no 0.85.
 
 Sim (sense mode 0):
 
