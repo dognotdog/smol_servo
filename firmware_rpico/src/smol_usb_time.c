@@ -230,10 +230,19 @@ int64_t smol_usb_time_from_counter8(uint32_t usb_count, uint64_t t_hint) {
 }
 
 // TinyUSB callbacks (weak in usbd.c). They run in tud_task(): the stdio_usb background IRQ or a stdio call. No log output here: stdio_usb holds its mutex.
+// USB bus event log (usb_err, below)
+enum { EVT_BUS_RESET, EVT_SUSPEND, EVT_RESUME, EVT_MOUNT, EVT_UMOUNT, EVT_KINDS };
+static void _evt_add(uint32_t kind);
+
 void tud_mount_cb(void) {
+	_evt_add(EVT_MOUNT);
 	if (smol_usb_time_calibrate(SMOL_USB_TIME_CAL_MOUNT_SAMPLES))
 		_ut.cal_count += 1;
 	_print_pending = true;
+}
+
+void tud_umount_cb(void) {
+	_evt_add(EVT_UMOUNT);
 }
 
 void tud_resume_cb(void) {
@@ -1238,11 +1247,128 @@ static volatile uint32_t _rx_count;
 static volatile uint32_t _rx_frame;
 static volatile uint64_t _rx_t;
 
+/**
+ * USB bus diagnostics (console usb_err), for the search of the console losses (notes/usb-loss-2026-12-07.md).
+ * Bus events: this IRQ handler records bus reset, suspend and resume before the TinyUSB handler clears them. tud_mount_cb and tud_umount_cb record mount and unmount.
+ * SIE error bits: TinyUSB does not use them, thus they stay set until a write clears them. smol_usb_time_run() (core 0 main loop) reads and clears them in each pass.
+ * A count is the number of passes that saw the bit: more errors between two passes count once. Device mode meaning (RP2350 datasheet, SIE_STATUS):
+ *   RX_TIMEOUT: no ACK from the host after an IN packet (the packet or the ACK was corrupted on the bus), CRC and BIT_STUFF: a corrupted packet from the host,
+ *   DATA_SEQ: a DATA0/DATA1 mismatch, RX_OVERFLOW: the receive buffer overflowed, ENDPOINT_ERROR: an endpoint error.
+ */
+#define USB_ERR_KINDS (6u)
+static const uint32_t _err_bit[USB_ERR_KINDS] = {USB_SIE_STATUS_RX_TIMEOUT_BITS, USB_SIE_STATUS_CRC_ERROR_BITS, USB_SIE_STATUS_BIT_STUFF_ERROR_BITS,
+                                                 USB_SIE_STATUS_DATA_SEQ_ERROR_BITS, USB_SIE_STATUS_RX_OVERFLOW_BITS, USB_SIE_STATUS_ENDPOINT_ERROR_BITS};
+static const char* const _err_name[USB_ERR_KINDS] = {"rx_timeout", "crc", "bit_stuff", "data_seq", "rx_overflow", "endpoint"};
+#define USB_ERR_ALL (USB_SIE_STATUS_RX_TIMEOUT_BITS | USB_SIE_STATUS_CRC_ERROR_BITS | USB_SIE_STATUS_BIT_STUFF_ERROR_BITS | USB_SIE_STATUS_DATA_SEQ_ERROR_BITS | \
+                     USB_SIE_STATUS_RX_OVERFLOW_BITS | USB_SIE_STATUS_ENDPOINT_ERROR_BITS)
+static uint32_t _err_count[USB_ERR_KINDS];
+static uint32_t _err_total; // passes with any error bit
+// the last error passes: TIMER1 time and the error bits
+#define ERR_LOG_N (16u)
+static uint64_t _err_log_t[ERR_LOG_N];
+static uint32_t _err_log_bits[ERR_LOG_N];
+
+static const char* const _evt_name[EVT_KINDS] = {"bus reset", "suspend", "resume", "mount", "unmount"};
+#define EVT_LOG_N (16u)
+typedef struct {
+	uint64_t t;         // TIMER1
+	uint32_t kind;
+	uint32_t sie;       // SIE_STATUS at the event
+	uint32_t err_total; // _err_total at the event
+} _usb_evt_t;
+static _usb_evt_t _evt_log[EVT_LOG_N];
+static volatile uint32_t _evt_count;
+static uint32_t _evt_kind_count[EVT_KINDS];
+
+// USB IRQ (core 0) or a TinyUSB callback (tud_task, also from the USB IRQ context of stdio_usb): interrupts off for the record
+static void __no_inline_not_in_flash_func(_evt_add)(uint32_t kind) {
+	uint32_t save = save_and_disable_interrupts();
+	_usb_evt_t* e = &_evt_log[_evt_count % EVT_LOG_N];
+	e->t = _timer1_now64();
+	e->kind = kind;
+	e->sie = usb_hw->sie_status;
+	e->err_total = _err_total;
+	_evt_kind_count[kind] += 1u;
+	_evt_count = _evt_count + 1u;
+	restore_interrupts(save);
+}
+
 static void __no_inline_not_in_flash_func(_rx_irq)(void) {
-	if ((usb_hw->ints & USB_INTS_BUFF_STATUS_BITS) && (usb_hw->buf_status & RX_EP_BIT)) {
+	const uint32_t ints = usb_hw->ints;
+	if ((ints & USB_INTS_BUFF_STATUS_BITS) && (usb_hw->buf_status & RX_EP_BIT)) {
 		_rx_t = _timer1_now64();
 		_rx_frame = usb_hw->sof_rd & USB_SOF_RD_BITS;
 		_rx_count = _rx_count + 1u;
+	}
+	if (ints & USB_INTS_BUS_RESET_BITS)
+		_evt_add(EVT_BUS_RESET);
+	if (ints & USB_INTS_DEV_SUSPEND_BITS)
+		_evt_add(EVT_SUSPEND);
+	if (ints & USB_INTS_DEV_RESUME_FROM_HOST_BITS)
+		_evt_add(EVT_RESUME);
+}
+
+// main loop: read and clear the SIE error bits
+static void _err_poll(void) {
+	const uint32_t bits = usb_hw->sie_status & USB_ERR_ALL;
+	if (bits == 0u)
+		return;
+	usb_hw->sie_status = bits; // the error bits are write-1-to-clear: a 0 bit does not change
+	for (uint32_t k = 0; k < USB_ERR_KINDS; ++k)
+		if (bits & _err_bit[k])
+			_err_count[k] += 1u;
+	_err_log_t[_err_total % ERR_LOG_N] = _timer1_now64();
+	_err_log_bits[_err_total % ERR_LOG_N] = bits;
+	_err_total += 1u;
+}
+
+static void _err_names(char* buf, size_t n, uint32_t bits) {
+	size_t len = 0;
+	buf[0] = 0;
+	for (uint32_t k = 0; k < USB_ERR_KINDS; ++k) {
+		if ((bits & _err_bit[k]) && (len < n))
+			len += (size_t)snprintf(buf + len, n - len, "%s%s", len ? " " : "", _err_name[k]);
+	}
+}
+
+void smol_usb_time_err_print(bool clear) {
+	// copy with the IRQ off: the event log changes in the USB IRQ
+	static _usb_evt_t ev[EVT_LOG_N];
+	uint32_t save = save_and_disable_interrupts();
+	const uint32_t n_ev = _evt_count;
+	for (uint32_t i = 0; i < EVT_LOG_N; ++i)
+		ev[i] = _evt_log[i];
+	uint32_t kc[EVT_KINDS];
+	for (uint32_t k = 0; k < EVT_KINDS; ++k)
+		kc[k] = _evt_kind_count[k];
+	restore_interrupts(save);
+	const uint64_t now = _timer1_now64();
+	info_println("usb err: passes with an SIE error bit %" PRIu32 ": rx_timeout %" PRIu32 ", crc %" PRIu32 ", bit_stuff %" PRIu32 ", data_seq %" PRIu32 ", rx_overflow %" PRIu32 ", endpoint %" PRIu32,
+	             _err_total, _err_count[0], _err_count[1], _err_count[2], _err_count[3], _err_count[4], _err_count[5]);
+	info_println("usb err: events %" PRIu32 ": bus reset %" PRIu32 ", suspend %" PRIu32 ", resume %" PRIu32 ", mount %" PRIu32 ", unmount %" PRIu32 ", SIE_STATUS now 0x%08" PRIx32,
+	             n_ev, kc[EVT_BUS_RESET], kc[EVT_SUSPEND], kc[EVT_RESUME], kc[EVT_MOUNT], kc[EVT_UMOUNT], usb_hw->sie_status);
+	const uint32_t ne = (n_ev < EVT_LOG_N) ? n_ev : EVT_LOG_N;
+	for (uint32_t i = 0; i < ne; ++i) {
+		const _usb_evt_t* e = &ev[(n_ev - ne + i) % EVT_LOG_N];
+		info_println("usb err: event %s, %.3f s before now, SIE_STATUS 0x%08" PRIx32 ", error passes before it %" PRIu32, _evt_name[e->kind], (double)(now - e->t) / 150e6, e->sie, e->err_total);
+	}
+	const uint32_t nr = (_err_total < ERR_LOG_N) ? _err_total : ERR_LOG_N;
+	for (uint32_t i = 0; i < nr; ++i) {
+		const uint32_t j = (_err_total - nr + i) % ERR_LOG_N;
+		char names[80];
+		_err_names(names, sizeof(names), _err_log_bits[j]);
+		info_println("usb err: error pass %" PRIu32 ", %.3f s before now: %s", _err_total - nr + i + 1u, (double)(now - _err_log_t[j]) / 150e6, names);
+	}
+	if (clear) {
+		for (uint32_t k = 0; k < USB_ERR_KINDS; ++k)
+			_err_count[k] = 0;
+		_err_total = 0;
+		save = save_and_disable_interrupts();
+		_evt_count = 0;
+		for (uint32_t k = 0; k < EVT_KINDS; ++k)
+			_evt_kind_count[k] = 0;
+		restore_interrupts(save);
+		info_println("usb err: counters cleared");
 	}
 }
 
@@ -1330,6 +1456,7 @@ void smol_usb_time_run(void) {
 		smol_usb_time_print();
 	}
 	_rx_install();
+	_err_poll();
 	if (!_ut.valid)
 		return;
 #ifdef DEBUG_USB_TIME_PULSE_GPIO

@@ -75,6 +75,8 @@ void smol_usb_time_print(void);
 void smol_usb_time_print_rx(void);
 // diagnostic: print and clear the SOF poll gap records (frame number steps other than 1)
 void smol_usb_time_print_gaps(void);
+// diagnostic: print the USB bus error counters (SIE error bits) and the last bus events (bus reset, suspend, resume, mount, unmount). clear: then set them to 0.
+void smol_usb_time_err_print(bool clear);
 // the arrival of the last console OUT packet: number of packets since boot, SOF frame number (11 bits), TIMER1 time. Returns false before the first packet.
 bool smol_usb_time_rx_last(uint32_t* count, uint32_t* frame, uint64_t* t_timer1);
 // smol_usb_time_bus_ns64() of TIMER1 now. Core 0 main loop.
