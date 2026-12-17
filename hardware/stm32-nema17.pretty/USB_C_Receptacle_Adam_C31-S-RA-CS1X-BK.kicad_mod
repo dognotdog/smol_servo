@@ -1,7 +1,7 @@
 (footprint "USB_C_Receptacle_Adam_C31-S-RA-CS1X-BK"
-	(version 20240108)
+	(version 20241229)
 	(generator "pcbnew")
-	(generator_version "8.0")
+	(generator_version "9.0")
 	(layer "F.Cu")
 	(descr "USB TYPE C, RA RCPT PCB, Hybrid, CS1E or CS1A variant")
 	(tags "USB C Type-C Receptacle Hybrid CS1E CS1A")
@@ -23,18 +23,6 @@
 		(effects
 			(font
 				(size 1 1)
-				(thickness 0.15)
-			)
-		)
-	)
-	(property "Footprint" ""
-		(at 0 0 0)
-		(layer "F.Fab")
-		(hide yes)
-		(uuid "bc00f40f-d58b-421e-b5a0-8e98406345da")
-		(effects
-			(font
-				(size 1.27 1.27)
 				(thickness 0.15)
 			)
 		)
@@ -64,6 +52,46 @@
 		)
 	)
 	(attr through_hole)
+	(fp_line
+		(start -4.75 -8)
+		(end -4.75 0)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "f5430e0d-f203-4279-b614-dfcda64b5dd2")
+	)
+	(fp_line
+		(start -4.75 -8)
+		(end -3.25 -8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "7153699b-e41c-47d4-8f5b-5022549bfda5")
+	)
+	(fp_line
+		(start 3.25 -8)
+		(end 4.75 -8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "7e0d08af-e9df-438d-814e-92babf909485")
+	)
+	(fp_line
+		(start 4.75 -8)
+		(end 4.75 0)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "9eb0ab1f-b45d-4285-b25b-ea01d427d61a")
+	)
 	(fp_line
 		(start -5.775 -2.35)
 		(end -5.775 -0.85)
@@ -283,7 +311,7 @@
 			(width 0.1)
 			(type solid)
 		)
-		(fill solid)
+		(fill yes)
 		(layer "F.Paste")
 		(uuid "2b9f9910-07ba-4766-a401-08bffac5acba")
 	)
@@ -296,49 +324,9 @@
 			(width 0.1)
 			(type solid)
 		)
-		(fill solid)
+		(fill yes)
 		(layer "F.Paste")
 		(uuid "c63697e7-d108-4e75-a969-d406ae3b2d1f")
-	)
-	(fp_line
-		(start -4.75 -8)
-		(end -4.75 0)
-		(stroke
-			(width 0.12)
-			(type solid)
-		)
-		(layer "F.SilkS")
-		(uuid "f5430e0d-f203-4279-b614-dfcda64b5dd2")
-	)
-	(fp_line
-		(start -4.75 -8)
-		(end -3.25 -8)
-		(stroke
-			(width 0.12)
-			(type solid)
-		)
-		(layer "F.SilkS")
-		(uuid "7153699b-e41c-47d4-8f5b-5022549bfda5")
-	)
-	(fp_line
-		(start 3.25 -8)
-		(end 4.75 -8)
-		(stroke
-			(width 0.12)
-			(type solid)
-		)
-		(layer "F.SilkS")
-		(uuid "7e0d08af-e9df-438d-814e-92babf909485")
-	)
-	(fp_line
-		(start 4.75 -8)
-		(end 4.75 0)
-		(stroke
-			(width 0.12)
-			(type solid)
-		)
-		(layer "F.SilkS")
-		(uuid "9eb0ab1f-b45d-4285-b25b-ea01d427d61a")
 	)
 	(fp_line
 		(start -5.4 -2.3)
@@ -498,7 +486,7 @@
 	(pad "A1" smd roundrect
 		(at -2.75 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "20bb8b1e-3c47-4d81-9ed1-0935c4c322e5")
@@ -506,7 +494,7 @@
 	(pad "A2" smd roundrect
 		(at -2.25 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "8bf2dc41-3e1b-403b-b853-8abc9c2bf6a5")
@@ -514,7 +502,7 @@
 	(pad "A3" smd roundrect
 		(at -1.75 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "e79f985e-4fea-4373-880a-e32401649df5")
@@ -522,7 +510,7 @@
 	(pad "A4" smd roundrect
 		(at -1.25 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "891e5985-a6ae-4f0a-9c22-036c1249032a")
@@ -530,7 +518,7 @@
 	(pad "A5" smd roundrect
 		(at -0.75 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "2211adf7-5524-4055-a275-c39714254fe9")
@@ -538,7 +526,7 @@
 	(pad "A6" smd roundrect
 		(at -0.25 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "f3f9e473-e0b8-44c2-a923-bb2eb5b3042c")
@@ -546,7 +534,7 @@
 	(pad "A7" smd roundrect
 		(at 0.25 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "c17c1c6d-aa24-45c0-a25c-debf9ce81ff8")
@@ -554,7 +542,7 @@
 	(pad "A8" smd roundrect
 		(at 0.75 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "80d96060-2d3d-42ca-b2b5-048eace65fd1")
@@ -562,7 +550,7 @@
 	(pad "A9" smd roundrect
 		(at 1.25 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "cb3a077b-89f2-4a68-98aa-85c7a9ec4ec9")
@@ -570,7 +558,7 @@
 	(pad "A10" smd roundrect
 		(at 1.75 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "b5c06ca7-0023-4447-a0e7-d45d969ee54f")
@@ -578,7 +566,7 @@
 	(pad "A11" smd roundrect
 		(at 2.25 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "905f1a14-f52b-4431-9716-b6476eaa8c9a")
@@ -586,7 +574,7 @@
 	(pad "A12" smd roundrect
 		(at 2.75 -7.51)
 		(size 0.35 1.1)
-		(layers "F.Cu" "F.Paste" "F.Mask")
+		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
 		(clearance 0.15)
 		(uuid "eb41f014-b6be-4dba-8f1c-ff156aac4f03")
@@ -757,15 +745,16 @@
 		(roundrect_rratio 0.1470588235)
 		(uuid "75ad1c4b-b364-4dba-a7f5-8abbf4b0105c")
 	)
-	(model "${KISYS3DMOD}/Connector_USB.3dshapes/USB_C_Receptacle_Amphenol_12401548E4-2A.wrl"
+	(embedded_fonts no)
+	(model "${KICAD9_3DMODEL_DIR}/Connector_USB.3dshapes/USB_C_Receptacle_Amphenol_12401610E4-2A.wrl"
 		(offset
-			(xyz 0 0 0)
+			(xyz 0 2.4 0)
 		)
 		(scale
 			(xyz 1 1 1)
 		)
 		(rotate
-			(xyz 0 0 0)
+			(xyz -0 -0 -0)
 		)
 	)
 )

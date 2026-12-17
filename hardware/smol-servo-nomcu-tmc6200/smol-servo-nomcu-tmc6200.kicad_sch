@@ -5593,7 +5593,7 @@
 	)
 	(text "additional bridge voltage sensing for sensorless FOC"
 		(exclude_from_sim no)
-		(at 321.31 69.215 0)
+		(at 322.326 56.642 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -5686,6 +5686,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "105d44ff-63b9-4299-9078-473af583971a")
+	)
+	(junction
+		(at 309.88 74.93)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "1d9e1093-f99a-4e57-be64-41772eddc951")
 	)
 	(junction
 		(at 200.66 340.36)
@@ -5788,6 +5794,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "4b84b948-2f1d-4b2d-b734-ceddb8f71feb")
+	)
+	(junction
+		(at 350.52 74.93)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "4bc5998a-241f-4e23-b922-fc779a28c4bf")
 	)
 	(junction
 		(at 144.78 269.24)
@@ -5896,6 +5908,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "89b08558-e37b-4ec7-bf38-0fad4636f860")
+	)
+	(junction
+		(at 383.54 74.93)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "8aeee449-d062-4d2b-8edb-65a74c1c5420")
 	)
 	(junction
 		(at 229.87 80.01)
@@ -6147,6 +6165,16 @@
 	)
 	(wire
 		(pts
+			(xy 350.52 74.93) (xy 353.06 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "036d50fa-564a-4176-b7b5-f781adcd9daf")
+	)
+	(wire
+		(pts
 			(xy 233.68 85.09) (xy 237.49 85.09)
 		)
 		(stroke
@@ -6207,6 +6235,16 @@
 	)
 	(wire
 		(pts
+			(xy 309.88 67.31) (xy 309.88 68.58)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0cb6ae28-200b-4792-998d-fbd6f9816688")
+	)
+	(wire
+		(pts
 			(xy 476.25 236.22) (xy 467.36 236.22)
 		)
 		(stroke
@@ -6214,6 +6252,16 @@
 			(type default)
 		)
 		(uuid "0d249929-c7ba-478b-ba09-1a20aa78a6a6")
+	)
+	(wire
+		(pts
+			(xy 309.88 74.93) (xy 309.88 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "11dccb01-cdeb-47a5-a5bf-f856268aa16d")
 	)
 	(wire
 		(pts
@@ -6417,6 +6465,16 @@
 	)
 	(wire
 		(pts
+			(xy 350.52 74.93) (xy 350.52 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3e3dd658-60ce-4664-a320-027cec8b8437")
+	)
+	(wire
+		(pts
 			(xy 144.78 261.62) (xy 144.78 264.16)
 		)
 		(stroke
@@ -6437,6 +6495,26 @@
 	)
 	(wire
 		(pts
+			(xy 309.88 74.93) (xy 312.42 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3f46a358-f8cb-4571-a597-2e8954efb0e0")
+	)
+	(wire
+		(pts
+			(xy 350.52 67.31) (xy 350.52 68.58)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4103a219-ec73-40b1-9ae6-33fcc8b20d7c")
+	)
+	(wire
+		(pts
 			(xy 191.77 40.64) (xy 187.96 40.64)
 		)
 		(stroke
@@ -6444,6 +6522,16 @@
 			(type default)
 		)
 		(uuid "43707e99-bdd7-4b02-9974-540ed6c2b0aa")
+	)
+	(wire
+		(pts
+			(xy 383.54 73.66) (xy 383.54 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "44da1cf9-bfcb-45a3-8eb2-284b56ad17eb")
 	)
 	(wire
 		(pts
@@ -6567,6 +6655,16 @@
 	)
 	(wire
 		(pts
+			(xy 309.88 73.66) (xy 309.88 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "52695796-6e9f-4068-b95c-3e24cd130b2f")
+	)
+	(wire
+		(pts
 			(xy 516.89 287.02) (xy 516.89 297.18)
 		)
 		(stroke
@@ -6604,6 +6702,16 @@
 			(type default)
 		)
 		(uuid "5bf6af94-339b-4ea1-857f-736b9541266d")
+	)
+	(wire
+		(pts
+			(xy 350.52 73.66) (xy 350.52 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5c79aea2-8a16-4c6c-b7cb-bdc0d9b0bd92")
 	)
 	(wire
 		(pts
@@ -6674,6 +6782,16 @@
 			(type default)
 		)
 		(uuid "67ac2ab6-6779-4fc3-9ac9-8f8e3291b4cd")
+	)
+	(wire
+		(pts
+			(xy 383.54 74.93) (xy 386.08 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "693a7a00-a489-4e0a-aa9d-15b108981c4b")
 	)
 	(wire
 		(pts
@@ -6894,6 +7012,16 @@
 			(type default)
 		)
 		(uuid "75732e2f-a089-4dfd-bb5c-7b121d320521")
+	)
+	(wire
+		(pts
+			(xy 383.54 66.04) (xy 383.54 68.58)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "776c01aa-de29-4b03-aa45-8fe72efb98b5")
 	)
 	(wire
 		(pts
@@ -7534,6 +7662,16 @@
 			(type default)
 		)
 		(uuid "d8d71ad3-6fd1-4a98-9c1f-70c4fbf3d1d1")
+	)
+	(wire
+		(pts
+			(xy 383.54 74.93) (xy 383.54 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "dd196216-c855-4d9c-9c6b-02c126768efa")
 	)
 	(wire
 		(pts
@@ -8246,7 +8384,7 @@
 	)
 	(global_label "OA"
 		(shape output)
-		(at 309.88 76.2 90)
+		(at 309.88 67.31 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -8256,7 +8394,7 @@
 		)
 		(uuid "408e8f14-f9a9-48b0-a3af-50f6ca71aa5b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 309.88 71.4499 90)
+			(at 309.88 62.5599 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8714,6 +8852,30 @@
 			)
 		)
 	)
+	(global_label "OBB"
+		(shape output)
+		(at 353.06 74.93 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "7d4948e3-94a7-46fc-bb52-665b3b25d0ad")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 359.2615 74.93 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
 	(global_label "PWMA"
 		(shape input)
 		(at 476.25 292.1 180)
@@ -8734,6 +8896,30 @@
 				(font
 					(size 1.27 1.27)
 				)
+			)
+		)
+	)
+	(global_label "OCC"
+		(shape output)
+		(at 386.08 74.93 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "83187177-6b7e-42ce-b2b3-1a4c95590109")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 392.2815 74.93 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 			)
 		)
 	)
@@ -8904,7 +9090,7 @@
 	)
 	(global_label "OC"
 		(shape output)
-		(at 383.54 76.2 90)
+		(at 383.54 66.04 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -8914,7 +9100,7 @@
 		)
 		(uuid "9005fa28-a5eb-4d21-88d7-9cd571c20bd1")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 383.54 71.2685 90)
+			(at 383.54 61.1085 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9376,7 +9562,7 @@
 			)
 		)
 	)
-	(global_label "OC"
+	(global_label "OCC"
 		(shape output)
 		(at 408.94 257.81 0)
 		(fields_autoplaced yes)
@@ -9388,7 +9574,7 @@
 		)
 		(uuid "cab04f98-bece-484a-8b80-ab01c9ff30b6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 413.8715 257.81 0)
+			(at 415.1415 257.81 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9540,7 +9726,7 @@
 			)
 		)
 	)
-	(global_label "OA"
+	(global_label "OAA"
 		(shape output)
 		(at 408.94 252.73 0)
 		(fields_autoplaced yes)
@@ -9552,7 +9738,7 @@
 		)
 		(uuid "d5425011-dc36-4c7b-b652-cc7e1370bae0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 413.6901 252.73 0)
+			(at 414.7787 252.73 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9776,7 +9962,7 @@
 	)
 	(global_label "OB"
 		(shape output)
-		(at 350.52 76.2 90)
+		(at 350.52 67.31 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -9786,7 +9972,7 @@
 		)
 		(uuid "f1a63042-de26-4034-8da2-d103dfbbd34c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 350.52 71.2685 90)
+			(at 350.52 62.3785 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9798,7 +9984,7 @@
 			)
 		)
 	)
-	(global_label "OB"
+	(global_label "OBB"
 		(shape output)
 		(at 408.94 255.27 0)
 		(fields_autoplaced yes)
@@ -9810,7 +9996,7 @@
 		)
 		(uuid "f42c61c7-9220-4f65-a0c3-08f52d26bd4b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 413.8715 255.27 0)
+			(at 415.1415 255.27 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9843,6 +10029,30 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
+			)
+		)
+	)
+	(global_label "OAA"
+		(shape output)
+		(at 312.42 74.93 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f76f1238-1ad8-498c-aea6-17cd6d4c284e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 318.2587 74.93 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 			)
 		)
 	)
@@ -10907,7 +11117,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 557.53 276.86 0)
 			(hide yes)
 			(show_name no)
@@ -11013,7 +11223,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 557.53 287.02 0)
 			(hide yes)
 			(show_name no)
@@ -11196,7 +11406,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 557.53 312.42 0)
 			(hide yes)
 			(show_name no)
@@ -11302,7 +11512,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 557.53 322.58 0)
 			(hide yes)
 			(show_name no)
@@ -11408,7 +11618,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 557.53 349.25 0)
 			(hide yes)
 			(show_name no)
@@ -11514,7 +11724,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 557.53 359.41 0)
 			(hide yes)
 			(show_name no)
@@ -12308,7 +12518,7 @@
 				)
 			)
 		)
-		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG"
+		(property "MPN" "NVTFS5C658NL;NTTFS012N10MDTAG;NVTFS5C670NLTAG"
 			(at 203.2 97.79 0)
 			(hide yes)
 			(show_name no)
@@ -13230,7 +13440,7 @@
 				)
 			)
 		)
-		(property "MPN" "CZRQR3V3B-HF"
+		(property "MPN" "CZRQR3V3B-HF; CZRQC3V3B-HF"
 			(at 331.47 118.11 0)
 			(hide yes)
 			(show_name no)
@@ -13241,7 +13451,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C3013401"
+		(property "JLCPCB" "C3013401;C3733387"
 			(at 331.47 118.11 90)
 			(hide yes)
 			(show_name no)
@@ -14356,7 +14566,7 @@
 				)
 			)
 		)
-		(property "MPN" "CZRQR3V3B-HF"
+		(property "MPN" "CZRQR3V3B-HF; CZRQC3V3B-HF"
 			(at 354.33 118.11 0)
 			(hide yes)
 			(show_name no)
@@ -14367,7 +14577,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C3013401"
+		(property "JLCPCB" "C3013401;C3733387"
 			(at 354.33 118.11 90)
 			(hide yes)
 			(show_name no)
@@ -15339,6 +15549,109 @@
 			(project "smol-servo-nomcu-tmc6200"
 				(path "/f9c81c26-f253-4227-a69f-53e64841cfbe"
 					(reference "#PWR040")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R_Small")
+		(at 309.88 71.12 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp yes)
+		(uuid "0d719160-93b0-48fc-847a-014d9b8b629a")
+		(property "Reference" "R50"
+			(at 312.42 69.215 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "0R"
+			(at 312.42 73.66 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+			(at 309.88 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 309.88 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor, small symbol"
+			(at 309.88 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "RC0402FR-070RL"
+			(at 309.88 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB" "C17168"
+			(at 309.88 71.12 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "8b2b276a-0094-45e5-981b-83c5d967f57e")
+		)
+		(pin "2"
+			(uuid "6c47f2bb-c507-4461-a71e-10d381ee9e94")
+		)
+		(instances
+			(project "smol-servo-nomcu-tmc6200"
+				(path "/f9c81c26-f253-4227-a69f-53e64841cfbe"
+					(reference "R50")
 					(unit 1)
 				)
 			)
@@ -16374,7 +16687,7 @@
 				)
 			)
 		)
-		(property "MPN" "CZRQR3V3B-HF"
+		(property "MPN" "CZRQR3V3B-HF; CZRQC3V3B-HF"
 			(at 389.89 83.82 0)
 			(hide yes)
 			(show_name no)
@@ -16385,7 +16698,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C3013401"
+		(property "JLCPCB" "C3013401;C3733387"
 			(at 389.89 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -17557,7 +17870,7 @@
 				)
 			)
 		)
-		(property "MPN" "PMEG6010ESBYL"
+		(property "MPN" "PMEG6010ESBYL;PMEG6002ELD-QYL"
 			(at 148.59 266.7 90)
 			(hide yes)
 			(show_name no)
@@ -17568,7 +17881,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C552935"
+		(property "JLCPCB" "C552935;C34172046"
 			(at 148.59 266.7 90)
 			(hide yes)
 			(show_name no)
@@ -18617,7 +18930,7 @@
 				)
 			)
 		)
-		(property "MPN" "PMEG6010ESBYL"
+		(property "MPN" "PMEG6010ESBYL;PMEG6002ELD-QYL"
 			(at 144.78 266.7 90)
 			(hide yes)
 			(show_name no)
@@ -18628,7 +18941,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C552935"
+		(property "JLCPCB" "C552935;C34172046"
 			(at 144.78 266.7 90)
 			(hide yes)
 			(show_name no)
@@ -18720,7 +19033,7 @@
 				)
 			)
 		)
-		(property "MPN" "HMK107C7224KAHTE"
+		(property "MPN" "HMK107C7224KAHTE;CGA0603X7S224K101JT"
 			(at 513.08 223.52 0)
 			(hide yes)
 			(show_name no)
@@ -19466,7 +19779,7 @@
 				)
 			)
 		)
-		(property "MPN" "C1608X7R2A223K080AA"
+		(property "MPN" "C1608X7R2A223K080AA;TCC0603X7R223K101CT"
 			(at 490.22 223.52 0)
 			(hide yes)
 			(show_name no)
@@ -20807,7 +21120,7 @@
 				)
 			)
 		)
-		(property "MPN" "CZRQR3V3B-HF"
+		(property "MPN" "CZRQR3V3B-HF; CZRQC3V3B-HF"
 			(at 316.23 83.82 0)
 			(hide yes)
 			(show_name no)
@@ -20818,7 +21131,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C3013401"
+		(property "JLCPCB" "C3013401;C3733387"
 			(at 316.23 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -22842,6 +23155,109 @@
 	)
 	(symbol
 		(lib_id "Device:R_Small")
+		(at 383.54 71.12 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp yes)
+		(uuid "b79df742-588b-4693-9580-a7980f002106")
+		(property "Reference" "R52"
+			(at 386.08 69.215 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "0R"
+			(at 386.08 73.66 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+			(at 383.54 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 383.54 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor, small symbol"
+			(at 383.54 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "RC0402FR-070RL"
+			(at 383.54 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB" "C17168"
+			(at 383.54 71.12 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "10c674a1-1e1a-44b7-9ae2-92949b4fe33c")
+		)
+		(pin "2"
+			(uuid "1e28cf27-788f-409e-bf55-6fb6152840ce")
+		)
+		(instances
+			(project "smol-servo-nomcu-tmc6200"
+				(path "/f9c81c26-f253-4227-a69f-53e64841cfbe"
+					(reference "R52")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R_Small")
 		(at 199.39 289.56 0)
 		(unit 1)
 		(body_style 1)
@@ -23433,7 +23849,7 @@
 				)
 			)
 		)
-		(property "MPN" "CZRQR3V3B-HF"
+		(property "MPN" "CZRQR3V3B-HF; CZRQC3V3B-HF"
 			(at 356.87 83.82 0)
 			(hide yes)
 			(show_name no)
@@ -23444,7 +23860,7 @@
 				)
 			)
 		)
-		(property "JLCPCB" "C3013401"
+		(property "JLCPCB" "C3013401;C3733387"
 			(at 356.87 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -23737,6 +24153,109 @@
 			(project "smol-servo-nomcu-tmc6200"
 				(path "/f9c81c26-f253-4227-a69f-53e64841cfbe"
 					(reference "#PWR077")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R_Small")
+		(at 350.52 71.12 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp yes)
+		(uuid "ceeaf885-33a0-4bb4-ac50-ed1c060c106b")
+		(property "Reference" "R51"
+			(at 353.06 69.215 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "0R"
+			(at 353.06 73.66 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+			(at 350.52 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 350.52 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor, small symbol"
+			(at 350.52 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "RC0402FR-070RL"
+			(at 350.52 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB" "C17168"
+			(at 350.52 71.12 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f652cb80-a701-417d-a5ff-5e08f8d5b1d6")
+		)
+		(pin "2"
+			(uuid "08bc3d4c-2923-4c06-8e9c-f85e02292ecb")
+		)
+		(instances
+			(project "smol-servo-nomcu-tmc6200"
+				(path "/f9c81c26-f253-4227-a69f-53e64841cfbe"
+					(reference "R51")
 					(unit 1)
 				)
 			)
