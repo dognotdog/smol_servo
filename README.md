@@ -8,9 +8,18 @@ Contains files specific to 48pin STM32G431 on the stm32-nema17-servo board.
 
 Firmware for Mechaduino's SAMD21G18A Cortex M0+.
 
+## firmware_rpico
+
+Firmware for the RP2350 variants.
+
 ## hardware
 
 Hardware design files for Schematic and PCB.
+
+### RP2350 variants:
+- `smol-servo-rpi2350-tmc6200`: single board with MCU, TMC6200 bridge and AS5047D
+ - `smol-servo-rp-nodrv`: MCU board without a driver (RP2350B, W25Q16 flash, FUSB302, USB-C)
+ - `smol-servo-nomcu-tmc6200`: driver board without an MCU (TMC6200 bridge, AS5047D)
 
 ## tests
 
@@ -250,6 +259,13 @@ attach 1
 ```
 
 # Board Revisions
+
+## v0.9.2
+ - fixes VS/VCP bug on TMC6200
+ - split MCU/DRV variant trace width/spacing increased to 5mil/5mil to be compatible with Circuithub's fast proto process. Hybrid (SMD / through hole) USB connector is still a blocker for that though.
+
+## v0.9.1 (RP2350 + TMC6200)
+ - TMC6200 VCP (pin 34) is connected to VBUS via R37 and VS (pin 33) is left floating. VS has to go to VBUS, and VCP only gets the 100n cap to VS. This messes with the charge pump and both switching and current sensing doesn't work right.
 
 ## V0.6.0 (TMC6200)
  - C22 (0.022uF 100V) is not available in 0402, thus 2 10n caps in parallel have to be used, stacked on top of each other.
